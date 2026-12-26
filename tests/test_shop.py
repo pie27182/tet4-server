@@ -6,7 +6,7 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from tet4server.config import START_POINTS
+from tet4server.config import DAILY_POINTS, DAILY_ROOMS, EMBLEM, START_POINTS, TITLE
 from tet4server.domain import shop
 from tet4server.protocol import codec
 from tet4server.protocol.codec import pack
@@ -54,16 +54,18 @@ class WalletTest(unittest.TestCase):
             self.assertIsNone(await buy("PF0HT10018C001"))           # 내공 +2000
             self.assertIsNone(await buy("PF0HT10017C001"))           # 내공 +1000
             record = store.wallet(b"alice").record
-            self.assertEqual((record.rating, record.best_grade), (4000, 1))
+            self.assertEqual((record.rating, record.best_grade), (3000, 1))
             self.assertNotIn("T10017", store.wallet(b"alice").items)
             store.wallet(b"alice").record = replace(record, rating=74000, wins=3, losses=2)
             store.wallet(b"alice").points = 100_000
-            self.assertEqual(await buy("PF0HT10017C001"), "마왕 이하 등급에서만 구매 가능합니다.")
-            self.assertEqual(await buy("PF0HT10021H003"), "초인 등급 미만만 구매하실 수 있습니다.")
-            self.assertIsNone(await buy("PF0HT10019C001"))           # 내공 back to the start
+            self.assertIn("마왕 이하", await buy("PF0HT10017C001"))
+            self.assertIn("초인 등급 미만", await buy("PF0HT10021H003"))
+            self.assertIn("절대신", await buy("PD0TT30056D030"))      # that grade's title
+            self.assertIn("100패", await buy("PD0TT20054D030"))      # for losers of 100 games
+            self.assertIsNone(await buy("PF0HT10019C001"))           # 내공 back to zero
             self.assertIsNone(await buy("PF0HT10016C001"))           # the record cleared
             record = store.wallet(b"alice").record
-            self.assertEqual((record.rating, record.plays, record.best_grade), (1000, 0, 1))
+            self.assertEqual((record.rating, record.plays, record.best_grade), (0, 0, 1))
 
         asyncio.run(run())
 
@@ -74,8 +76,8 @@ class WalletTest(unittest.TestCase):
             await store.earn(b"alice", 0)  # create and cache the in-memory wallet
             wallet = store.wallet(b"alice")
             wallet.points = 100_000
-            wallet.record = replace(wallet.record, rating=72_000)  # 제왕, below the limit
-            # One +2,000 purchase is allowed from 제왕, even though it raises the
+            wallet.record = replace(wallet.record, rating=72_000)  # 마왕, at the limit
+            # One +2,000 purchase is allowed from 마왕, even though it raises the
             # player's resulting grade above 마왕.
             self.assertIsNone(await store.buy(b"alice", "PF0HT10018C001", 1))
             self.assertEqual(wallet.record.rating, 74_000)
@@ -83,12 +85,20 @@ class WalletTest(unittest.TestCase):
             # A second unit in the same request would be bought from 초급신, so the
             # entire bulk request is refused without charging or applying either unit.
             before = wallet.points
-            self.assertEqual(
-                await store.buy(b"alice", "PF0HT10018C001", 2),
-                "마왕 이하 등급에서만 구매 가능합니다.")
-            self.assertEqual((wallet.record.rating, wallet.points), (74_000, before))
+            wallet.record = replace(wallet.record, rating=72_000)
+            self.assertIn("마왕 이하", await store.buy(b"alice", "PF0HT10018C001", 2))
+            self.assertEqual((wallet.record.rating, wallet.points), (72_000, before))
 
         asyncio.run(run())
+
+    def test_slots_add_up(self):
+        wallet = shop.Wallet()
+        slots = shop.PRODUCTS["PI0TT90002U000"]
+        counts = []
+        for quantity in (1, 1, 2, 9):
+            wallet.add(slots, quantity, time.time())
+            counts.append(wallet.slots(EMBLEM))
+        self.assertEqual((counts, wallet.slots(TITLE)), ([8, 12, 20, 40], 4))
 
     def test_inventory_shelves(self):
         wallet = shop.Wallet()
@@ -175,6 +185,22 @@ class ShopServiceTest(unittest.IsolatedAsyncioTestCase):
         items = codec.unpack("Room_OrderTypeStartNewGameTetrisToC", start.body[4 + 8:])
         self.assertEqual([(i["member"], i["hold"], i["next"]) for i in items["items"]],
                          [(b"alice", 1, 0)])
+
+    async def test_what_the_player_holds_and_did_today(self):
+        alice = Player(self, b"alice", self.ports)
+        await alice.enter_channel()
+
+        async def daily() -> list[int]:
+            info = await alice.until(alice.channel, "Channel_OrderTypeDayCntInfoTetrisToC")
+            self.assertEqual((info["rooms_allowed"], info["tp_goal"]), (DAILY_ROOMS, DAILY_POINTS))
+            return [info[k] for k in ("rooms", "plus", "super", "hold")]
+
+        # The client makes plus rooms from the moment it hears of plus room host.
+        await alice.channel.send(pack("Shop_ReqBuyProductToS", code=b"PU0HT10003D001", quantity=1))
+        self.assertEqual(await daily(), [0, 1, 0, 0])
+        await alice.create_room()
+        await alice.enter_game(1)
+        self.assertEqual(await daily(), [1, 1, 0, 0])
 
 
 class ProfileTest(unittest.IsolatedAsyncioTestCase):

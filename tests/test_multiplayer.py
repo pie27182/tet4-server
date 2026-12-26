@@ -5,6 +5,7 @@ and sending a member away."""
 import unittest
 from unittest import mock
 
+from tet4server.config import DAILY_POINTS
 from tet4server.protocol import codec
 from tet4server.protocol.codec import pack
 from tet4server.server import Ports, Services
@@ -105,26 +106,29 @@ class MultiplayerTest(Lobby):
             self.assertEqual(await alice.message(alice.game, name), message)
 
         # alice tops out, then bob reports as the last one in: the game ends, bob first,
-        # with 내공 by place (alice's loss stops at the lowest 내공) and TP by rank.
+        # with 내공 by place (alice's loss stops at the lowest 내공) and TP by rank. The
+        # report comes before the board, which draws each player's progress from it.
         await alice.game.send(pack("Room_OrderTypeIWillDieTetris", seat=0))
         await bob.message(bob.game, "Room_OrderTypeIWillDieTetris")
         await bob.game.send(pack("Room_OrderTypeIWillDieTetris", seat=1))
         for player in (alice, bob):
-            end = await player.until(player.game, "Room_OrderTypeLetsGameEndTetrisToC")
-            self.assertEqual([(r["member"], r["rank"], r["rating"], r["rating_after"], r["tp"])
-                              for r in end["reports"]],
-                             [(b"bob", 1, 1000, 1100, 30), (b"alice", 2, 1000, 1000, 20)])
-            self.assertEqual((end["reports"][0]["attack_lines"], end["reports"][0]["max_combo"]),
-                             (3, 4))
             report = await player.message(player.game, "Room_GameReportToC")
             generic, end_of_generic = codec.MESSAGES["Room_GameReportToC"].unpack_fields(
                 report.body, 4)
             self.assertEqual([(m["member"], m["wins"], m["losses"], m["rating"])
                               for m in generic["members"]],
-                             [(b"bob", 1, 0, 1100), (b"alice", 0, 1, 1000)])
+                             [(b"bob", 1, 0, 100), (b"alice", 0, 1, 0)])
             tetris = codec.unpack("Room_OrderTypeGameReportTetrisToC",
                                   report.body[end_of_generic + 8:])   # past two empty slots
-            self.assertEqual((tetris["room"], tetris["reports"][0]["today_tp"]), (1, 30))
+            self.assertEqual((tetris["room"], [(r["tp"], r["tp_goal"], r["rooms"])
+                                               for r in tetris["reports"]]),
+                             (1, [(30, DAILY_POINTS, 0), (20, DAILY_POINTS, 1)]))
+            end = await player.until(player.game, "Room_OrderTypeLetsGameEndTetrisToC")
+            self.assertEqual([(r["member"], r["rank"], r["rating"], r["rating_after"], r["tp"])
+                              for r in end["reports"]],
+                             [(b"bob", 1, 0, 100, 30), (b"alice", 2, 0, 0, 20)])
+            self.assertEqual((end["reports"][0]["attack_lines"], end["reports"][0]["max_combo"]),
+                             (3, 4))
 
         # TP in each player's lobby, and the new records in everyone's member list.
         change = await bob.until(bob.channel, "Shop_ChangePointInfoToC")
@@ -139,7 +143,7 @@ class MultiplayerTest(Lobby):
             elif name == "Channel_OrderTypeRefreshMemberToC":
                 row = codec.unpack(name, message.body)
                 rows[row["member"]] = (row["plays"], row["wins"], row["rating"], row["grade"])
-        self.assertEqual(rows, {"TP": 20, b"bob": (1, 1, 1100, 0), b"alice": (1, 0, 1000, 0)})
+        self.assertEqual(rows, {"TP": 20, b"bob": (1, 1, 100, 0), b"alice": (1, 0, 0, 0)})
 
         # bob leaves: both hear it; alice stays as the host.
         await bob.game.send(pack("Room_ExitRoomToS"))
@@ -174,6 +178,23 @@ class MultiplayerTest(Lobby):
         # T10003 costs 1,500 TP; a short match must not refund 10 TP to its host.
         self.assertEqual(shop.wallet(b"alice").points, 8_500)
         self.assertEqual(shop.wallet(b"bob").points, 10_000)
+
+    @mock.patch.object(game, "MIN_GAME_SECONDS", 0)
+    async def test_a_game_counts_when_the_winner_leaves_before_the_board(self):
+        alice, bob = self.alice, self.bob
+        await alice.create_room()
+        await alice.enter_game(1)
+        await bob.enter_game(1)
+        await alice.game.send(pack("Room_OrderTypeLetsGameStartTetris",
+                                   players=[b"alice", b"bob"], flags=[0] * 6))
+        await bob.message(bob.game, "Room_OrderTypeLetsGameStartOkTetris")
+        await alice.game.send(pack("Room_ExitRoomToS"))
+        await bob.message(bob.game, "Room_DeleteMemberToC")
+        await bob.game.send(pack("Room_ExitRoomToS"))
+        rows = [await bob.until(bob.channel, "Channel_OrderTypeRefreshMemberToC")
+                for _ in range(2)]
+        self.assertEqual([(r["member"], r["wins"], r["losses"]) for r in rows],
+                         [(b"bob", 1, 0), (b"alice", 0, 1)])
 
     async def test_join_refusals(self):
         alice, bob = self.alice, self.bob

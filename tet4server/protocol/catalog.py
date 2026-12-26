@@ -78,7 +78,8 @@ STRUCTS = {
         "rating:u32 rating_after:u32 speed:f32 attack_lines:u32 u32 u32 u32 max_combo:u32 "
         "u32 u32 u32 f32 u32 u32 tp:u32 u8 u32 str no_rating:u8 bonus1:u32 bonus2:u32 "
         "bonus:u32 rewards:[str] reward_tp:u32 u8 attack_speed:f32",
-    "_TetrisMemberGameReport": "member:str u32 u32 today_tp:u32 u32 u32 u8 u8 u8 u8 u8 u32 u32 u32 "
+    "_TetrisMemberGameReport": "member:str rooms:u32 rooms_allowed:u32 tp:u32 tp_goal:u32 "
+        "pc_room:u32 plus:u8 super:u8 hold:u8 next:u8 u8 u32 u32 u32 "
         "u32 u32 f32 u32 u32 f32 u32 u32 u32 u8 {_TetrisSchoolInfo} u32 u32 u32 u32",
     "_TetrisMemberInfo": "member:str school:{_TetrisSchoolInfo} best_grade:u32 grade:u32 "
         "best_grade_name:str best_streak:u32 u32 u32 "
@@ -202,7 +203,8 @@ MESSAGES = {
     "Channel_OrderTypeChangeUserIdTetrisToC": (0x0719542A, 3, "u64 str str str u32"),
     "Channel_OrderTypeChangeUserIdTetrisToS": (0x06498E7A, 3, "str"),
     "Channel_OrderTypeDayCntInfoTetrisToC": (0x0C80B99A, 3,
-        "member:str used:u32 allowed:u32 u32 u32 pcbang:u32 u8 u8 u8 u8 u8"),
+        "member:str rooms:u32 rooms_allowed:u32 tp:u32 tp_goal:u32 pc_room:u32 plus:u8 "
+        "super:u8 hold:u8 next:u8 u8"),
     "Channel_OrderTypeFriendMemberInfoTetrisToC": (0x03C4027A, 3,
         "str str u32 u32 u32 u32 u32 str u32 u32 str str u32 u32 u32 u32 u32 u32"),
     "Channel_OrderTypeFriendMemberInfoTetrisToS": (0x0429872A, 3, "str str"),

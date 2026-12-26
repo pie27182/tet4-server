@@ -122,14 +122,14 @@ class Room:
 
     def player_out(self, member_id: bytes) -> bool:
         """Count a player out of the running game (topped out, or left). True when that
-        ended the game: every player has reported, the survivor last."""
+        ended a multiplayer game: every player has reported, the survivor last."""
         if member_id in self.alive:
             self.alive.remove(member_id)
             self.out.append(member_id)
             self.plays[member_id].seconds = self.played_for()
         if self.playing and not self.alive:
             self.playing = False
-            return True
+            return bool(self.out)
         return False
 
     def ranking(self) -> list[bytes]:

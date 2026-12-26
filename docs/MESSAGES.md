@@ -388,9 +388,9 @@ str
 
 ### Channel_OrderTypeDayCntInfoTetrisToC
 
-`0x0C80B99A` · server → client · layer 3 · **sent by `ChannelConnection.enter_channel`**
+`0x0C80B99A` · server → client · layer 3 · **sent by `views.daily_info`**
 
-`member` str · `used` u32 · `allowed` u32 · u32 · u32 · `pcbang` u32 · u8 · u8 · u8 · u8 · u8
+`member` str · `rooms` u32 · `rooms_allowed` u32 · `tp` u32 · `tp_goal` u32 · `pc_room` u32 · `plus` u8 · `super` u8 · `hold` u8 · `next` u8 · u8
 
 ### Channel_OrderTypeFriendMemberInfoTetrisToC
 
@@ -1656,7 +1656,7 @@ str · str · u64
 
 ### _TetrisMemberGameReport
 
-`member` str · u32 · u32 · `today_tp` u32 · u32 · u32 · u8 · u8 · u8 · u8 · u8 · u32 · u32 · u32 · u32 · u32 · f32 · u32 · u32 · f32 · u32 · u32 · u32 · u8 · _TetrisSchoolInfo · u32 · u32 · u32 · u32
+`member` str · `rooms` u32 · `rooms_allowed` u32 · `tp` u32 · `tp_goal` u32 · `pc_room` u32 · `plus` u8 · `super` u8 · `hold` u8 · `next` u8 · u8 · u32 · u32 · u32 · u32 · u32 · f32 · u32 · u32 · f32 · u32 · u32 · u32 · u8 · _TetrisSchoolInfo · u32 · u32 · u32 · u32
 
 ### _TetrisMemberInfo
 

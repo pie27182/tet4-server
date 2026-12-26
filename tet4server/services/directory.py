@@ -7,7 +7,8 @@ channel's host from column 3 and port from column 4, by position, not by name.
 import logging
 from typing import Callable
 
-from ..config import DIRECTORY_SUB_ID, GAME_ID, MAX_MEMBERS, ROOM_SLOTS
+from ..config import (ARENA, CHANNEL_ID, CHANNEL_NAME, GAME_ID, MAX_MEMBERS,
+                      ROOM_SLOTS)
 from ..protocol import codec
 from ..protocol.wire import Endpoint
 
@@ -19,9 +20,9 @@ SELECT = codec.message_id("CDS_ReqSelect")
 
 
 def channel_row(number: int, channel: Endpoint, members: int) -> list[bytes]:
-    return [str(value).encode() for value in (
-        GAME_ID.decode(), DIRECTORY_SUB_ID, number, channel.host, channel.port, number,
-        MAX_MEMBERS, ROOM_SLOTS, members)]
+    return [str(value).encode("cp949") for value in (
+        GAME_ID.decode(), ARENA, CHANNEL_ID.format(number), channel.host, channel.port,
+        CHANNEL_NAME.format(number), MAX_MEMBERS, ROOM_SLOTS, members)]
 
 
 def answer(body: bytes, channels: list[Endpoint], members: Callable[[], list[int]]

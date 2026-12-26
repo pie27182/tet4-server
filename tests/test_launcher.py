@@ -55,6 +55,9 @@ class LauncherTest(unittest.TestCase):
             values[key] = value
         self.assertEqual((values["k3e"], values["k8e"], values["k300e"], values["k602e"]),
                          ("alice", "T" * 32, "T" * 32, "10454"))
+        # The live game (a test build would make every O piece a Happy Cube), and more
+        # than one copy of it.
+        self.assertEqual((values["p189"], values["p139"]), ("0", "1"))
 
     def test_game_folders(self):
         self.assertEqual(client.check_game(self.game), [])

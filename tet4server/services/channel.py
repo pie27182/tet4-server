@@ -3,8 +3,8 @@ joining rooms, invitations, profiles and the shop."""
 import asyncio
 import logging
 
-from ..config import (DAILY_ROOMS, EMBLEM, FAILED, MAX_MEMBERS, NO_FREE_SLOT, NO_SUCH_ROOM,
-                      ROOM_FULL, SEATS, TITLE, WRONG_PASSWORD)
+from ..config import (EMBLEM, FAILED, MAX_MEMBERS, NO_FREE_SLOT, NO_SUCH_ROOM, ROOM_FULL,
+                      SEATS, TITLE, WRONG_PASSWORD)
 from ..domain.lobby import Lobby, Player
 from ..domain.room import Room, Settings
 from ..protocol.codec import Message, pack
@@ -13,7 +13,6 @@ from ..protocol.session import Session
 from ..protocol.wire import Endpoint
 from ..storage import Database
 from . import views
-from .views import CHANNEL
 
 log = logging.getLogger("tet4.channel")
 
@@ -48,7 +47,7 @@ class ChannelConnection(Connection):
 
     def leave(self) -> None:
         if self.player and self.lobby.leave(self.player):
-            self.lobby.post(views.departure(self.player.member_id))
+            self.lobby.post(views.departure(self.lobby, self.player.member_id))
             self.lobby.shop.forget(self.player.member_id)
         if self.member_id:
             for room in self.lobby.close_rooms_of(self.member_id):
@@ -94,14 +93,12 @@ class ChannelConnection(Connection):
         # have played in another channel since this one last saw them.
         await self.lobby.shop.load(member)
         await self.lobby.records.load(member)
-        # The client sends sub_id and channel_id back in its room requests, and seats a
+        # The client plays by the rules of the arena named here (sub_id), and seats a
         # room's members by room_size (so that it knows which room each member is in).
-        await self.session.send(pack("Channel_EnterChannelToC", sub_id=request["sub_id"],
-                                     channel_id=request["channel_id"], room_size=SEATS))
+        await self.session.send(pack("Channel_EnterChannelToC",
+                                     views.channel(self.lobby.number), room_size=SEATS))
         await self.session.send(*views.own_record(self.lobby, member))
-        # Rooms the player may still create today: the create dialog needs some left.
-        await self.session.send(pack("Channel_OrderTypeDayCntInfoTetrisToC", member=member,
-                                     used=0, allowed=DAILY_ROOMS))
+        await self.session.send(views.daily_info(self.lobby, member))
         self.player = Player(member, self.session.host, self.session)
         old = self.lobby.enter(self.player)
         if old is not None and old.session is not self.session:
@@ -114,7 +111,7 @@ class ChannelConnection(Connection):
     async def member_list(self, request: dict) -> None:
         players = list(self.lobby.players.values())
         await self.session.send(
-            pack("Channel_GetMemberListToC", CHANNEL,
+            pack("Channel_GetMemberListToC", views.channel(self.lobby.number),
                  members=[views.member_row(self.lobby, p) for p in players]),
             pack("Channel_OrderTypeGetMemberListTetrisToC",
                  profiles=[views.profile(self.lobby, p.member_id) for p in players]))
@@ -123,8 +120,8 @@ class ChannelConnection(Connection):
     async def room_list(self, request: dict) -> None:
         # The client reads room_count rooms, not the vector's length.
         slots = views.room_list(self.lobby)
-        await self.session.send(pack("Channel_GetRoomListToC", CHANNEL, room_count=len(slots),
-                                     rooms=slots))
+        await self.session.send(pack("Channel_GetRoomListToC", views.channel(self.lobby.number),
+                                     room_count=len(slots), rooms=slots))
 
     @on("Item_GetItemStateToS")
     async def item_state(self, request: dict) -> None:
@@ -179,6 +176,8 @@ class ChannelConnection(Connection):
         """The create dialog asks for a room this way, in any slot. Its reply only reports
         success; the CreateRoomToC after it makes the client connect to the game socket."""
         room = self._create(request)
+        if room is not None:
+            await self.lobby.shop.count_room(room.creator)
         await self.session.send(pack("Channel_AutoEnterRoomToC", result=b"" if room else FAILED))
         await self.session.send(self._created(room, request))
 
@@ -193,12 +192,11 @@ class ChannelConnection(Connection):
         """CreateRoomToC: the room's settings back with its number and player limit, and
         the game socket (the host right before the port)."""
         s = room.settings if room else settings_from(request)
-        return pack("Channel_CreateRoomToC", views.echo(s, "Channel_CreateRoomToC"),
+        return pack("Channel_CreateRoomToC",
+                    {**views.channel(self.lobby.number), **views.echo(s, "Channel_CreateRoomToC")},
                     result=b"" if room else FAILED, failcode=0 if room else NO_FREE_SLOT,
                     room=room.number if room else 0, limit=room.limit if room else 0,
                     title=s.title, password=s.password, options=s.options,
-                    game_id=request["game_id"], sub_id=request["sub_id"],
-                    channel_id=request["channel_id"],
                     game_host=self.game.host.encode("ascii"), game_port=self.game.port)
 
     @on("Channel_GameJoinRoomToS")
@@ -214,7 +212,8 @@ class ChannelConnection(Connection):
             failcode = ROOM_FULL
         s = room.settings if room else Settings()
         await self.session.send(pack(
-            "Channel_GameJoinRoomToC", {**CHANNEL, **views.echo(s, "Channel_GameJoinRoomToC")},
+            "Channel_GameJoinRoomToC",
+            {**views.channel(self.lobby.number), **views.echo(s, "Channel_GameJoinRoomToC")},
             failcode=failcode, result=FAILED if failcode else b"", room=request["room"],
             title=s.title, password=s.password, limit=room.limit if room else 0,
             options=s.options, game_host=self.game.host.encode("ascii"),
@@ -337,6 +336,7 @@ class ChannelConnection(Connection):
             wallet = self.lobby.shop.wallet(member)
             await self.session.send(views.points_changed(before, wallet.points))
             await self.session.send(views.inventory(wallet))
+            await self.session.send(views.daily_info(self.lobby, member))
             if record != wallet.record:          # 내공 or record items act at once
                 self.lobby.post(views.refresh(member, wallet.record))
 

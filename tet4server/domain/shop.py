@@ -14,9 +14,10 @@ import logging
 import time
 from dataclasses import asdict, dataclass, field, replace
 
-from ..config import EMBLEM, MAX_QUANTITY, START_POINTS, START_RATING, TITLE
+from ..config import (DECORATION_SLOTS, EMBLEM, EXTRA_SLOTS, MAX_DECORATION_SLOTS,
+                      MAX_QUANTITY, RATINGS, START_POINTS, TITLE)
 from ..storage import Database
-from .rating import Record, Result, grade
+from .rating import Record, Result, today
 
 log = logging.getLogger("tet4.shop")
 
@@ -140,25 +141,32 @@ PRODUCTS = {group + period: Product(group + period, group, period, price)
             for group, (_, prices) in GROUPS.items() for period, price in prices.items()}
 
 # Items that act once, when bought, instead of going into the inventory (the client's
-# product descriptions): 내공 +1000 and +2000, 내공 back to the start (내공초기화), the
-# record cleared (전적지우개). The best grade stays.
+# product descriptions): 내공 +1000 and +2000, 내공 back to zero (내공초기화), the record
+# cleared (전적지우개). The best grade stays.
 INSTANT = {
     "T10017": lambda r: replace(r, rating=r.rating + 1000),
     "T10018": lambda r: replace(r, rating=r.rating + 2000),
-    "T10019": lambda r: replace(r, rating=START_RATING),
+    "T10019": lambda r: replace(r, rating=RATINGS[0]),
     "T10016": lambda r: replace(r, wins=0, losses=0, streak=0, best_streak=0, max_combo=0,
                                 pieces=0, attack=0, seconds=0.0),
 }
-# Items only players up to a grade may buy: the highest grade, and the refusal.
-UP_TO_MAWANG = (21, "마왕 이하 등급에서만 구매 가능합니다.")
-BELOW_CHOIN = (15, "초인 등급 미만만 구매하실 수 있습니다.")
-GRADE_LIMITS = {"T10017": UP_TO_MAWANG, "T10018": UP_TO_MAWANG,
-                "T10021": BELOW_CHOIN, "T10022": BELOW_CHOIN}
+# Items for some players only: the test on a player's record, and the refusal. The client
+# checks the same before it asks (Tet4.exe 0x00543D20).
+UP_TO_MAWANG = (lambda r: r.grade <= 21, "마왕 이하의 등급에서만 구매할 수 있습니다.")
+BELOW_CHOIN = (lambda r: r.grade < 16, "초인 등급 미만에서만 구매할 수 있습니다.")
+JEOLDAESIN = (lambda r: r.grade == 25, "절대신 등급에서만 구매할 수 있습니다.")
+LIMITS = {
+    "T10017": UP_TO_MAWANG, "T10018": UP_TO_MAWANG, "T30060": UP_TO_MAWANG,
+    "T10021": BELOW_CHOIN, "T10022": BELOW_CHOIN,
+    "T20053": JEOLDAESIN, "T30056": JEOLDAESIN,
+    "T20054": (lambda r: r.losses >= 100, "100패 이상만 구매할 수 있습니다."),
+}
 
 
 @dataclass
 class Item:
-    """An inventory item: a period item until `end`, or an item with `count` uses."""
+    """An inventory item: one held until `end`, or one with `count` uses. An item held
+    for ever counts how many more of it were bought: slots add up."""
     code: str
     start: float = 0.0
     end: float = 0.0
@@ -173,21 +181,36 @@ class Wallet:
     emblem: str = ""
     record: Record = Record()  # the multiplayer record
 
-    def add(self, product: Product, quantity: int, now: float) -> None:
-        for code in product.items:
+    def slots(self, kind: str) -> int:
+        """The slots for emblems (kind EMBLEM) or titles (TITLE)."""
+        extra = self.items.get(EXTRA_SLOTS[kind])
+        return min(DECORATION_SLOTS * (2 + extra.count if extra else 1), MAX_DECORATION_SLOTS)
+
+    def refusal(self, product: Product, quantity: int) -> str | None:
+        """Why the product is not for this player, if it is not. Each one is tested on the
+        record the one before leaves: a 내공 item may lift a player past its own limit."""
+        record = self.record
+        for code in product.items * quantity:
+            if code in LIMITS and not LIMITS[code][0](record):
+                return LIMITS[code][1]
             if code in INSTANT:
-                for _ in range(quantity):
-                    self.record = INSTANT[code](self.record)
-                self.record = replace(self.record, best_grade=max(self.record.best_grade,
-                                                                  grade(self.record.rating)))
+                record = INSTANT[code](record)
+        return None
+
+    def add(self, product: Product, quantity: int, now: float) -> None:
+        for code in product.items * quantity:
+            if code in INSTANT:
+                record = INSTANT[code](self.record)
+                self.record = replace(record, best_grade=max(record.best_grade, record.grade))
                 continue
             item = self.items.setdefault(code, Item(code, start=now))
             if product.period[0] == "C":
-                item.count += int(product.period[1:]) * quantity
+                item.count += int(product.period[1:])
             elif product.seconds is None:
+                item.count += item.end > 0
                 item.end = PERMANENT
             else:
-                item.end = max(item.end, now) + product.seconds * quantity
+                item.end = max(item.end, now) + product.seconds
         self.points += product.bonus * quantity
 
     def expire(self, now: float) -> None:
@@ -246,8 +269,9 @@ class Shop:
                 json.dumps(asdict(wallet.record)))
             return result, wallet
 
-        result, self._wallets[member_id] = await self._db.write(
-            self._db.transaction, read_change_write)
+        result, wallet = await self._db.write(self._db.transaction, read_change_write)
+        if member_id in self._wallets:          # the player may have left by now
+            self._wallets[member_id] = wallet
         return result
 
     async def buy(self, member_id: bytes, code: str, quantity: int) -> str | None:
@@ -260,18 +284,8 @@ class Shop:
         def pay(wallet: Wallet) -> str | None:
             if wallet.points < product.price * quantity:
                 return "TP가 부족합니다."
-            for code in product.items:
-                if code not in GRADE_LIMITS:
-                    continue
-                max_grade, message = GRADE_LIMITS[code]
-                rating = wallet.record.rating
-                # The rating boosts are consumables. Check each requested unit in
-                # order, so a bulk purchase cannot jump past its grade restriction.
-                increase = {"T10017": 1000, "T10018": 2000}.get(code, 0)
-                for _ in range(quantity if increase else 1):
-                    if grade(rating) > max_grade:
-                        return message
-                    rating += increase
+            if refusal := wallet.refusal(product, quantity):
+                return refusal
             wallet.points -= product.price * quantity
             wallet.add(product, quantity, time.time())
             return None
@@ -310,18 +324,23 @@ class Shop:
             return wallet.points - points, wallet.points
         return await self._change(member_id, add)
 
-    async def finish_game(self, member_id: bytes, finish, tp: int
-                          ) -> tuple[Result, int, int]:
-        """A finished game for a player: `finish(record)` gives its Result on the record
-        as kept, which is kept with the TP earned (`tp` and the grade reward). The
-        result, and the TP balance before and after."""
+    async def finish_game(self, member_id: bytes, finish) -> tuple[Result, int, int]:
+        """A finished game for a player: `finish(record)` gives its Result, which is kept
+        with the TP it brings. The result, and the TP balance before and after."""
         def settle(wallet: Wallet) -> tuple[Result, int, int]:
             result = finish(wallet.record)
             before = wallet.points
             wallet.record = result.after
-            wallet.points += tp + result.reward
+            wallet.points += result.tp + result.reward
             return result, before, wallet.points
         return await self._change(member_id, settle)
+
+    async def count_room(self, member_id: bytes) -> None:
+        """A player created a room today."""
+        def count(wallet: Wallet) -> None:
+            record = wallet.record.on(today())
+            wallet.record = replace(record, today_rooms=record.today_rooms + 1)
+        await self._change(member_id, count)
 
 
 def _wallet(row: tuple | None) -> Wallet:

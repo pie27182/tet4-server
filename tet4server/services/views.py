@@ -8,17 +8,23 @@ shows, and one Single Mode record list per mode.
 import time
 from functools import cache
 
-from ..config import (CHANNEL_ID, DECORATION_SLOTS, EMBLEM, EXTRA_SLOTS, GAME_ID, NO_MISSION,
-                      RECORDS_SHOWN, ROOM_EMPTY, ROOM_SLOTS, SINGLE_MODES, SUB_ID, TITLE)
+from ..config import (ARENA, CHANNEL_ID, DAILY_POINTS, DAILY_ROOMS, EMBLEM, GAME_ID,
+                      NEXT_PIECES, NO_MISSION, PLUS_HOST, RECORDS_SHOWN, ROOM_EMPTY,
+                      ROOM_SLOTS, SINGLE_MODES, SUPER_HOST, TITLE, UNLIMITED_HOLD)
 from ..domain.lobby import Lobby, Player
-from ..domain.rating import NAMES, Record, Result
+from ..domain.rating import NAMES, Record, Result, today
 from ..domain.records import Standing
 from ..domain.room import Room, Settings
 from ..domain.shop import DECORATION_NAMES, GROUPS, PRODUCTS, Wallet
 from ..protocol.codec import MESSAGES, STRUCTS, Message, pack
 
-# The channel's identity, as every lobby message carries it.
-CHANNEL = dict(game_id=GAME_ID, sub_id=SUB_ID, channel_id=CHANNEL_ID)
+
+@cache
+def channel(number: int) -> dict:
+    """A channel's identity, as its lobby's messages carry it: the game, the arena and
+    the ID the directory gave."""
+    return dict(game_id=GAME_ID, sub_id=ARENA.encode(),
+                channel_id=CHANNEL_ID.format(number).encode())
 
 
 # --- players -------------------------------------------------------------------------
@@ -73,7 +79,27 @@ def refresh(member_id: bytes, record: Record) -> Message:
                 grade_name=NAMES[record.grade], grade=record.grade)
 
 
-def game_report(member_id: bytes, rank: int, result: Result, tp: int, play) -> dict:
+def daily(lobby: Lobby, member_id: bytes) -> dict:
+    """What a player did today and holds, as DayCntInfo and the game report carry it: the
+    rooms created and allowed (the create dialog), the TP from games and the day's goal
+    (the room's bar), plus and super room host, which make the player's rooms plus and
+    super rooms (in the middle of one, the client closes the host's room without them),
+    unlimited hold and next."""
+    wallet = lobby.shop.wallet(member_id)
+    record, items = wallet.record.on(today()), wallet.items
+    return dict(member=member_id, rooms=record.today_rooms, rooms_allowed=DAILY_ROOMS,
+                tp=record.today_tp, tp_goal=DAILY_POINTS, plus=PLUS_HOST in items,
+                super=SUPER_HOST in items, hold=UNLIMITED_HOLD in items,
+                next=NEXT_PIECES in items)
+
+
+def daily_info(lobby: Lobby, member_id: bytes) -> Message:
+    """For the player itself, whenever that changes, and in a room, whose bar shows
+    nothing from before the room."""
+    return pack("Channel_OrderTypeDayCntInfoTetrisToC", daily(lobby, member_id))
+
+
+def game_report(member_id: bytes, rank: int, result: Result, play) -> dict:
     """A player's line on the result board (_TetrisGameReport): the place, the grades
     and 내공 before and after (the board shows the change and plays the level-up when
     the grade rose), the part bonuses added, the game's statistics (`play`, a room.Play)
@@ -82,7 +108,7 @@ def game_report(member_id: bytes, rank: int, result: Result, tp: int, play) -> d
     return dict(member=member_id, rank=rank, grade=before.grade, grade_after=after.grade,
                 rating=before.rating, rating_after=after.rating, bonus=result.bonus,
                 speed=play.speed, attack_lines=play.attack, attack_speed=play.attack_speed,
-                max_combo=play.combo, tp=tp + result.reward, reward_tp=result.reward)
+                max_combo=play.combo, tp=result.tp + result.reward, reward_tp=result.reward)
 
 
 def score_report(member_id: bytes, record: Record) -> dict:
@@ -106,18 +132,17 @@ def decorations(wallet: Wallet, kind: str) -> dict:
     return dict(items=[dict(code=code.encode(), name=DECORATION_NAMES.get(code, ""),
                             mission=NO_MISSION)
                        for code in wallet.items if code[1] == kind],
-                shown=shown.encode(),
-                slots=DECORATION_SLOTS * (2 if EXTRA_SLOTS[kind] in wallet.items else 1))
+                shown=shown.encode(), slots=wallet.slots(kind))
 
 
 def arrival(lobby: Lobby, player: Player) -> tuple[Message, Message]:
     """A member entering the channel, for the others: its row and its Tetris profile."""
-    return (pack("Channel_AddMemberToC", {**CHANNEL, **member_row(lobby, player)}),
+    return (pack("Channel_AddMemberToC", {**channel(lobby.number), **member_row(lobby, player)}),
             pack("Channel_OrderTypeAddMemberTetrisToC", profile=profile(lobby, player.member_id)))
 
 
-def departure(member_id: bytes) -> Message:
-    return pack("Channel_DeleteMemberToC", CHANNEL, member=member_id)
+def departure(lobby: Lobby, member_id: bytes) -> Message:
+    return pack("Channel_DeleteMemberToC", channel(lobby.number), member=member_id)
 
 
 def own_record(lobby: Lobby, member_id: bytes) -> tuple[Message, Message]:
@@ -202,15 +227,15 @@ def inventory(wallet: Wallet) -> Message:
     and end dates) or one with uses (kind C), and the TP the lobby shows."""
     shelves: dict[str, list[dict]] = {"1": [], EMBLEM: [], TITLE: []}
     for item in wallet.items.values():
-        timed = not item.count
+        timed = item.end > 0
         shelves.get(item.code[1], shelves["1"]).append(dict(
             code=item.code, kind=b"T" if timed else b"C", count=item.count,
             start=_date(item.start) if timed else b"", end=_date(item.end) if timed else b""))
     return pack(
         "Shop_GetInventoryInfoToC",
         items=dict(items=shelves["1"]),
-        emblems=dict(items=shelves[EMBLEM], slots=DECORATION_SLOTS),
-        titles=dict(items=shelves[TITLE], slots=DECORATION_SLOTS),
+        emblems=dict(items=shelves[EMBLEM], slots=wallet.slots(EMBLEM)),
+        titles=dict(items=shelves[TITLE], slots=wallet.slots(TITLE)),
         points=[dict(kind=b"TP", amount=wallet.points)], now=_date(time.time()))
 
 

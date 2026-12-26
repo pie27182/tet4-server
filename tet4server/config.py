@@ -45,25 +45,26 @@ CHANNEL_START_TIMEOUT = 30.0  # how long the front waits for a channel process t
 
 # --- Rooms ---------------------------------------------------------------------------
 
-DAILY_ROOMS = 99            # rooms a player may create a day without a room-host item
+DAILY_ROOMS = 99            # rooms a player may create a day without a room-host item.
+                            # (The client marks the tenth: Hangame's limit was likely 10.)
 
 # --- TP, the points players earn and spend -------------------------------------------
 
 START_POINTS = 10_000       # a new player's TP: enough to try the shop
 GAME_POINTS = (30, 20, 10)  # TP for a multiplayer game by rank; later ranks get the last
+HOST_POINTS = 10            # more TP a game for a host with plus or super room host
+GOLD_COIN_BONUS = 5         # % more TP a game with the gold coin emblem shown (GOLD_COIN)
+DAILY_POINTS = 500          # TP a day from games, as the client's help says; then 1 a game
 MIN_GAME_SECONDS = 30       # shorter games earn nothing, so quick games are no TP farm
+GRADE_REWARD = 500          # TP for each grade reached for the first time
 MAX_QUANTITY = 99           # products bought at once
 
 # --- 내공, the multiplayer rating (domain/rating.py) -----------------------------------
 
-START_RATING = 1000         # a new player's 내공: the lowest of the lowest grade, 초보
-MIN_RATING = 1000           # 내공 never falls below it
 WIN_RATING = 100            # 내공 won for each player finished ahead of
 LOSS_RATING = 50            # 내공 lost for each player finished behind
 SUPER_HOST_BONUS = 50       # % more 내공 a host with super room host wins (SUPER_HOST)
 PLUS_HOST_BONUS = 20        # % more 내공 a host with plus room host wins (PLUS_HOST)
-HOST_POINTS = 10            # more TP a game for a host with either
-GRADE_REWARD = 500          # TP for each grade reached for the first time
 
 # --- Reports (신고) -------------------------------------------------------------------
 
@@ -86,15 +87,17 @@ SCRYPT = dict(n=2 ** 14, r=8, p=1, dklen=32)   # password hashing
 # --- Identifiers ---------------------------------------------------------------------
 
 GAME_ID = b"TET4"           # the game, in the directory and in every channel request
-SUB_ID = b""                # the channel group, empty in every request
-CHANNEL_ID = b"1"           # the channel id the client sends, whichever channel it is in
-DIRECTORY_SUB_ID = "01D0A"  # the directory's SubID column
+ARENA = "0015A"             # the arena (경기장) every channel is in: the only one in the
+                            # client's own list, tet4hgc.hsp (01D0A is the practice arena)
+CHANNEL_ID = "TET40015A{:03}"   # a channel's ID: the game, the arena, the number
+CHANNEL_NAME = "자유서버{}"  # and its name, after the arena's in that list
 TICKET_LENGTH = 32          # the width of the bootstrap's ticket fields (k8e, k300e)
 
 # --- Sizes ---------------------------------------------------------------------------
 
 ROOM_SLOTS = 100            # numbered rooms in a channel's room list
 SEATS = 6                   # players in a room
+RATINGS = (0, 299_999)      # the 내공 the grades cover; a new player has the lowest
 RECORDS_SHOWN = 5           # Single Mode results the client shows and keeps per mode
 SINGLE_MODES = 3            # Marathon, 40 lines and Ultra: modes 0, 1 and 2
 FORTY_LINES = 1             # the mode whose result is a time, lower being better
@@ -124,6 +127,7 @@ PLUS_HOST = "T10003"        # plus room host: the host wins more 내공 and TP
 SUPER_HOST = "T10006"       # super room host (the Super Pack's): more still
 RATING_TIME = ("T10021", "T10022")  # 지금부터내공타임: twice the 내공 won while held
 EMBLEM, TITLE = "2", "3"    # the digit after T: T2xxxx emblems, T3xxxx titles
-EXTRA_SLOTS = {EMBLEM: "T90002", TITLE: "T90003"}   # each adds four slots
-DECORATION_SLOTS = 4        # emblem and title slots without the items
+GOLD_COIN = "T20039"        # 황금동전: an emblem that brings more TP while shown
+EXTRA_SLOTS = {EMBLEM: "T90002", TITLE: "T90003"}   # each one bought adds four slots
+DECORATION_SLOTS, MAX_DECORATION_SLOTS = 4, 40      # without them, and at most
 NO_MISSION = 0xFFFFFFFF     # an emblem or title bought, not earned by a mission

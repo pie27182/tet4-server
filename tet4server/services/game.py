@@ -5,16 +5,17 @@ names this socket. In a game the clients run everything themselves: the server p
 their in-game messages on to the others in the room, and keeps the score of who is out.
 """
 import logging
-import time
+import math
 from functools import partial
 
-from ..config import (FAILED, GAME_POINTS, GRADE_REWARD, HOST_POINTS, MAP_PLACES,
-                      MIN_GAME_SECONDS, NEXT_PIECES, NO_SUCH_ROOM, PLUS_HOST, PLUS_HOST_BONUS,
-                      RATING_TIME, SUPER_HOST, SUPER_HOST_BONUS, UNLIMITED_HOLD)
+from ..config import (FAILED, GAME_POINTS, GOLD_COIN, GOLD_COIN_BONUS, HOST_POINTS,
+                      MAP_PLACES, MIN_GAME_SECONDS, NEXT_PIECES, NO_SUCH_ROOM, PLUS_HOST,
+                      PLUS_HOST_BONUS, RATING_TIME, SUPER_HOST, SUPER_HOST_BONUS,
+                      UNLIMITED_HOLD)
 from ..domain.lobby import Lobby
 from ..domain.rating import Result, finish
 from ..domain.records import GameReport
-from ..domain.room import Member, Play, Room
+from ..domain.room import Member, Room
 from ..protocol.codec import Message, message_id, pack, unpack
 from ..protocol.dispatch import Connection, on
 from ..protocol.session import Session
@@ -105,6 +106,7 @@ class GameConnection(Connection):
         player = self.lobby.players.get(member_id)
         if player:
             player.room = room
+            player.session.post(views.daily_info(self.lobby, member_id))
         log.info("%r entered room %d, seat %d", member_id, room.number, member.seat)
         await self.session.send(pack("Room_EnterRoomToC"))
         # Everyone in the room, the newcomer included, seated in the newcomer's game; the
@@ -127,8 +129,8 @@ class GameConnection(Connection):
         if member is None:
             return
         log.info("%r left room %d", member.member_id, room.number)
-        if room.player_out(member.member_id) and room.members:
-            self.end_game(room)
+        if room.player_out(member.member_id):
+            self.lobby.spawn(self.end_game(room))
         if tell_self:
             self.session.post(gone(room, member))
         room.post(gone(room, member))
@@ -284,68 +286,65 @@ class GameConnection(Connection):
     async def out(self, message: Message) -> None:
         """A player is out: topped out, or the last one in once the others are. The others
         see it; when every player has reported, the game ends."""
-        if self.room is None:
+        room = self.room
+        if room is None:
             return
-        self.room.post(message, exclude=self)
-        if self.room.player_out(self.member_id):
-            self.end_game(self.room)
+        room.post(message, exclude=self)
+        if room.player_out(self.member_id):
+            await self.end_game(room)
 
-    def end_game(self, room: Room) -> None:
-        """The result board: one line per player, winner first, with the place, 내공,
-        grades and TP. Then the game report, which updates the seats with the new
-        records and closes the board five seconds later. A game counts (TP, 내공, wins
-        and losses) with two players or more and MIN_GAME_SECONDS played."""
-        ranking = room.ranking()
+    async def end_game(self, room: Room) -> None:
+        """A game is over. Its results are kept first; then the game report gives the
+        clients the players' new records, from which the result board after it draws the
+        player's progress and a new grade; the board closes five seconds later. A game
+        counts (TP, 내공, wins and losses) with two players or more and MIN_GAME_SECONDS
+        played."""
+        ranking, plays, host, shop = room.ranking(), room.plays, room.host, self.lobby.shop
+        counts = len(ranking) > 1 and room.played_for() >= MIN_GAME_SECONDS
         log.info("room %d: game over, %s", room.number,
                  ", ".join(f"{i}. {m!r}" for i, m in enumerate(ranking, 1)))
-        counts = len(ranking) > 1 and room.played_for() >= MIN_GAME_SECONDS
-        today = time.strftime("%Y-%m-%d")
-        settle = {}               # member -> (finish on its record, TP)
-        host_bonus = self._host_bonus(room)
+        results, news = {}, []      # each player's Result; what the channel hears of it
         for rank, member_id in enumerate(ranking, 1):
-            tp = GAME_POINTS[min(rank, len(GAME_POINTS)) - 1] if counts else 0
-            if counts and member_id == room.host and host_bonus:
-                tp += HOST_POINTS
-            play = room.plays.get(member_id) or Play()
-            settle[member_id] = (partial(finish, players=len(ranking), rank=rank,
-                                         bonus_percent=self._bonus(room, member_id,
-                                                                   host_bonus), tp=tp,
-                                         grade_reward=GRADE_REWARD, today=today, play=play)
-                                 if counts else _unchanged, tp)
-        shown = {m: f(self.lobby.shop.wallet(m).record) for m, (f, _) in settle.items()}
-        room.post(pack("Room_OrderTypeLetsGameEndTetrisToC", reports=[
-            views.game_report(m, rank, shown[m], settle[m][1], room.plays.get(m) or Play())
-            for rank, m in enumerate(ranking, 1)]))
+            if not counts:
+                record = shop.wallet(member_id).record
+                results[member_id] = Result(record, record)
+                continue
+            bonus, tp = self._bonuses(member_id, host, rank)
+            result, before, after = await shop.finish_game(member_id, partial(
+                finish, players=len(ranking), rank=rank, bonus_percent=bonus, tp=tp,
+                play=plays[member_id]))
+            results[member_id] = result
+            news.append((member_id, views.points_changed(before, after),
+                         views.refresh(member_id, result.after)))
         room.post(pack("Room_GameReportToC", members=[
-                      views.score_report(m, shown[m].after) for m in ranking]),
-                  pack("Room_OrderTypeGameReportTetrisToC", room=room.number, reports=[
-                      dict(member=m, today_tp=shown[m].after.today_tp) for m in ranking]))
-        self._show(room)
-        if counts:
-            self.lobby.spawn(self.keep_results(settle))
+                      views.score_report(m, results[m].after) for m in ranking]),
+                  pack("Room_OrderTypeGameReportTetrisToC", room=room.number,
+                       reports=[views.daily(self.lobby, m) for m in ranking]))
+        room.post(pack("Room_OrderTypeLetsGameEndTetrisToC", reports=[
+            views.game_report(m, rank, results[m], plays[m])
+            for rank, m in enumerate(ranking, 1)]))
+        if room.members:
+            self._show(room)
+        for member_id, balance, row in news:
+            if player := self.lobby.players.get(member_id):
+                player.session.post(balance)
+            self.lobby.post(row)
 
-    def _host_bonus(self, room: Room) -> int:
-        """The % more 내공 the host wins with super or plus room host (0 without)."""
-        owns = self.lobby.shop.owns
-        return (SUPER_HOST_BONUS if owns(room.host, SUPER_HOST)
-                else PLUS_HOST_BONUS if owns(room.host, PLUS_HOST) else 0)
-
-    def _bonus(self, room: Room, member_id: bytes, host_bonus: int) -> int:
-        """The % more 내공 a player wins: the host's room-host bonus, and twice all of it
-        with 내공 time."""
-        percent = host_bonus if member_id == room.host else 0
-        owns = self.lobby.shop.owns
-        return 2 * percent + 100 if any(owns(member_id, i) for i in RATING_TIME) else percent
-
-    async def keep_results(self, settle: dict) -> None:
-        """Keep each player's result, on its record as kept (a player who left the channel
-        may not be here). The players' TP balance and everyone's member list update."""
-        for member_id, (finish_on, tp) in settle.items():
-            result, before, after = await self.lobby.shop.finish_game(member_id, finish_on, tp)
-            player = self.lobby.players.get(member_id)
-            if player:
-                player.session.post(views.points_changed(before, after))
-            self.lobby.post(views.refresh(member_id, result.after))
+    def _bonuses(self, member_id: bytes, host: bytes, rank: int) -> tuple[int, int]:
+        """The % more 내공 a player wins and the TP for the place, with the player's items:
+        plus or super room host for the room's host, 내공 time (twice the 내공), and the
+        gold coin emblem."""
+        wallet = self.lobby.shop.wallet(member_id)
+        percent, tp = 0, GAME_POINTS[min(rank, len(GAME_POINTS)) - 1]
+        if member_id == host:
+            percent = (SUPER_HOST_BONUS if SUPER_HOST in wallet.items
+                       else PLUS_HOST_BONUS if PLUS_HOST in wallet.items else 0)
+            tp += HOST_POINTS if percent else 0
+        if any(item in wallet.items for item in RATING_TIME):
+            percent = 2 * percent + 100
+        if wallet.emblem == GOLD_COIN:
+            tp = math.ceil(tp * (100 + GOLD_COIN_BONUS) / 100)
+        return percent, tp
 
     @on("Room_OrderTypeSingleModeGameReportTetrisToS")
     async def single_mode_report(self, request: dict) -> None:
@@ -362,8 +361,3 @@ class GameConnection(Connection):
             "Room_OrderTypeSingleModeGameReportTetrisToC", member=self.member_id,
             report=dict(member=self.member_id),
             standing=views.single_mode(report.mode, standing, result)))
-
-
-def _unchanged(record) -> Result:
-    """A game that does not count leaves a record as it was."""
-    return Result(record, record, 0, 0)

@@ -11,6 +11,7 @@ from functools import cache
 from ..config import (ARENA, CHANNEL_ID, DAILY_POINTS, DAILY_ROOMS, EMBLEM, GAME_ID,
                       NEXT_PIECES, NO_MISSION, PLUS_HOST, RECORDS_SHOWN, ROOM_EMPTY,
                       ROOM_SLOTS, SINGLE_MODES, SUPER_HOST, TITLE, UNLIMITED_HOLD)
+from ..domain.game import Play
 from ..domain.lobby import Lobby, Player
 from ..domain.rating import NAMES, Record, Result, today
 from ..domain.records import Standing
@@ -99,16 +100,22 @@ def daily_info(lobby: Lobby, member_id: bytes) -> Message:
     return pack("Channel_OrderTypeDayCntInfoTetrisToC", daily(lobby, member_id))
 
 
-def game_report(member_id: bytes, rank: int, result: Result, play) -> dict:
-    """A player's line on the result board (_TetrisGameReport): the place, the grades
-    and 내공 before and after (the board shows the change and plays the level-up when
-    the grade rose), the part bonuses added, the game's statistics (`play`, a room.Play)
-    and the TP earned with the reward for a new grade."""
+def game_report(member_id: bytes, place: int, team: int, result: Result, play: Play,
+                wallet: Wallet, void: bool) -> dict:
+    """A player's line on the result board (_TetrisGameReport): the place and team, the
+    grades and 내공 before and after (the board shows the change and plays the level-up when
+    the grade rose), the part that the host's item added, with that item's badge, the
+    game's statistics (the board shows those of the mode) and the TP earned, with the
+    reward for a new grade."""
     before, after = result.before, result.after
-    return dict(member=member_id, rank=rank, grade=before.grade, grade_after=after.grade,
-                rating=before.rating, rating_after=after.rating, bonus=result.bonus,
-                speed=play.speed, attack_lines=play.attack, attack_speed=play.attack_speed,
-                max_combo=play.combo, tp=result.tp + result.reward, reward_tp=result.reward)
+    badge = "super_bonus" if SUPER_HOST in wallet.items else "plus_bonus"
+    return dict(member=member_id, rank=place, team=team, void=void,
+                grade_name=NAMES[after.grade], grade=before.grade, grade_after=after.grade,
+                rating=before.rating, rating_after=after.rating, emblem=wallet.emblem.encode(),
+                tp=result.tp + result.reward, reward_tp=result.reward, **{badge: result.bonus},
+                speed=play.speed, attack_lines=play.attack_lines, max_combo=play.max_combo,
+                attack_speed=play.attack_speed, cleared=play.cleared, time=play.time,
+                percent=play.percent, skips=play.skips)
 
 
 def score_report(member_id: bytes, record: Record) -> dict:
@@ -183,7 +190,7 @@ def room_info(room: Room) -> dict:
     s = room.settings
     return dict(echo(s, "_RoomInfo"), room=room.number, title=s.title, limit=room.limit,
                 private=int(room.private), options=s.options, state=room.state,
-                creator=room.creator, host=room.host, playing=int(room.playing),
+                creator=room.creator, host=room.host, playing=int(room.game is not None),
                 players=[dict(member=m.member_id, seat=m.seat) for m in room.members])
 
 

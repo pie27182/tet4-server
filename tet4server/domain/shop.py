@@ -148,7 +148,7 @@ INSTANT = {
     "T10018": lambda r: replace(r, rating=r.rating + 2000),
     "T10019": lambda r: replace(r, rating=RATINGS[0]),
     "T10016": lambda r: replace(r, wins=0, losses=0, streak=0, best_streak=0, max_combo=0,
-                                pieces=0, attack=0, seconds=0.0),
+                                speed=0.0, attack_speed=0.0, measured=0),
 }
 # Items for some players only: the test on a player's record, and the refusal. The client
 # checks the same before it asks (Tet4.exe 0x00543D20).
@@ -348,5 +348,6 @@ def _wallet(row: tuple | None) -> Wallet:
     if row is None:
         return Wallet()
     points, items, title, emblem, record = row
+    known = vars(Record()).keys()       # an older version's record may have other fields
     return Wallet(points, {i["code"]: Item(**i) for i in json.loads(items)}, title, emblem,
-                  Record(**json.loads(record)))
+                  Record(**{k: v for k, v in json.loads(record).items() if k in known}))

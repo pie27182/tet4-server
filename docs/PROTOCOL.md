@@ -543,11 +543,11 @@ place. **code**)
 
 ```
 Room_OrderTypeLetsGameStartTetris (host, layer 3)
-                     -> Room_OrderTypeLetsGameStartOkTetris to every member, host included
-in-game messages (layer 3), passed unchanged to the others in the room
+                     -> Room_OrderTypeLetsGameStartOkTetris to everyone in the room
+in-game messages (layer 3), passed unchanged to everyone in the room, their sender included
 Room_OrderTypeIWillDieTetris (layer 3), from each player out, passed on
-                     -> when all are out: Room_OrderTypeLetsGameEndTetrisToC (3),
-                        Room_GameReportToC + Room_OrderTypeGameReportTetrisToC (0 and 3),
+                     -> when all are out: Room_GameReportToC + Room_OrderTypeGameReportTetrisToC (0 and 3),
+                        Room_OrderTypeLetsGameEndTetrisToC (3),
                         Shop_ChangePointInfoToC (3) on each player's channel socket
 ```
 
@@ -555,30 +555,83 @@ Room_OrderTypeIWillDieTetris (layer 3), from each player out, passed on
 host's map name, CP949; `노맵` for none), `place` in the map list, `cells` (200 bytes:
 a custom board, copied when the mode letter is X), two unknown numbers, `players`
 (the six seats' members, empty for free seats; a member in watch mode, 관전 모드,
-is left out) and `flags` (one byte per seat). **LetsGameStartOkTetris** carries the
-same fields without `kind`; every member starts on it (FUN_004586B0 stores the map
-name, the cells, the players by seat), and the client never sends it itself. **live**
+is left out) and `teams` (one byte per seat: 1 to 3 for A to C, 0 for none).
+**LetsGameStartOkTetris** carries the same fields without `kind`; every member starts on
+it (FUN_004586B0 stores the map name, the cells, the players by seat), and the client
+never sends it itself. **live** The client lets the host start with two sides or more:
+not alone, not with one team, and not with a team of two beside single players
+(0x00576FD0). **code**
 
-The in-game messages, which Tet4.exe registers for receiving at layer 3 under their
-own IDs, go to the other members unchanged: pieces (`PolyMinoPut`, `PolyMinoPutPiece`),
-garbage, combos, items (use, send, steal, reflect, ...), boards (`BasicData`,
-`SwitchMatrix`), the map sync and speed level, team settings, and the like
-(MESSAGES.md lists the 42 marked "passed on"). **live**
+**The in-game messages**, which Tet4.exe registers for receiving at layer 3 under their
+own IDs, go to everyone in the room unchanged, the sender included: pieces
+(`PolyMinoPut`, `PolyMinoPutPiece`), garbage, combos, items (use, send, steal, reflect,
+...), boards (`BasicData`, `SwitchMatrix`), the map sync and speed level, team settings,
+and the like (MESSAGES.md lists those marked "passed on"). Fourteen of the client's
+handlers skip a message from its own seat (0x006475A1), which only a server that returns
+it makes necessary; the others count on it. Without its own copy a client whose player
+finished a race plays on (**IAmClear** ends the game for each client that receives it,
+0x00589110), the item that switches two fields leaves its user's as it was
+(**SwitchMatrix**, 0x00576CB0), and the player's own lines are missing among the events
+(**GarbageSend**, **Combo**, **ItemUse**). **live**
 
-A player who tops out sends **IWillDieTetris** (`seat` and statistics); the last one
-in sends it too. When every player of the game has, the game is over; a player who
-leaves counts as out. The ranking is the reverse order of going out.
-**LetsGameEndTetrisToC** (converter 0x00459B20; CTetMainBody slot 15, 0x005796C0)
-shows the result board from one `_TetrisGameReport` per player, winner first:
-`member`, `rank` (+0x28), `team` (+0x2C), levels before and after. Then
-**Room_GameReportToC** (layer 0: `members`) with its extension
-**GameReportTetrisToC** (layer 3: `room`, `reports`; converter 0x0045B070), which
-checks the room number, resets every seat and closes the board five seconds later.
-**live**
+**Who is out.** Each client plays its own field and reports its player out with
+**IWillDieTetris**, once: on topping out; in a race, when somebody finishes; in a
+painting, when somebody finishes or the time is over; and as the last one in,
+once the players still in are all of one side. A player who leaves the room is out too.
+When everyone is, the game is over: the client waits for the server to say so, however
+long. **live** The message carries the player's statistics, which the client alone
+counts (0x004E1689; **live** for those with a name in MESSAGES.md):
 
-Players earn TP by rank (30, 20, then 10; games under 30 seconds earn nothing): the
-server sends each **Shop_ChangePointInfoToC** on its channel socket, and the lobby
-and room show the new balance. **live**
+- `out`: 0 for a player still in when somebody finished the race, the finisher included;
+- the T-spins, the tetrises and two unknown numbers;
+- `lines` cleared, `speed` (평속: lines a minute), `max_combo`, `attack_lines` sent to
+  the others and `attack_speed` (공속: the same a minute; 0 but in item and no-item games).
+  A race has its goal, the blocks to clear, in `attack_lines`;
+- `cleared`: the lines in survival, the blocks in a race;
+- `time` in milliseconds until the player was out or finished (0 in item and no-item games);
+- `percent` (up to 1) and `skips`: a painting's part done and pieces skipped;
+- the client's own new averages of both speeds and its best combos.
+
+**Places.** The client's judge (CTetJudge; places at 0x005714F0) shows everyone's place
+during the game and writes the final ones among the events, and the server's board has to
+agree with it (`domain/game.py`):
+
+- the last player in wins, and the others follow in the reverse order of going out;
+- a finished race (0x005887D0) puts those still in ahead of who had topped out, by the
+  blocks cleared, most first. In a race that nobody finishes, going out decides;
+- a painting (0x0056CE70) goes by whole percents, then whole seconds, then skips;
+- a team's members all take the place of its best one, in a race by the team's sum;
+- equal results share a place, and the next place follows without a gap: 1, 2, 2, 3.
+
+**live**, but for a painted painting and a race in teams (**code**).
+
+**The end.** Room_GameReportToC (layer 0: `members`) goes first, with its extension
+**GameReportTetrisToC** (layer 3: `room`, `reports`; converter 0x0045B070), which checks
+the room number and gives the seats their new records and TP. Then
+**LetsGameEndTetrisToC** (converter 0x00459B20; CTetMainBody slot 15, 0x005796C0) opens
+the result board from one `_TetrisGameReport` per player, winner first, and closes it
+five seconds later; without reports it closes after two. The board takes the player's
+progress bar and new grade from the records, so the other order shows the old ones.
+**live** Its columns depend on the mode (0x00405600, `Images/endingL_back.png`):
+
+| Mode | Columns after place, name, grade and 내공 |
+|---|---|
+| Item, no items | 평속 `speed`, 공격라인수 `attack_lines`, 공속 `attack_speed`, 최대콤보 `max_combo` |
+| Survival | 평속, 삭제라인수 `cleared`, 게임오버타임 `time` (none for the winner) |
+| Race | 평속, 삭제블럭수 `cleared`, 기록: `time`, or what is left of the goal in `attack_lines` |
+| Painting | 달성률 `percent`, 스킵횟수 `skips`, 소요시간 `time` |
+
+and TP last. `grade_name` fills the grade column, `team` colors the row, and
+`super_bonus`, `plus_bonus` and `speed_bonus` show as "+n" beside the 내공 with a badge
+each (0x00406A20). `grade` and `grade_after` are the grade before and after (LEVEL UP or
+LEVEL DOWN), `rating` and `rating_after` the 내공; `reward_tp` and `rewards` write the
+congratulations for a new grade; `no_rating` says that the grade does not fit the arena,
+so there was no 내공, and `void` that the game did not count (인원이 맞지 않아 게임이
+무효처리되었습니다). **live** but for `rewards`, `speed_bonus` and `no_rating` (**code**).
+
+Three seconds into a game the host's client sends the empty **GameInfoToS**. The reply,
+**GameInfoToC**, would call the game void when its first byte is 1 (0x0057A9D0); without
+one the game counts, so this server sends none. **code**
 
 ### 10.3 Single Mode
 

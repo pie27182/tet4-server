@@ -8,29 +8,34 @@ import logging
 import math
 from functools import partial
 
-from ..config import (FAILED, GAME_POINTS, GOLD_COIN, GOLD_COIN_BONUS, HOST_POINTS,
-                      MAP_PLACES, MIN_GAME_SECONDS, NEXT_PIECES, NO_SUCH_ROOM, PLUS_HOST,
+from ..config import (FAILED, GAME_TP, GOLD_COIN, GOLD_COIN_BONUS, HOST_TP, MAP_PLACES,
+                      MIN_GAME_SECONDS, NEXT_PIECES, NO_SUCH_ROOM, PLUS_HOST,
                       PLUS_HOST_BONUS, RATING_TIME, SUPER_HOST, SUPER_HOST_BONUS,
                       UNLIMITED_HOLD)
+from ..domain.game import Play
 from ..domain.lobby import Lobby
-from ..domain.rating import Result, finish
+from ..domain.rating import Result, change, finish
 from ..domain.records import GameReport
 from ..domain.room import Member, Room
-from ..protocol.codec import Message, message_id, pack, unpack
+from ..domain.shop import Wallet
+from ..protocol.codec import Message, pack, unpack
 from ..protocol.dispatch import Connection, on
 from ..protocol.session import Session
 from . import views
 
 log = logging.getLogger("tet4.game")
 
-# In-game messages a client sends for the other players in its room: the client takes
-# each of them at layer 3, under the same ID, so they pass on unchanged.
+# In-game messages a client sends for its room: everyone in it takes each of them at layer
+# 3, under the same ID, so they pass on unchanged. The sender gets its own back like the
+# rest: it goes by some of them only then (a finished race, switched fields, its own
+# lines among the events) and skips the others itself.
 RELAYED = (
     "Room_OrderTypeAbnormalEndTetris", "Room_OrderTypeAdjustStableTetris",
     "Room_OrderTypeBasicDataTetris", "Room_OrderTypeChangeTeamTetris",
     "Room_OrderTypeCheckBombTetris", "Room_OrderTypeCheckCollapseTetris",
-    "Room_OrderTypeGameEndOkTetris", "Room_OrderTypeGameStartOkTetris",
-    "Room_OrderTypeGageInfoTetris", "Room_OrderTypeIAmClearTetris",
+    "Room_OrderTypeComboTetris", "Room_OrderTypeGameEndOkTetris",
+    "Room_OrderTypeGameStartOkTetris", "Room_OrderTypeGageInfoTetris",
+    "Room_OrderTypeGarbageSendTetris", "Room_OrderTypeIAmClearTetris",
     "Room_OrderTypeIMSITetris", "Room_OrderTypeItemApplyTetris",
     "Room_OrderTypeItemGetTetris", "Room_OrderTypeItemReflectTetris",
     "Room_OrderTypeItemRemoveTetris", "Room_OrderTypeItemSendTetris",
@@ -38,7 +43,8 @@ RELAYED = (
     "Room_OrderTypeItemStolenTetris", "Room_OrderTypeItemUseTetris",
     "Room_OrderTypeLineUpTetris", "Room_OrderTypeMapSetSyncTetris",
     "Room_OrderTypeMapUpdateTetris", "Room_OrderTypePolyMinoPutPieceTetris",
-    "Room_OrderTypeRankOfMeTetris", "Room_OrderTypeRequestBanishMemberTetris",
+    "Room_OrderTypePolyMinoPutTetris", "Room_OrderTypeRankOfMeTetris",
+    "Room_OrderTypeRequestBanishMemberTetris",
     "Room_OrderTypeResponseBanishMemberTetris", "Room_OrderTypeRoomInfoTetris",
     "Room_OrderTypeRoomOptionRelay", "Room_OrderTypeSetSpeedLevelTetris",
     "Room_OrderTypeSwitchMatrixTetris", "Room_OrderTypeSwitchResultTetris",
@@ -46,12 +52,6 @@ RELAYED = (
     "Room_OrderTypeTriTetTetris", "RoomOrderTypeSetSkipCountTetris",
     "RoomOrderTypeShadowEndTetris", "RoomOrderTypeShadowTimeoverTetris",
 )
-# In-game messages passed on the same way, which the server also counts for the result
-# board: a piece placed; garbage lines sent (seat, lines, hole, target); a combo
-# (seat, u16 combo, lines).
-PIECE, GARBAGE, COMBO = (message_id(name) for name in (
-    "Room_OrderTypePolyMinoPutTetris", "Room_OrderTypeGarbageSendTetris",
-    "Room_OrderTypeComboTetris"))
 
 
 def seated(lobby: Lobby, room: Room, member: Member) -> Message:
@@ -129,7 +129,7 @@ class GameConnection(Connection):
         if member is None:
             return
         log.info("%r left room %d", member.member_id, room.number)
-        if room.player_out(member.member_id):
+        if room.game and room.game.player_out(member.member_id, None):
             self.lobby.spawn(self.end_game(room))
         if tell_self:
             self.session.post(gone(room, member))
@@ -188,7 +188,7 @@ class GameConnection(Connection):
         name is learned here."""
         if self.room is not None:
             self.map_name = unpack("Room_OrderTypeMapSetTetris", message.body)["name"][:64]
-            self.room.post(message, exclude=self)
+            self.room.post(message)
 
     @on("Room_OrderTypeMapSetTetrisToS")
     async def map_set(self, request: dict) -> None:
@@ -207,7 +207,7 @@ class GameConnection(Connection):
         if name or random:
             room.post(pack("Room_OrderTypeMapSetTetrisToC", seat=request["seat"], name=name,
                            random=random, unknown1=request["unknown1"],
-                           unknown2=request["unknown2"]), exclude=self)
+                           unknown2=request["unknown2"]))
 
     @on("Chatting_ChatStringToS")
     async def chat(self, request: dict) -> None:
@@ -222,40 +222,17 @@ class GameConnection(Connection):
 
     @on(*RELAYED, raw=True)
     async def relay(self, message: Message) -> None:
-        """Pass an in-game message on to the other players in the room, unchanged."""
+        """Pass an in-game message on to everyone in the room, unchanged."""
         if self.room is not None:
-            self.room.post(message, exclude=self)
-
-    @on("Room_OrderTypePolyMinoPutTetris", "Room_OrderTypeGarbageSendTetris",
-        "Room_OrderTypeComboTetris", raw=True)
-    async def counted(self, message: Message) -> None:
-        """Pass on a piece, garbage or a combo, counting it for the player's statistics."""
-        room = self.room
-        if room is None:
-            return
-        play = room.plays.get(self.member_id)
-        if play is not None:
-            body = message.body
-            if message.id == PIECE:
-                play.pieces += 1
-            elif message.id == GARBAGE:
-                play.attack += body[5]
-            elif message.id == COMBO:
-                play.combo = max(play.combo, int.from_bytes(body[5:7], "big"))
-        room.post(message, exclude=self)
+            self.room.post(message)
 
     # --- games ---------------------------------------------------------------------------
 
     @on("Room_StartNewGameToS")
     async def start_new_game(self, request: dict) -> None:
-        """A game starts in the room, with each player's items for it: unlimited hold
-        lifts the hold limit, and next shows more of the coming pieces."""
-        room = self.room
-        if room is None or (room.host != self.member_id and not room.single):
-            return
-        room.playing = True
-        room.post(*self._items(room))
-        self._show(room)
+        """A Single Mode game starts, with the player's items for it."""
+        if self.room is not None and self.room.single:
+            self.room.post(*self._items(self.room))
 
     def _items(self, room: Room) -> tuple[Message, Message]:
         """StartNewGameToC with each member's items for the game: unlimited hold lifts
@@ -269,82 +246,91 @@ class GameConnection(Connection):
     @on("Room_OrderTypeLetsGameStartTetris")
     async def lets_game_start(self, request: dict) -> None:
         """The host starts a multiplayer game: every member, the host included, starts it
-        on LetsGameStartOk, with the same seats and map; the client never sends that
+        on LetsGameStartOk, with the same seats, teams and map; the client never sends that
         message itself."""
         room = self.room
-        if room is None or room.host != self.member_id:
+        if room is None or room.host != self.member_id or room.game:
             return
         request.pop("kind")
         if request["map"] and request["place"] < MAP_PLACES:
             self.lobby.map_names[(room.mode, request["place"])] = request["map"][:64]
-        room.start_game([player for player in request["players"] if player])
+        game = room.start_game(dict(zip(request["players"], request["teams"])))
+        game.records = {m: self.lobby.shop.wallet(m).record for m in game.teams}
         room.post(*self._items(room))
         room.post(pack("Room_OrderTypeLetsGameStartOkTetris", request))
         self._show(room)
 
     @on("Room_OrderTypeIWillDieTetris", raw=True)
     async def out(self, message: Message) -> None:
-        """A player is out: topped out, or the last one in once the others are. The others
-        see it; when every player has reported, the game ends."""
+        """A player is out: topped out, or the last one in once the others are, or in a
+        race or a painting because somebody finished. When every player has reported, the
+        game ends."""
         room = self.room
         if room is None:
             return
-        room.post(message, exclude=self)
-        if room.player_out(self.member_id):
+        room.post(message)
+        play = Play.reported(unpack("Room_OrderTypeIWillDieTetris", message.body))
+        if room.game and room.game.player_out(self.member_id, play):
             await self.end_game(room)
 
     async def end_game(self, room: Room) -> None:
         """A game is over. Its results are kept first; then the game report gives the
         clients the players' new records, from which the result board after it draws the
-        player's progress and a new grade; the board closes five seconds later. A game
-        counts (TP, 내공, wins and losses) with two players or more and MIN_GAME_SECONDS
-        played."""
-        ranking, plays, host, shop = room.ranking(), room.plays, room.host, self.lobby.shop
-        counts = len(ranking) > 1 and room.played_for() >= MIN_GAME_SECONDS
+        player's progress and a new grade; the board closes five seconds later. A game is
+        void, without TP, 내공, wins and losses, with one player or in no time."""
+        game, room.game = room.game, None
+        places, shop, host = game.places(), self.lobby.shop, room.host
         log.info("room %d: game over, %s", room.number,
-                 ", ".join(f"{i}. {m!r}" for i, m in enumerate(ranking, 1)))
-        results, news = {}, []      # each player's Result; what the channel hears of it
-        for rank, member_id in enumerate(ranking, 1):
-            if not counts:
-                record = shop.wallet(member_id).record
-                results[member_id] = Result(record, record)
-                continue
-            bonus, tp = self._bonuses(member_id, host, rank)
-            result, before, after = await shop.finish_game(member_id, partial(
-                finish, players=len(ranking), rank=rank, bonus_percent=bonus, tp=tp,
-                play=plays[member_id]))
-            results[member_id] = result
-            news.append((member_id, views.points_changed(before, after),
-                         views.refresh(member_id, result.after)))
-        room.post(pack("Room_GameReportToC", members=[
-                      views.score_report(m, results[m].after) for m in ranking]),
-                  pack("Room_OrderTypeGameReportTetrisToC", room=room.number,
-                       reports=[views.daily(self.lobby, m) for m in ranking]))
-        room.post(pack("Room_OrderTypeLetsGameEndTetrisToC", reports=[
-            views.game_report(m, rank, results[m], plays[m])
-            for rank, m in enumerate(ranking, 1)]))
+                 ", ".join(f"{place}. {member!r}" for place, member in places))
+        void = len(places) < 2 or game.seconds < MIN_GAME_SECONDS
+        reports, daily, scores, news = [], [], [], []
+        for place, member in places:
+            wallet, record, play = shop.wallet(member), game.records[member], game.out[member]
+            if void:
+                result = Result(record, record)
+            else:
+                ahead = [game.records[other].rating for its, other in places if its < place]
+                behind = [game.records[other].rating for its, other in places if its > place]
+                gain = change(record.rating, ahead, behind, left=play is None)
+                bonus, tp = 0, 0
+                if play is not None:
+                    gain, bonus, tp = self._bonuses(wallet, member == host, gain, len(behind))
+                result, before, after = await shop.finish_game(member, partial(
+                    finish, won=place == 1, gain=gain, bonus=bonus, tp=tp, play=play,
+                    measured=game.measures(play)))
+                news.append((member, views.points_changed(before, after),
+                             views.refresh(member, result.after)))
+            scores.append(views.score_report(member, result.after))
+            daily.append(views.daily(self.lobby, member))
+            reports.append(views.game_report(member, place, game.teams[member], result,
+                                             play or Play(), wallet, void))
+        if void:        # the board says so, with each report's own mark
+            room.post(pack("Room_OrderTypeGameInfoToC", judged=1, counts=0))
+        room.post(pack("Room_GameReportToC", members=scores),
+                  pack("Room_OrderTypeGameReportTetrisToC", room=room.number, reports=daily))
+        room.post(pack("Room_OrderTypeLetsGameEndTetrisToC", reports=reports))
         if room.members:
             self._show(room)
-        for member_id, balance, row in news:
-            if player := self.lobby.players.get(member_id):
+        for member, balance, row in news:
+            if player := self.lobby.players.get(member):
                 player.session.post(balance)
             self.lobby.post(row)
 
-    def _bonuses(self, member_id: bytes, host: bytes, rank: int) -> tuple[int, int]:
-        """The % more 내공 a player wins and the TP for the place, with the player's items:
-        plus or super room host for the room's host, 내공 time (twice the 내공), and the
-        gold coin emblem."""
-        wallet = self.lobby.shop.wallet(member_id)
-        percent, tp = 0, GAME_POINTS[min(rank, len(GAME_POINTS)) - 1]
-        if member_id == host:
-            percent = (SUPER_HOST_BONUS if SUPER_HOST in wallet.items
-                       else PLUS_HOST_BONUS if PLUS_HOST in wallet.items else 0)
-            tp += HOST_POINTS if percent else 0
-        if any(item in wallet.items for item in RATING_TIME):
-            percent = 2 * percent + 100
+    @staticmethod
+    def _bonuses(wallet: Wallet, host: bool, gain: int, behind: int) -> tuple[int, int, int]:
+        """The 내공 for a game with the player's items, the bonus on it and the TP: 내공
+        time doubles what is won, a host with plus or super room host wins more of both,
+        and the gold coin emblem brings more TP."""
+        items, tp = wallet.items, GAME_TP * (1 + behind)
+        percent = (0 if not host else SUPER_HOST_BONUS if SUPER_HOST in items
+                   else PLUS_HOST_BONUS if PLUS_HOST in items else 0)
+        if percent:
+            tp += HOST_TP
         if wallet.emblem == GOLD_COIN:
             tp = math.ceil(tp * (100 + GOLD_COIN_BONUS) / 100)
-        return percent, tp
+        if gain > 0 and any(item in items for item in RATING_TIME):
+            gain *= 2
+        return gain, max(gain, 0) * percent // 100, tp
 
     @on("Room_OrderTypeSingleModeGameReportTetrisToS")
     async def single_mode_report(self, request: dict) -> None:

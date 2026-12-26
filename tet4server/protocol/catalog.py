@@ -74,10 +74,11 @@ STRUCTS = {
         "watchers:[{_MemberInfoShort}]=k49e [{_MemberInfoShort}]",
     "_SingleModeInfo": "mode:u32 u32 rank:u32 ranked:u32 values:[u32] dates:[str] "
         "result:u32 plays:u32",
-    "_TetrisGameReport": "member:str rank:u32 team:u32 title:str grade:u32 grade_after:u32 "
-        "rating:u32 rating_after:u32 speed:f32 attack_lines:u32 u32 u32 u32 max_combo:u32 "
-        "u32 u32 u32 f32 u32 u32 tp:u32 u8 u32 str no_rating:u8 bonus1:u32 bonus2:u32 "
-        "bonus:u32 rewards:[str] reward_tp:u32 u8 attack_speed:f32",
+    "_TetrisGameReport": "member:str rank:u32 team:u32 grade_name:str grade:u32 "
+        "grade_after:u32 rating:u32 rating_after:u32 speed:f32 attack_lines:u32 u32 u32 u32 "
+        "max_combo:u32 cleared:u32 u32 time:u32 percent:f32 skips:u32 u32 tp:u32 u8 "
+        "pc_room:u32 emblem:str no_rating:u8 super_bonus:u32 plus_bonus:u32 speed_bonus:u32 "
+        "rewards:[str] reward_tp:u32 void:u8 attack_speed:f32",
     "_TetrisMemberGameReport": "member:str rooms:u32 rooms_allowed:u32 tp:u32 tp_goal:u32 "
         "pc_room:u32 plus:u8 super:u8 hold:u8 next:u8 u8 u32 u32 u32 "
         "u32 u32 f32 u32 u32 f32 u32 u32 u32 u8 {_TetrisSchoolInfo} u32 u32 u32 u32",
@@ -336,7 +337,7 @@ MESSAGES = {
     "Room_OrderTypeForceBanishTetris": (0x080EC7EA, 3, "u8 u32 u8 u32 u8 u32"),
     "Room_OrderTypeGageInfoTetris": (0x00DD6F7A, 3, "u32 blob blob"),
     "Room_OrderTypeGameEndOkTetris": (0x05867BBA, 3, "u8"),
-    "Room_OrderTypeGameInfoToC": (0x0478EA8A, 3, "u8 u8"),
+    "Room_OrderTypeGameInfoToC": (0x0478EA8A, 3, "judged:u8 counts:u8"),
     "Room_OrderTypeGameInfoToS": (0x04E7CFAA, 3, ""),
     "Room_OrderTypeGameReportTetrisToC": (0x0BBEC0FA, 3,
         "room:u32 reports:[{_TetrisMemberGameReport}]"),
@@ -345,7 +346,9 @@ MESSAGES = {
     "Room_OrderTypeIAmClearTetris": (0x0F42207A, 3, "u32 u8 u8"),
     "Room_OrderTypeIMSITetris": (0x00313F9A, 3, "u8"),
     "Room_OrderTypeIWillDieTetris": (0x0FE1E36A, 3,
-        "seat:u8 u8 u32 u32 u32 u32 u32 f32 u32 u32 u32 u32 f32 u8 u8 f32 u32 u32 f32 f32"),
+        "seat:u8 out:u8 tspins:u32 tetrises:u32 u32 u32 lines:u32 speed:f32 max_combo:u32 "
+        "attack_lines:u32 cleared:u32 time:u32 f32 u8 u8 percent:f32 skips:u32 u32 f32 "
+        "attack_speed:f32"),
     "Room_OrderTypeItemApplyTetris": (0x057312EA, 3, "u8 u8 u8"),
     "Room_OrderTypeItemGetTetris": (0x0CA9558A, 3, "u8 u8 u8"),
     "Room_OrderTypeItemReflectTetris": (0x067BF88A, 3, "u8 u8 u8"),
@@ -358,10 +361,10 @@ MESSAGES = {
     "Room_OrderTypeLetsGameEndTetrisToC": (0x0A161E3A, 3,
         "str u32 reports:[{_TetrisGameReport}]"),
     "Room_OrderTypeLetsGameStartOkTetris": (0x008A128A, 3,
-        "map:str place:u32 cells:[u8] unknown1:u32 unknown2:u8 players:[str] flags:[u8] u8"),
+        "map:str place:u32 cells:[u8] unknown1:u32 unknown2:u8 players:[str] teams:[u8] u8"),
     "Room_OrderTypeLetsGameStartTetris": (0x010016CA, 3,
         "kind:u8 map:str place:u32 cells:[u8] unknown1:u32 unknown2:u8 players:[str] "
-        "flags:[u8]"),
+        "teams:[u8]"),
     "Room_OrderTypeLineUpTetris": (0x08DA6E0A, 3, "u32 u32 u8 u8 u8"),
     "Room_OrderTypeMapSetSyncTetris": (0x053A6F8A, 3, "u8 u8"),
     "Room_OrderTypeMapSetTetris": (0x06D289DA, 3,

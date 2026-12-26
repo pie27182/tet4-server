@@ -51,13 +51,13 @@ class WalletTest(unittest.TestCase):
             return await store.buy(b"alice", code, 1)
 
         async def run():
+            await store.earn(b"alice", 100_000)
             self.assertIsNone(await buy("PF0HT10018C001"))           # 내공 +2000
             self.assertIsNone(await buy("PF0HT10017C001"))           # 내공 +1000
             record = store.wallet(b"alice").record
             self.assertEqual((record.rating, record.best_grade), (3000, 1))
             self.assertNotIn("T10017", store.wallet(b"alice").items)
             store.wallet(b"alice").record = replace(record, rating=74000, wins=3, losses=2)
-            store.wallet(b"alice").points = 100_000
             self.assertIn("마왕 이하", await buy("PF0HT10017C001"))
             self.assertIn("초인 등급 미만", await buy("PF0HT10021H003"))
             self.assertIn("절대신", await buy("PD0TT30056D030"))      # that grade's title
@@ -120,14 +120,14 @@ class ShopDatabaseTest(unittest.IsolatedAsyncioTestCase):
             db = Database(Path(tmp) / "tet4.db")
             store = shop.Shop(db)
             self.assertIsNone(await store.buy(b"alice", "PF0HT10005D007", 1))
-            self.assertEqual(await store.earn(b"alice", 30), (9650, 9680))
+            self.assertEqual(await store.earn(b"alice", 30), (650, 680))
             self.assertEqual(await store.buy(b"alice", "PP0HT10006D030", 1), "TP가 부족합니다.")
             db.close()
             db = Database(Path(tmp) / "tet4.db")
             again = shop.Shop(db)
             await again.load(b"alice")
             wallet = again.wallet(b"alice")
-            self.assertEqual((wallet.points, sorted(wallet.items)), (9680, ["T10005"]))
+            self.assertEqual((wallet.points, sorted(wallet.items)), (680, ["T10005"]))
             db.close()
 
     async def test_channels_sharing_the_database_keep_every_change(self):
@@ -163,7 +163,7 @@ class ShopServiceTest(unittest.IsolatedAsyncioTestCase):
         bought = await alice.until(alice.channel, "Shop_ResBuyProductToC")
         self.assertEqual((bought["result"], bought["status"]), (0, b"C"))
         change = await alice.until(alice.channel, "Shop_ChangePointInfoToC")
-        self.assertEqual((change["before"], change["amount"]), (10_000, 9250))
+        self.assertEqual((change["before"], change["amount"]), (1000, 250))
         inventory = await alice.until(alice.channel, "Shop_GetInventoryInfoToC")
         self.assertEqual([i["code"] for i in inventory["items"]["items"]], [b"T10004"])
 
@@ -189,6 +189,7 @@ class ShopServiceTest(unittest.IsolatedAsyncioTestCase):
     async def test_what_the_player_holds_and_did_today(self):
         alice = Player(self, b"alice", self.ports)
         await alice.enter_channel()
+        await self.services.lobby.shop.earn(b"alice", 1000)
 
         async def daily() -> list[int]:
             info = await alice.until(alice.channel, "Channel_OrderTypeDayCntInfoTetrisToC")
@@ -214,6 +215,7 @@ class ProfileTest(unittest.IsolatedAsyncioTestCase):
         await alice.enter_channel()
         await bob.enter_channel()
         store = self.services.lobby.shop
+        await store.earn(b"alice", 50_000)
         for code in ("PD0TT20062D000", "PD0TT30077D000", "PI0TT90003U000"):
             self.assertIsNone(await store.buy(b"alice", code, 1))
 

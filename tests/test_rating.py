@@ -1,17 +1,32 @@
-"""내공, grades and records: the client's grade table, 내공 by place with bonuses and the
-lowest 내공, streaks, the reward for new grades, the day's TP and its limit; and the
-record kept with the wallet in the database, also in a database from before records."""
+"""내공, grades and records: the client's grade table, the 내공 that players exchange and
+what each grade's rule makes of it, bonuses and limits, streaks, the reward for new
+grades, the day's TP, the average speeds; and the record kept with the wallet in the
+database, also in one from before records or with another version's fields."""
 import asyncio
+import json
 import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
 
-from tet4server.config import DAILY_POINTS, GRADE_REWARD, LOSS_RATING, RATINGS, WIN_RATING
-from tet4server.domain.rating import GRADES, NAMES, Record, finish, grade, placement, today
-from tet4server.domain.room import Play
+from tet4server.config import DAILY_POINTS, GRADE_REWARD, LEAVE_LOSS, RATINGS
+from tet4server.domain.game import Play
+from tet4server.domain.rating import GRADES, NAMES, Record, change, finish, grade, today
 from tet4server.domain.shop import Shop
 from tet4server.storage import Database
+
+# Two games of six on the original server, from a recording of its 천상 arena: each
+# player's 내공 before and what the board showed for it, in finishing order, and the
+# 내공 of the room's host, whose super room host adds half to what it gains.
+RECORDED = [
+    ([(74933, 58), (74050, 37), (79234, 13), (78359, -13), (78163, -35), (76661, -56)], 79234),
+    ([(74991, 58), (79247, 46), (78128, 9), (76605, -10), (74087, -30), (78346, -58)], 79247),
+]
+
+
+def changes(ratings: list[int]) -> list[int]:
+    """The 내공 a game brings each player, given in finishing order."""
+    return [change(rating, ratings[:i], ratings[i + 1:]) for i, rating in enumerate(ratings)]
 
 
 class GradeTest(unittest.TestCase):
@@ -23,36 +38,63 @@ class GradeTest(unittest.TestCase):
         self.assertEqual(NAMES[grade(11600)].decode("cp949"), "중수(중)")
 
 
+class ChangeTest(unittest.TestCase):
+    def test_the_recorded_games(self):
+        for game, host in RECORDED:
+            ratings = [rating for rating, _ in game]
+            shown = [gain + (gain // 2 if rating == host and gain > 0 else 0)
+                     for rating, gain in zip(ratings, changes(ratings))]
+            self.assertEqual(shown, [gain for _, gain in game])
+
+    def test_each_grade_has_its_rule(self):
+        self.assertEqual(changes([0] * 6), [132, 110, 88, 66, 44, 22])          # all gain
+        self.assertEqual(changes([40_000] * 6), [55, 44, 33, 22, 11, -55])      # but the last
+        self.assertEqual(changes([75_000] * 6), [55, 33, 11, -11, -33, -55])    # as recorded
+        self.assertEqual((changes([0, 0]), changes([40_000] * 2)), ([44, 22], [11, -11]))
+
+    def test_a_far_better_player_wins_little_but_something(self):
+        self.assertEqual(changes([200_000, 70_000]), [1, -1])
+
+    def test_leaving_during_a_game(self):
+        for rating, loss in ((0, 0), (40_000, 11), (75_000, 11)):
+            self.assertEqual(change(rating, [rating], [], left=True), -loss - LEAVE_LOSS)
+
+
 class FinishTest(unittest.TestCase):
-    def test_places_bonuses_and_the_lowest_rating(self):
-        self.assertEqual([placement(6, rank) for rank in range(1, 7)],
-                         [5 * WIN_RATING - LOSS_RATING * i - WIN_RATING * i for i in range(6)])
-        won = finish(Record(), players=2, rank=1, bonus_percent=50, tp=30, play=Play())
-        self.assertEqual((won.after.rating, won.bonus), (150, 50))
-        lost = finish(Record(), players=2, rank=2, bonus_percent=50, tp=20, play=Play())
-        self.assertEqual((lost.after.rating, lost.bonus, lost.after.losses), (0, 0, 1))
-        top = finish(Record(rating=RATINGS[1]), players=2, rank=1, bonus_percent=0, tp=30,
-                     play=Play())
+    def test_bonuses_and_limits(self):
+        won = finish(Record(), won=True, gain=44, bonus=22, tp=30, play=Play())
+        self.assertEqual((won.after.rating, won.bonus, won.after.wins), (66, 22, 1))
+        lost = finish(Record(rating=20), won=False, gain=-50, bonus=0, tp=0, play=None)
+        self.assertEqual((lost.after.rating, lost.after.losses), (RATINGS[0], 1))
+        top = finish(Record(rating=RATINGS[1]), won=True, gain=44, bonus=0, tp=30, play=Play())
         self.assertEqual(top.after.rating, RATINGS[1])
 
-    def test_streaks_grades_and_statistics(self):
-        record = Record(rating=900, streak=2, best_streak=2)
-        result = finish(record, players=3, rank=1, bonus_percent=0, tp=30,
-                        play=Play(pieces=60, attack=12, combo=3, seconds=40.0))
+    def test_streaks_and_grades(self):
+        record = Record(rating=970, streak=2, best_streak=2)
+        result = finish(record, won=True, gain=44, bonus=0, tp=30, play=Play(max_combo=3))
         after = result.after
         self.assertEqual((after.rating, after.grade, after.best_grade, result.reward),
-                         (1100, 1, 1, GRADE_REWARD))
+                         (1014, 1, 1, GRADE_REWARD))
         self.assertEqual((after.wins, after.streak, after.best_streak), (1, 3, 3))
-        later = finish(after, players=2, rank=2, bonus_percent=0, tp=20,
-                       play=Play(pieces=20, attack=0, combo=1, seconds=20.0))
+        later = finish(after, won=False, gain=22, bonus=0, tp=20, play=Play(max_combo=1))
         self.assertEqual((later.after.streak, later.after.best_streak, later.reward,
-                          later.after.plays), (0, 3, 0, 2))
-        self.assertEqual((later.after.max_combo, later.after.speed, later.after.attack_speed),
-                         (3, 80 / 60, 12 / 60))
+                          later.after.plays, later.after.max_combo), (0, 3, 0, 2, 3))
+
+    def test_average_speeds(self):
+        def play(record: Record, speed: float, attack_speed: float, measured=True) -> Record:
+            return finish(record, won=True, gain=0, bonus=0, tp=0, measured=measured,
+                          play=Play(speed=speed, attack_speed=attack_speed)).after
+
+        record = play(play(Record(), 40.0, 10.0), 60.0, 20.0)
+        record = play(record, 999.0, 999.0, measured=False)
+        self.assertEqual((record.speed, record.attack_speed, record.measured), (50.0, 15.0, 2))
+        # From the tenth game on 공속 moves by a tenth or so, 평속 from the hundredth.
+        record = play(Record(speed=50.0, attack_speed=11.0, measured=200), 151.0, 22.0)
+        self.assertEqual((record.speed, record.attack_speed), (51.0, 12.0))
 
     def test_the_days_tp(self):
         def play(record: Record) -> tuple[int, int]:
-            result = finish(record, players=2, rank=1, bonus_percent=0, tp=30, play=Play())
+            result = finish(record, won=True, gain=44, bonus=0, tp=30, play=Play())
             return result.tp, result.after.today_tp
 
         self.assertEqual(play(Record(day=today(), today_tp=5)), (30, 35))
@@ -81,7 +123,7 @@ class KeptTest(unittest.TestCase):
                 await shop.load(b"alice")
                 self.assertEqual(shop.wallet(b"alice").record, Record())
                 result, before, after = await shop.finish_game(
-                    b"alice", lambda record: finish(record, 2, 1, 0, 30, Play()))
+                    b"alice", lambda record: finish(record, True, 44, 0, 30, Play()))
                 db.close()
                 return result, before, after
 
@@ -92,6 +134,21 @@ class KeptTest(unittest.TestCase):
             shop = Shop(db)
             asyncio.run(shop.load(b"alice"))
             self.assertEqual(shop.wallet(b"alice").record, result.after)
+
+    def test_a_record_with_another_versions_fields(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "tet4.db"
+            Database(path).close()
+            old = sqlite3.connect(path)
+            old.execute("INSERT INTO wallets VALUES ('alice', 77, '[]', '', '', ?)",
+                        (json.dumps({"rating": 1100, "wins": 3, "pieces": 60, "seconds": 9.5}),))
+            old.commit()
+            old.close()
+            db = Database(path)
+            self.addCleanup(db.close)
+            shop = Shop(db)
+            asyncio.run(shop.load(b"alice"))
+            self.assertEqual(shop.wallet(b"alice").record, Record(rating=1100, wins=3))
 
 
 if __name__ == "__main__":

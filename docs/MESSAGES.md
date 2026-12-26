@@ -17,10 +17,10 @@ written as `f0`, `f1`, ... by position. Types: `u8` `u16` `u32` `u64` `i32` `i64
 | What the server does | Messages |
 |---|---|
 | not implemented | 69 |
-| sent | 50 |
-| handled | 43 |
-| passed on to the room | 38 |
-| not sent | 30 |
+| sent | 51 |
+| passed on to the room | 41 |
+| handled | 40 |
+| not sent | 29 |
 | no reply needed | 8 |
 | not a message | 1 |
 
@@ -1032,7 +1032,7 @@ u8 · u8 · u8
 
 ### Room_OrderTypeComboTetris
 
-`0x06F767AA` · client → server → the room · layer 3 · **handled by `GameConnection.counted`**
+`0x06F767AA` · client → server → the room · layer 3 · **passed on to the room by `GameConnection.relay`**
 
 u8 · u16 · u8
 
@@ -1056,9 +1056,9 @@ u8
 
 ### Room_OrderTypeGameInfoToC
 
-`0x0478EA8A` · server → client · layer 3 · **not sent: what the client does with it is not known**
+`0x0478EA8A` · server → client · layer 3 · **sent by `GameConnection.end_game`**
 
-u8 · u8
+`judged` u8 · `counts` u8
 
 ### Room_OrderTypeGameInfoToS
 
@@ -1080,7 +1080,7 @@ u8
 
 ### Room_OrderTypeGarbageSendTetris
 
-`0x09F740FA` · client → server → the room · layer 3 · **handled by `GameConnection.counted`**
+`0x09F740FA` · client → server → the room · layer 3 · **passed on to the room by `GameConnection.relay`**
 
 u8 · u8 · u8 · u8
 
@@ -1100,7 +1100,7 @@ u8
 
 `0x0FE1E36A` · client → server → the room · layer 3 · **handled by `GameConnection.out`**
 
-`seat` u8 · u8 · u32 · u32 · u32 · u32 · u32 · f32 · u32 · u32 · u32 · u32 · f32 · u8 · u8 · f32 · u32 · u32 · f32 · f32
+`seat` u8 · `out` u8 · `tspins` u32 · `tetrises` u32 · u32 · u32 · `lines` u32 · `speed` f32 · `max_combo` u32 · `attack_lines` u32 · `cleared` u32 · `time` u32 · f32 · u8 · u8 · `percent` f32 · `skips` u32 · u32 · f32 · `attack_speed` f32
 
 ### Room_OrderTypeItemApplyTetris
 
@@ -1166,13 +1166,13 @@ str · u32 · `reports` [_TetrisGameReport]
 
 `0x008A128A` · client → server → the room · layer 3 · **sent by `GameConnection.lets_game_start`**
 
-`map` str · `place` u32 · `cells` [u8] · `unknown1` u32 · `unknown2` u8 · `players` [str] · `flags` [u8] · u8
+`map` str · `place` u32 · `cells` [u8] · `unknown1` u32 · `unknown2` u8 · `players` [str] · `teams` [u8] · u8
 
 ### Room_OrderTypeLetsGameStartTetris
 
 `0x010016CA` · client → server → the room · layer 3 · **handled by `GameConnection.lets_game_start`**
 
-`kind` u8 · `map` str · `place` u32 · `cells` [u8] · `unknown1` u32 · `unknown2` u8 · `players` [str] · `flags` [u8]
+`kind` u8 · `map` str · `place` u32 · `cells` [u8] · `unknown1` u32 · `unknown2` u8 · `players` [str] · `teams` [u8]
 
 ### Room_OrderTypeLineUpTetris
 
@@ -1230,7 +1230,7 @@ u8 · u32 · [u8] · u32 · u32
 
 ### Room_OrderTypePolyMinoPutTetris
 
-`0x07455B2A` · client → server → the room · layer 3 · **handled by `GameConnection.counted`**
+`0x07455B2A` · client → server → the room · layer 3 · **passed on to the room by `GameConnection.relay`**
 
 u8 · u32 · [u8] · u32 · u32
 
@@ -1652,7 +1652,7 @@ str · str · u64
 
 ### _TetrisGameReport
 
-`member` str · `rank` u32 · `team` u32 · `title` str · `grade` u32 · `grade_after` u32 · `rating` u32 · `rating_after` u32 · `speed` f32 · `attack_lines` u32 · u32 · u32 · u32 · `max_combo` u32 · u32 · u32 · u32 · f32 · u32 · u32 · `tp` u32 · u8 · u32 · str · `no_rating` u8 · `bonus1` u32 · `bonus2` u32 · `bonus` u32 · `rewards` [str] · `reward_tp` u32 · u8 · `attack_speed` f32
+`member` str · `rank` u32 · `team` u32 · `grade_name` str · `grade` u32 · `grade_after` u32 · `rating` u32 · `rating_after` u32 · `speed` f32 · `attack_lines` u32 · u32 · u32 · u32 · `max_combo` u32 · `cleared` u32 · u32 · `time` u32 · `percent` f32 · `skips` u32 · u32 · `tp` u32 · u8 · `pc_room` u32 · `emblem` str · `no_rating` u8 · `super_bonus` u32 · `plus_bonus` u32 · `speed_bonus` u32 · `rewards` [str] · `reward_tp` u32 · `void` u8 · `attack_speed` f32
 
 ### _TetrisMemberGameReport
 

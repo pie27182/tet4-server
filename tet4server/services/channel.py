@@ -208,7 +208,7 @@ class ChannelConnection(Connection):
             failcode = NO_SUCH_ROOM
         elif room.private and request["password"] != room.settings.password:
             failcode = WRONG_PASSWORD
-        elif room.seat_free() is None or room.playing:
+        elif room.seat_free() is None or room.game:
             failcode = ROOM_FULL
         s = room.settings if room else Settings()
         await self.session.send(pack(

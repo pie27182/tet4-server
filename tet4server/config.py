@@ -50,19 +50,22 @@ DAILY_ROOMS = 99            # rooms a player may create a day without a room-hos
 
 # --- TP, the points players earn and spend -------------------------------------------
 
-START_POINTS = 10_000       # a new player's TP: enough to try the shop
-GAME_POINTS = (30, 20, 10)  # TP for a multiplayer game by rank; later ranks get the last
-HOST_POINTS = 10            # more TP a game for a host with plus or super room host
+START_POINTS = 1_000        # a new player's TP: what Season 2 gave everyone
+GAME_TP = 10                # TP for a multiplayer game, and as much again for each player
+                            # placed behind (on the original the first of six got 6 TP: one
+                            # for the game and one for each)
+HOST_TP = 10                # more TP a game for a host with plus or super room host
 GOLD_COIN_BONUS = 5         # % more TP a game with the gold coin emblem shown (GOLD_COIN)
-DAILY_POINTS = 500          # TP a day from games, as the client's help says; then 1 a game
-MIN_GAME_SECONDS = 30       # shorter games earn nothing, so quick games are no TP farm
-GRADE_REWARD = 500          # TP for each grade reached for the first time
+DAILY_POINTS = 2_000        # the day's goal, the room's TP bar full; after it 1 TP a game
+MIN_GAME_SECONDS = 8        # a shorter game is void. (One of 17 seconds counted on the
+                            # original, and the client counts speeds over 8 at least.)
+GRADE_REWARD = 100          # TP for each grade reached for the first time
 MAX_QUANTITY = 99           # products bought at once
 
 # --- 내공, the multiplayer rating (domain/rating.py) -----------------------------------
 
-WIN_RATING = 100            # 내공 won for each player finished ahead of
-LOSS_RATING = 50            # 내공 lost for each player finished behind
+LEAVE_LOSS = 50             # 내공 lost for leaving during a game, besides the place's. (The
+                            # client's leave dialog says so, with room for two digits.)
 SUPER_HOST_BONUS = 50       # % more 내공 a host with super room host wins (SUPER_HOST)
 PLUS_HOST_BONUS = 20        # % more 내공 a host with plus room host wins (PLUS_HOST)
 
@@ -113,7 +116,9 @@ ROOM_EMPTY, ROOM_WAITING, ROOM_PLAYING = 0, 4, 5
 # A room's options (k46e): the mode letter first (Y item battle, N no items, R race,
 # S survival, H painting, X a custom board), the map and flags after it, and
 # SINGLE_MODE at index 4 for a Single Mode room.
+NO_ITEMS, RACE, PAINTING = b"N", b"R", b"H"
 SINGLE_MODE = b"S"
+SPEED_LINES = 5             # lines a player clears for a game to count for its average speed
 
 # Why a room was refused (the failcode of CreateRoomToC, GameJoinRoomToC and
 # EnterRoomToC; 0 is success).

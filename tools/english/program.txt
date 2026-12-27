@@ -365,9 +365,9 @@
 4902 Triple
 4903 Tetris
 4904 Back-to-back Tetris
-4905 (%d lines)
+4905 (lines: %d)
 4906 T-spin
-5101 %dP: %d combo (%d lines)
+5101 %dP: %d combo (lines: %d)
 5102 The game is over!
 5103 [ You are the host of this room ]
 5104 Press Start [ Ctrl+S ]
@@ -437,7 +437,7 @@
 5601 The practice begins!
 5703 You will leave after this game.
 5704 You are leaving after this game already.
-5705 %d: %d lines to everyone
+5705 %d: lines to everyone: %d
 5707 [: Keys :]\n- Items by themselves [ ~ ]\n- Hold [ C, Shift ]\n- Ghost [ G ]
 5708 The game was broken off and does not count.
 5716 Too few players: the game does not count.

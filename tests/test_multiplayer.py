@@ -1,12 +1,14 @@
 """Scripted clients through the multiplayer flow the real clients follow: lobby presence
 and chat, room creation from the create dialog, joining, the game start, the in-game
 relay, the end with its places, statistics, 내공 and TP, and leaving; a full room in
-teams; invitations and sending a member away."""
+teams; watch mode; invitations and sending a member away."""
 import unittest
 from dataclasses import replace
 from unittest import mock
 
-from tet4server.config import DAILY_POINTS, LEAVE_LOSS, START_POINTS
+from tet4server.config import (DAILY_POINTS, LEAVE_LOSS, SEND_BOARD, START_AGAIN, START_POINTS,
+                               WAITING_SEATS, WATCH_ACK, WATCH_REQUEST, WATCH_RESET, WATCHING,
+                               WATCHING_SEATS)
 from tet4server.domain.rating import Result
 from tet4server.protocol import codec
 from tet4server.protocol.codec import pack
@@ -261,6 +263,76 @@ class SixPlayerTest(unittest.IsolatedAsyncioTestCase):
                               (b"erin", 3, 2, 22, 10), (b"bob", 3, 2, 22, 10)])
         self.assertEqual([services.lobby.shop.wallet(name).record.wins for name in names],
                          [1, 0, 0, 1, 0, 0])
+
+
+class WatchTest(Lobby):
+    NAME = "Room_OrderTypeSetSpeedLevelTetris"      # it carries the watch mode by its kind
+
+    async def news(self, player: Player, count: int = 1) -> list[tuple[int, int, int]]:
+        """The next watch mode news of a player: kind, seat or mask of seats, value."""
+        news = [await player.until(player.game, self.NAME) for _ in range(count)]
+        return [(n["kind"], n["seat"], n["value"]) for n in news]
+
+    async def test_watch_mode(self):
+        alice, bob, carol = players = [self.alice, self.bob,
+                                       Player(self, b"carol", self.services.ports)]
+        await carol.enter_channel()
+        await alice.create_room(limit=3)
+        for player in players:
+            await player.enter_game(1)
+            self.assertEqual(await self.news(player), [(WATCH_RESET, 0, 0)])
+        room = self.services.lobby.rooms[1]
+
+        async def watch(seat: int, value: int) -> None:
+            await players[seat].game.send(pack(self.NAME, seat=seat, value=value, sequence=9,
+                                               kind=WATCH_REQUEST))
+
+        async def start() -> None:      # the host's client names the watchers too
+            await alice.game.send(pack("Room_OrderTypeLetsGameStartTetris",
+                                       players=[b"alice", b"bob", b"carol"], teams=[0] * 6))
+
+        # carol watches: her client is told, and everyone marks her seat.
+        await watch(2, 1)
+        marks = [(WATCHING_SEATS, 0b100, 0), (WAITING_SEATS, 0, 0)]
+        self.assertEqual(await self.news(carol, 4),
+                         [(WATCH_ACK, 0, 0), (WATCHING, 0, 1), *marks])
+        self.assertEqual(await self.news(alice, 2), marks)
+
+        # The game starts without her. On its first piece alice's client is asked for the
+        # board carol's client needs to draw the next ones.
+        await start()
+        go = await carol.until(carol.game, "Room_OrderTypeLetsGameStartOkTetris")
+        self.assertEqual(go["players"], [b"alice", b"bob", b""])
+        for _ in range(2):
+            await alice.game.send(pack("Room_OrderTypePolyMinoPutTetris"))
+            await carol.message(carol.game, "Room_OrderTypePolyMinoPutTetris")
+        self.assertEqual(await self.news(alice), [(SEND_BOARD, 0, 2)])
+        self.assertEqual(room.game.unseen, {b"bob"})
+
+        # Back during the game, she waits for the next one, until it is over.
+        await watch(2, 0)
+        self.assertEqual(await self.news(alice, 2), [(WATCHING_SEATS, 0, 0),
+                                                     (WAITING_SEATS, 0b100, 1)])
+        await bob.game.send(pack("Room_OrderTypeIWillDieTetris", seat=1))
+        await alice.message(alice.game, "Room_OrderTypeIWillDieTetris")
+        await alice.game.send(pack("Room_OrderTypeIWillDieTetris"))
+        end = await alice.until(alice.game, "Room_OrderTypeLetsGameEndTetrisToC")
+        self.assertEqual([r["member"] for r in end["reports"]], [b"alice", b"bob"])
+        self.assertEqual(await self.news(alice, 2), [(WATCHING_SEATS, 0, 0),
+                                                     (WAITING_SEATS, 0, 0)])
+
+        # With nobody to play against, the host may press start again.
+        await watch(1, 1)
+        await watch(2, 1)
+        await self.news(alice, 4)
+        await start()
+        self.assertEqual(await self.news(alice), [(START_AGAIN, 0, 0)])
+        self.assertIsNone(room.game)
+
+        # The room's speed level goes to everyone as it came.
+        level = pack(self.NAME, value=1)
+        await alice.game.send(level)
+        self.assertEqual(await alice.message(alice.game, self.NAME), level)
 
 
 class InvitationTest(Lobby):

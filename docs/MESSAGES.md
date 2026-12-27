@@ -18,8 +18,8 @@ written as `f0`, `f1`, ... by position. Types: `u8` `u16` `u32` `u64` `i32` `i64
 |---|---|
 | not implemented | 61 |
 | sent | 55 |
-| handled | 44 |
-| passed on to the room | 41 |
+| handled | 47 |
+| passed on to the room | 38 |
 | not sent | 29 |
 | no reply needed | 8 |
 | not a message | 1 |
@@ -1224,13 +1224,13 @@ u32 · str
 
 ### Room_OrderTypePolyMinoPutPieceTetris
 
-`0x0D47992A` · client → server → the room · layer 3 · **passed on to the room by `GameConnection.relay`**
+`0x0D47992A` · client → server → the room · layer 3 · **handled by `GameConnection.piece`**
 
 u8 · u32 · [u8] · u32 · u32
 
 ### Room_OrderTypePolyMinoPutTetris
 
-`0x07455B2A` · client → server → the room · layer 3 · **passed on to the room by `GameConnection.relay`**
+`0x07455B2A` · client → server → the room · layer 3 · **handled by `GameConnection.piece`**
 
 u8 · u32 · [u8] · u32 · u32
 
@@ -1272,9 +1272,9 @@ u32
 
 ### Room_OrderTypeSetSpeedLevelTetris
 
-`0x0F5DE7AA` · client → server → the room · layer 3 · **passed on to the room by `GameConnection.relay`**
+`0x0F5DE7AA` · client → server → the room · layer 3 · **handled by `GameConnection.speed_level`**
 
-u8 · u8 · u8 · u8
+`seat` u8 · `value` u8 · `sequence` u8 · `kind` u8
 
 ### Room_OrderTypeSingleModeGameReportTetrisToC
 

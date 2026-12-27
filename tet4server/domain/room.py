@@ -22,6 +22,7 @@ class Member:
     member_id: bytes
     seat: int
     connection: object
+    watching: bool = False   # in watch mode (관전 모드): it sits the games out
 
 
 class Room:
@@ -82,13 +83,28 @@ class Room:
     def member(self, member_id: bytes) -> Member | None:
         return next((m for m in self.members if m.member_id == member_id), None)
 
-    def start_game(self, teams: dict[bytes, int]) -> Game:
+    def start_game(self, teams: dict[bytes, int]) -> Game | None:
         """Start a game for these players, each with its team (0 for none), as far as they
-        are members: one in watch mode stays out of the host's list and of the game."""
-        members = [m.member_id for m in self.members]
-        self.game = Game(self.mode, {p: teams[p] for p in members if p in teams}
-                         or dict.fromkeys(members, 0))
+        are members and do not watch; None when that leaves fewer than two sides."""
+        players = {m.member_id: teams[m.member_id] for m in self.members
+                   if m.member_id in teams and not m.watching}
+        if len({team or player for player, team in players.items()}) < 2:
+            return None
+        self.game = Game(self.mode, players)
+        if len(players) < len(self.members):
+            self.game.unseen.update(players)
         return self.game
+
+    @property
+    def watching(self) -> int:
+        """The seats in watch mode, as a mask."""
+        return sum(1 << m.seat for m in self.members if m.watching)
+
+    @property
+    def waiting(self) -> int:
+        """The seats waiting for the next game, as a mask: neither watching nor playing."""
+        return sum(1 << m.seat for m in self.members
+                   if self.game and not m.watching and m.member_id not in self.game.teams)
 
     def post(self, *messages, exclude: object = None) -> None:
         """Send one batch to every member but the connection `exclude`, without waiting."""

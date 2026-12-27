@@ -10,8 +10,9 @@ from functools import partial
 
 from ..config import (CUBE_WON, FAILED, GAME_TP, GOLD_COIN, GOLD_COIN_BONUS, HOST_TP,
                       MAP_PLACES, MIN_GAME_SECONDS, NEXT_PIECES, NO_SUCH_ROOM, PLUS_HOST,
-                      PLUS_HOST_BONUS, RATING_TIME, SUPER_HOST, SUPER_HOST_BONUS,
-                      UNLIMITED_HOLD)
+                      PLUS_HOST_BONUS, RATING_TIME, SEND_BOARD, START_AGAIN, SUPER_HOST,
+                      SUPER_HOST_BONUS, UNLIMITED_HOLD, WAITING_SEATS, WATCH_ACK,
+                      WATCH_REQUEST, WATCH_RESET, WATCHING, WATCHING_SEATS)
 from ..domain.game import Play
 from ..domain.lobby import Lobby
 from ..domain.rating import Result, change, finish
@@ -42,12 +43,10 @@ RELAYED = (
     "Room_OrderTypeItemStealTetris", "Room_OrderTypeItemStoleTetris",
     "Room_OrderTypeItemStolenTetris", "Room_OrderTypeItemUseTetris",
     "Room_OrderTypeLineUpTetris", "Room_OrderTypeMapSetSyncTetris",
-    "Room_OrderTypeMapUpdateTetris", "Room_OrderTypePolyMinoPutPieceTetris",
-    "Room_OrderTypePolyMinoPutTetris", "Room_OrderTypeRankOfMeTetris",
+    "Room_OrderTypeMapUpdateTetris", "Room_OrderTypeRankOfMeTetris",
     "Room_OrderTypeRequestBanishMemberTetris",
     "Room_OrderTypeResponseBanishMemberTetris", "Room_OrderTypeRoomInfoTetris",
-    "Room_OrderTypeRoomOptionRelay", "Room_OrderTypeSetSpeedLevelTetris",
-    "Room_OrderTypeSwitchMatrixTetris", "Room_OrderTypeSwitchResultTetris",
+    "Room_OrderTypeRoomOptionRelay", "Room_OrderTypeSwitchMatrixTetris", "Room_OrderTypeSwitchResultTetris",
     "Room_OrderTypeTeamSetAutoTetris", "Room_OrderTypeTon10Tetris",
     "Room_OrderTypeTriTetTetris", "RoomOrderTypeSetSkipCountTetris",
     "RoomOrderTypeShadowEndTetris", "RoomOrderTypeShadowTimeoverTetris",
@@ -60,6 +59,12 @@ def seated(lobby: Lobby, room: Room, member: Member) -> Message:
     record = lobby.shop.wallet(member.member_id).record
     return pack("Room_AddMemberToC", views.record_fields(record), host=room.host,
                 seat=member.seat, member=member.member_id, k7e=member.member_id, k11e=b"M")
+
+
+def watch(kind: int, seat: int = 0, value: int = 0, sequence: int = 0) -> Message:
+    """Watch mode news (config.WATCHING and the rest)."""
+    return pack("Room_OrderTypeSetSpeedLevelTetris", kind=kind, seat=seat, value=value,
+                sequence=sequence)
 
 
 def gone(room: Room, member: Member) -> Message:
@@ -109,11 +114,14 @@ class GameConnection(Connection):
             player.session.post(views.daily_info(self.lobby, member_id))
         log.info("%r entered room %d, seat %d", member_id, room.number, member.seat)
         await self.session.send(pack("Room_EnterRoomToC"))
+        self.session.post(watch(WATCH_RESET))   # the client keeps it from its last room
         # Everyone in the room, the newcomer included, seated in the newcomer's game; the
         # others seat the newcomer.
         for other in room.members:
             self.session.post(seated(self.lobby, room, other))
         room.post(seated(self.lobby, room, member), exclude=self)
+        if room.watching:
+            self._show_watchers(room)
         self._show(room)
 
     @on("Room_ExitRoomToS")
@@ -134,6 +142,8 @@ class GameConnection(Connection):
         if tell_self:
             self.session.post(gone(room, member))
         room.post(gone(room, member))
+        if member.watching:
+            self._show_watchers(room)
         player = self.lobby.players.get(member.member_id)
         if player and player.room is room:
             player.room = None
@@ -226,7 +236,48 @@ class GameConnection(Connection):
         if self.room is not None:
             self.room.post(message)
 
+    @on("Room_OrderTypeSetSpeedLevelTetris", raw=True)
+    async def speed_level(self, message: Message) -> None:
+        """The room's speed level, for everyone in it; or the watch mode button (관전
+        모드), with which a member sits the next games out or plays again. The client
+        repeats that request until it is acknowledged."""
+        request = unpack("Room_OrderTypeSetSpeedLevelTetris", message.body)
+        if self.room is None:
+            return
+        if request["kind"] != WATCH_REQUEST:
+            self.room.post(message)
+            return
+        member = self.room.member(self.member_id)
+        member.watching = bool(request["value"])
+        self.session.post(watch(WATCH_ACK, sequence=request["sequence"]))
+        self.session.post(watch(WATCHING, value=member.watching))
+        self._show_watchers(self.room)
+
+    @staticmethod
+    def _show_watchers(room: Room) -> None:
+        """Mark the seats that watch and those waiting for the next game, two masks, on
+        everyone's boards: the client draws both marks on the second message."""
+        room.post(watch(WATCHING_SEATS, seat=room.watching))
+        room.post(watch(WAITING_SEATS, seat=room.waiting, value=room.game is not None))
+
     # --- games ---------------------------------------------------------------------------
+
+    @on("Room_OrderTypePolyMinoPutTetris", "Room_OrderTypePolyMinoPutPieceTetris", raw=True)
+    async def piece(self, message: Message) -> None:
+        """A piece put down, for everyone in the room. A member outside the game starts no
+        boards, and draws pieces only on one it was sent: on a player's first piece, when
+        it is sure to play, its client is asked to send its board to such members."""
+        room = self.room
+        if room is None:
+            return
+        room.post(message)
+        game = room.game
+        if game and self.member_id in game.unseen:
+            game.unseen.remove(self.member_id)
+            own = room.member(self.member_id).seat
+            for member in room.members:
+                if member.member_id not in game.teams:
+                    self.session.post(watch(SEND_BOARD, seat=own, value=member.seat))
 
     @on("Room_GaeaGameValueSvcKorToS")
     async def won(self, request: dict) -> None:
@@ -257,7 +308,8 @@ class GameConnection(Connection):
     async def lets_game_start(self, request: dict) -> None:
         """The host starts a multiplayer game: every member, the host included, starts it
         on LetsGameStartOk, with the same seats, teams and map; the client never sends that
-        message itself."""
+        message itself. The host's client names everyone in the room: a member in watch
+        mode is taken out here, and without two sides left the host may try again."""
         room = self.room
         if room is None or room.host != self.member_id or room.game:
             return
@@ -265,6 +317,11 @@ class GameConnection(Connection):
         if request["map"] and request["place"] < MAP_PLACES:
             self.lobby.map_names[(room.mode, request["place"])] = request["map"][:64]
         game = room.start_game(dict(zip(request["players"], request["teams"])))
+        if game is None:
+            self.session.post(watch(START_AGAIN))
+            return
+        request["players"] = [player if player in game.teams else b""
+                              for player in request["players"]]
         game.records = {m: self.lobby.shop.wallet(m).record for m in game.teams}
         room.post(*self._items(room))
         room.post(pack("Room_OrderTypeLetsGameStartOkTetris", request))
@@ -319,6 +376,8 @@ class GameConnection(Connection):
         room.post(pack("Room_GameReportToC", members=scores),
                   pack("Room_OrderTypeGameReportTetrisToC", room=room.number, reports=daily))
         room.post(pack("Room_OrderTypeLetsGameEndTetrisToC", reports=reports))
+        if any(member.member_id not in game.teams for member in room.members):
+            self._show_watchers(room)       # nobody waits any more
         if room.members:
             self._show(room)
         for member, balance, row in news:

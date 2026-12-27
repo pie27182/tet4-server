@@ -386,7 +386,7 @@ MESSAGES = {
     "Room_OrderTypeRoomInfoTetris": (0x06EC6BAA, 3, "u8 u8"),
     "Room_OrderTypeRoomOptionRelay": (0x0613084A, 3, "u32 str"),
     "Room_OrderTypeSetEmblemTetrisToC": (0x0B45BE6A, 3, "u32"),
-    "Room_OrderTypeSetSpeedLevelTetris": (0x0F5DE7AA, 3, "u8 u8 u8 u8"),
+    "Room_OrderTypeSetSpeedLevelTetris": (0x0F5DE7AA, 3, "seat:u8 value:u8 sequence:u8 kind:u8"),
     "Room_OrderTypeSingleModeGameReportTetrisToC": (0x0EE1D56A, 3,
         "member:str str result:u32 report:{_TetrisMemberGameReport} "
         "standing:{_SingleModeInfo}"),

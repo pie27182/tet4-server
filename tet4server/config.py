@@ -120,6 +120,11 @@ NO_ITEMS, RACE, PAINTING = b"N", b"R", b"H"
 SINGLE_MODE = b"S"
 SPEED_LINES = 5             # lines a player clears for a game to count for its average speed
 
+# Room_OrderTypeSetSpeedLevelTetris carries the room's speed level, or by these values of
+# `kind` the watch mode (관전 모드), in which a member sits the games out.
+(WATCHING, SEND_BOARD, WAITING_SEATS, START_AGAIN, WATCHING_SEATS, WATCH_RESET,
+ WATCH_REQUEST, WATCH_ACK) = 2, 3, 4, 5, 6, 7, 8, 9
+
 # Why a room was refused (the failcode of CreateRoomToC, GameJoinRoomToC and
 # EnterRoomToC; 0 is success).
 NO_FREE_SLOT = 1            # creating: every numbered slot is taken

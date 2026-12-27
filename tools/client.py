@@ -52,10 +52,11 @@ MAX_HOST = min(len(name) for _, name in TPACK_HOSTS)
 
 # The bootstrap string the game is started with: the directory's address, then
 # key:length=value fields. The account (k3e) and ticket (k8e, k300e) are filled in; the
-# rest are the values the game was started with (docs/PROTOCOL.md section 1). Two pick
-# the game's behavior: p189 is its environment, 0 the live game (in the developers' test
-# builds, 1 to 4, every O piece is a Happy Cube and F2 logs out), and p139 lets another
-# copy of the game run at the same time.
+# rest are the values the game was started with (docs/PROTOCOL.md section 1). Three pick
+# the game's behavior: k140e is the arena it enters, which the server's directory must
+# have (ARENA in tet4server/config.py); p189 is its environment, 0 the live game (in the
+# developers' test builds, 1 to 4, every O piece is a Happy Cube and F2 logs out); and
+# p139 lets another copy of the game run at the same time.
 BOOTSTRAP_FIELDS = (
     ("k22e", "TET4"), ("k37e", "999999"), ("k87e", "hgc"), ("k93e", "HANGAME"),
     ("k126e", "urlhgc"), ("k89e", "sess"), ("k88e", "sess2"),

@@ -8,17 +8,27 @@ shows, and one Single Mode record list per mode.
 import time
 from functools import cache
 
-from ..config import (CHANNEL_ID, DECORATION_SLOTS, EMBLEM, EXTRA_SLOTS, GAME_ID, NO_MISSION,
-                      RECORDS_SHOWN, ROOM_EMPTY, ROOM_SLOTS, SINGLE_MODES, SUB_ID, TITLE)
+from ..config import (ACCOMPLISHED, ARENA, CHANNEL_ID, CUBES, DAILY_POINTS, DAILY_ROOMS,
+                      EMBLEM, GAME_ID, NEXT_PIECES, NO_MISSION, PLUS_HOST, RECORDS_SHOWN,
+                      ROOM_EMPTY, ROOM_SLOTS, SINGLE_MODES, SUPER_HOST, TITLE, UNDER_WAY,
+                      UNLIMITED_HOLD)
+from ..domain.game import Play
+from ..domain.goods import DECORATION_NAMES, FREE, GROUPS, PRODUCTS
 from ..domain.lobby import Lobby, Player
-from ..domain.rating import NAMES, Record, Result
+from ..domain.missions import MISSION_OF, MISSIONS
+from ..domain.rating import NAMES, Record, Result, today
 from ..domain.records import Standing
 from ..domain.room import Room, Settings
-from ..domain.shop import DECORATION_NAMES, GROUPS, PRODUCTS, Wallet
+from ..domain.shop import Wallet
 from ..protocol.codec import MESSAGES, STRUCTS, Message, pack
 
-# The channel's identity, as every lobby message carries it.
-CHANNEL = dict(game_id=GAME_ID, sub_id=SUB_ID, channel_id=CHANNEL_ID)
+
+@cache
+def channel(number: int) -> dict:
+    """A channel's identity, as its lobby's messages carry it: the game, the arena and
+    the ID the directory gave."""
+    return dict(game_id=GAME_ID, sub_id=ARENA.encode(),
+                channel_id=CHANNEL_ID.format(number).encode())
 
 
 # --- players -------------------------------------------------------------------------
@@ -73,16 +83,42 @@ def refresh(member_id: bytes, record: Record) -> Message:
                 grade_name=NAMES[record.grade], grade=record.grade)
 
 
-def game_report(member_id: bytes, rank: int, result: Result, tp: int, play) -> dict:
-    """A player's line on the result board (_TetrisGameReport): the place, the grades
-    and 내공 before and after (the board shows the change and plays the level-up when
-    the grade rose), the part bonuses added, the game's statistics (`play`, a room.Play)
-    and the TP earned with the reward for a new grade."""
+def daily(lobby: Lobby, member_id: bytes) -> dict:
+    """What a player did today and holds, as DayCntInfo and the game report carry it: the
+    rooms created and allowed (the create dialog), the TP from games and the day's goal
+    (the room's bar), plus and super room host, which make the player's rooms plus and
+    super rooms (in the middle of one, the client closes the host's room without them),
+    unlimited hold and next."""
+    wallet = lobby.shop.wallet(member_id)
+    record, items = wallet.record.on(today()), wallet.items
+    return dict(member=member_id, rooms=record.today_rooms, rooms_allowed=DAILY_ROOMS,
+                tp=record.today_tp, tp_goal=DAILY_POINTS, plus=PLUS_HOST in items,
+                super=SUPER_HOST in items, hold=UNLIMITED_HOLD in items,
+                next=NEXT_PIECES in items)
+
+
+def daily_info(lobby: Lobby, member_id: bytes) -> Message:
+    """For the player itself, whenever that changes, and in a room, whose bar shows
+    nothing from before the room."""
+    return pack("Channel_OrderTypeDayCntInfoTetrisToC", daily(lobby, member_id))
+
+
+def game_report(member_id: bytes, place: int, team: int, result: Result, play: Play,
+                wallet: Wallet, void: bool) -> dict:
+    """A player's line on the result board (_TetrisGameReport): the place and team, the
+    grades and 내공 before and after (the board shows the change and plays the level-up when
+    the grade rose), the part that the host's item added, with that item's badge, the
+    game's statistics (the board shows those of the mode) and the TP earned, with the
+    reward for a new grade."""
     before, after = result.before, result.after
-    return dict(member=member_id, rank=rank, grade=before.grade, grade_after=after.grade,
-                rating=before.rating, rating_after=after.rating, bonus=result.bonus,
-                speed=play.speed, attack_lines=play.attack, attack_speed=play.attack_speed,
-                max_combo=play.combo, tp=tp + result.reward, reward_tp=result.reward)
+    badge = "super_bonus" if SUPER_HOST in wallet.items else "plus_bonus"
+    return dict(member=member_id, rank=place, team=team, void=void,
+                grade_name=NAMES[after.grade], grade=before.grade, grade_after=after.grade,
+                rating=before.rating, rating_after=after.rating, emblem=wallet.emblem.encode(),
+                tp=result.tp + result.reward, reward_tp=result.reward, **{badge: result.bonus},
+                speed=play.speed, attack_lines=play.attack_lines, max_combo=play.max_combo,
+                attack_speed=play.attack_speed, cleared=play.cleared, time=play.time,
+                percent=play.percent, skips=play.skips)
 
 
 def score_report(member_id: bytes, record: Record) -> dict:
@@ -101,41 +137,54 @@ def single_mode(mode: int, standing: Standing, result: int = 0) -> dict:
 
 def decorations(wallet: Wallet, kind: str) -> dict:
     """The emblems (kind EMBLEM) or titles (TITLE) a member owns, with the names the lists
-    show, the one shown and the slots. A bought one has no mission to look up."""
+    show and the missions they are for, the one shown and the slots."""
     shown = wallet.emblem if kind == EMBLEM else wallet.title
     return dict(items=[dict(code=code.encode(), name=DECORATION_NAMES.get(code, ""),
-                            mission=NO_MISSION)
+                            mission=MISSION_OF.get(code, NO_MISSION))
                        for code in wallet.items if code[1] == kind],
-                shown=shown.encode(),
-                slots=DECORATION_SLOTS * (2 if EXTRA_SLOTS[kind] in wallet.items else 1))
+                shown=shown.encode(), slots=wallet.slots(kind))
+
+
+def missions(record: Record) -> dict:
+    """The missions, and how far a member with this record is in each."""
+    return dict(
+        missions=[dict(mission=number, text=m.text, stars=m.stars,
+                       benefit=dict(emblem=m.emblem, title=m.title))
+                  for number, m in MISSIONS.items()],
+        mission_states=[dict(mission=number, progress=m.progress(record),
+                             state=ACCOMPLISHED if m.done(record) else UNDER_WAY)
+                        for number, m in MISSIONS.items()])
 
 
 def arrival(lobby: Lobby, player: Player) -> tuple[Message, Message]:
     """A member entering the channel, for the others: its row and its Tetris profile."""
-    return (pack("Channel_AddMemberToC", {**CHANNEL, **member_row(lobby, player)}),
+    return (pack("Channel_AddMemberToC", {**channel(lobby.number), **member_row(lobby, player)}),
             pack("Channel_OrderTypeAddMemberTetrisToC", profile=profile(lobby, player.member_id)))
 
 
-def departure(member_id: bytes) -> Message:
-    return pack("Channel_DeleteMemberToC", CHANNEL, member=member_id)
+def departure(lobby: Lobby, member_id: bytes) -> Message:
+    return pack("Channel_DeleteMemberToC", channel(lobby.number), member=member_id)
 
 
 def own_record(lobby: Lobby, member_id: bytes) -> tuple[Message, Message]:
     """A member's own record on entering: the generic one (the client's own member
-    data) and the Tetris profile with its emblems and titles, which Single Mode reads."""
+    data) and the Tetris profile, which Single Mode reads, with its emblems and titles
+    and the missions, which the shop goes by."""
     wallet = lobby.shop.wallet(member_id)
     return (pack("Channel_GetMemberInfoToC", member=member_id),
             pack("Channel_OrderTypeGetMemberInfoTetrisToC", profile=profile(lobby, member_id),
-                 emblems=decorations(wallet, EMBLEM), titles=decorations(wallet, TITLE)))
+                 emblems=decorations(wallet, EMBLEM), titles=decorations(wallet, TITLE),
+                 **missions(wallet.record)))
 
 
 def display_profile(lobby: Lobby, member_id: bytes, kind: int) -> Message:
-    """A member's profile for the member info dialog, and a player's own emblem and
-    title lists."""
+    """A member's profile for the member info dialog, and a player's own mission, emblem
+    and title lists."""
     wallet = lobby.shop.wallet(member_id)
     return pack("Channel_OrderTypeGetDisplayMemberInfoTetrisToC", member=member_id, kind=kind,
                 basic=basic_info(wallet.record), profile=profile(lobby, member_id),
-                emblems=decorations(wallet, EMBLEM), titles=decorations(wallet, TITLE))
+                emblems=decorations(wallet, EMBLEM), titles=decorations(wallet, TITLE),
+                **missions(wallet.record))
 
 
 def shown_decorations(member_id: bytes, wallet: Wallet) -> Message:
@@ -158,7 +207,7 @@ def room_info(room: Room) -> dict:
     s = room.settings
     return dict(echo(s, "_RoomInfo"), room=room.number, title=s.title, limit=room.limit,
                 private=int(room.private), options=s.options, state=room.state,
-                creator=room.creator, host=room.host, playing=int(room.playing),
+                creator=room.creator, host=room.host, playing=int(room.game is not None),
                 players=[dict(member=m.member_id, seat=m.seat) for m in room.members])
 
 
@@ -184,34 +233,50 @@ def room_list(lobby: Lobby) -> list[dict]:
 
 @cache
 def shop_info() -> Message:
-    """The catalog: the tabs, the product groups on them and every product's price."""
+    """The catalog: the tabs, the product groups on them, every product's price and the
+    missions that emblems and titles are for. The free products are on no tab; the client
+    names and draws a gift by them."""
     tabs: dict[str, list[str]] = {}
     for group, (tab, _) in GROUPS.items():
         tabs.setdefault(tab, []).append(group)
+    products = [*PRODUCTS.values(), *FREE.values()]
+    groups: dict[str, list[str]] = {}
+    for product in products:
+        groups.setdefault(product.group, []).append(product.code)
     return pack(
         "Shop_GetShopInfoToC",
-        boards=[dict(code=tab, groups=groups) for tab, groups in tabs.items()],
-        groups=[dict(code=group, products=[group + period for period in prices])
-                for group, (_, prices) in GROUPS.items()],
-        products=[dict(code=p.code, currency=b"TP", price=p.price, per_piece=p.period[0] == "C")
-                  for p in PRODUCTS.values()])
+        boards=[dict(code=tab, groups=codes) for tab, codes in tabs.items()],
+        groups=[dict(code=group, products=codes) for group, codes in groups.items()],
+        products=[dict(code=p.code, currency=b"TP", price=p.price, gift=p.gift,
+                       per_piece=p.period[0] == "C") for p in products],
+        missions=[dict(mission=MISSION_OF[item], code=p.code)
+                  for p in products for item in p.items if item in MISSION_OF])
 
 
 def inventory(wallet: Wallet) -> Message:
     """The inventory: items, emblems and titles, each a period item (kind T, with start
-    and end dates) or one with uses (kind C), and the TP the lobby shows."""
+    and end dates) or one with uses (kind C), the gift box, and the TP the lobby shows."""
     shelves: dict[str, list[dict]] = {"1": [], EMBLEM: [], TITLE: []}
     for item in wallet.items.values():
-        timed = not item.count
+        timed = item.end > 0
         shelves.get(item.code[1], shelves["1"]).append(dict(
             code=item.code, kind=b"T" if timed else b"C", count=item.count,
             start=_date(item.start) if timed else b"", end=_date(item.end) if timed else b""))
     return pack(
         "Shop_GetInventoryInfoToC",
         items=dict(items=shelves["1"]),
-        emblems=dict(items=shelves[EMBLEM], slots=DECORATION_SLOTS),
-        titles=dict(items=shelves[TITLE], slots=DECORATION_SLOTS),
+        emblems=dict(items=shelves[EMBLEM], slots=wallet.slots(EMBLEM)),
+        titles=dict(items=shelves[TITLE], slots=wallet.slots(TITLE)),
+        gifts=dict(items=[dict(id=g.id, code=g.code, sender=g.sender.encode("latin-1"),
+                               message=g.message.encode("latin-1"), received=_date(g.received))
+                          for g in wallet.gifts]),
         points=[dict(kind=b"TP", amount=wallet.points)], now=_date(time.time()))
+
+
+def cubes(wallet: Wallet) -> Message:
+    """The Happy Cubes a player has to open, which the lobby and the room show; the client
+    adds one won in a game itself."""
+    return pack("Channel_GaeaPrizeDataSvcKorToC", event=CUBES, value=wallet.cubes)
 
 
 def points(wallet: Wallet, kind: bytes = b"TP") -> Message:

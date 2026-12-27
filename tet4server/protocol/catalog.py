@@ -23,7 +23,7 @@ STRUCTS = {
     "_AliasInventoryInfo": "items:[{_AliasInfo}] shown:str slots:u32",
     "_BasicMemberInfo": "best_grade:u32 wins:u32 losses:u32 rating:u32 grade:u32 "
         "grade_name:str str age:u32 speed:u32 attack_speed:u32 max_combo:u32 str",
-    "_BenefitInfo": "str str str str",
+    "_BenefitInfo": "str str emblem:str title:str",
     "_Board": "code:str name:str groups:[str]",
     "_CauseProduct": "str u32",
     "_ChatInfo": "member:str time:str text:str u32",
@@ -32,9 +32,9 @@ STRUCTS = {
     "_EmblemInfo": "code:str name:str mission:u32",
     "_EmblemInventoryInfo": "items:[{_EmblemInfo}] shown:str slots:u32",
     "_ExScore": "str u32",
-    "_GaeaGameValue": "str u32 str",
-    "_GiftInfo": "u64 str str str str str",
-    "_GiftInventory": "[{_GiftInfo}]",
+    "_GaeaGameValue": "name:str value:u32 str",
+    "_GiftInfo": "id:u64 code:str name:str sender:str message:str received:str",
+    "_GiftInventory": "items:[{_GiftInfo}]",
     "_HanchatFormat": "u32 str member:str=k3e str str u32 text:{_HanchatTextFormat}",
     "_HanchatTextFormat": "message:str u32 u8 u32 str",
     "_Inventory": "str str items:[{_ItemInfo}] slots:u32",
@@ -45,7 +45,7 @@ STRUCTS = {
         "grade_name:str=k32e grade:u32=k33e k102e:str k34e:u64 k37e:str k38e:str k35e:u32 "
         "room:u32=k151e k201e:str k153e:[u32]",
     "_MemberInfoChannelSvcKor": "u64",
-    "_MemberInfoRoom": "k57e:str seat:u32=k58e member:str=k3e k7e:str k8e:str k11e:str "
+    "_MemberInfoRoom": "role:str=k57e seat:u32=k58e member:str=k3e k7e:str k8e:str k11e:str "
         "k10e:u32 k12e:str k34e:u64 k13e:u64 plays:u32=k26e wins:u32=k27e losses:u32=k28e "
         "k29e:u32 k30e:u32 rating:u32=k31e grade_name:str=k32e grade:u32=k33e k102e:str "
         "k37e:str k38e:str k52e:str k53e:u32 k35e:u32 k153e:[u32]",
@@ -61,8 +61,8 @@ STRUCTS = {
     "_MembershipState": "str u32",
     "_MissionProduct": "mission:u32 code:str",
     "_Point": "kind:str str amount:u64",
-    "_Product": "code:str name:str currency:str price:u64 per_piece:u8 u8 u8 [str] [str] "
-        "str",
+    "_Product": "code:str name:str currency:str price:u64 per_piece:u8 gift:u8 u8 [str] "
+        "[str] str",
     "_ProductGroup": "code:str name:str products:[str] str",
     "_PromotionMastInfoSvcKor": "u32 u32 u32 str str [{_PromotionMoneyInfoSvcKor}]",
     "_PromotionMoneyInfoSvcKor": "u32 u32 u64 str",
@@ -74,17 +74,20 @@ STRUCTS = {
         "watchers:[{_MemberInfoShort}]=k49e [{_MemberInfoShort}]",
     "_SingleModeInfo": "mode:u32 u32 rank:u32 ranked:u32 values:[u32] dates:[str] "
         "result:u32 plays:u32",
-    "_TetrisGameReport": "member:str rank:u32 team:u32 title:str grade:u32 grade_after:u32 "
-        "rating:u32 rating_after:u32 speed:f32 attack_lines:u32 u32 u32 u32 max_combo:u32 "
-        "u32 u32 u32 f32 u32 u32 tp:u32 u8 u32 str no_rating:u8 bonus1:u32 bonus2:u32 "
-        "bonus:u32 rewards:[str] reward_tp:u32 u8 attack_speed:f32",
-    "_TetrisMemberGameReport": "member:str u32 u32 today_tp:u32 u32 u32 u8 u8 u8 u8 u8 u32 u32 u32 "
+    "_TetrisGameReport": "member:str rank:u32 team:u32 grade_name:str grade:u32 "
+        "grade_after:u32 rating:u32 rating_after:u32 speed:f32 attack_lines:u32 u32 u32 u32 "
+        "max_combo:u32 cleared:u32 u32 time:u32 percent:f32 skips:u32 u32 tp:u32 u8 "
+        "pc_room:u32 emblem:str no_rating:u8 super_bonus:u32 plus_bonus:u32 speed_bonus:u32 "
+        "rewards:[str] reward_tp:u32 void:u8 attack_speed:f32",
+    "_TetrisMemberGameReport": "member:str rooms:u32 rooms_allowed:u32 tp:u32 tp_goal:u32 "
+        "pc_room:u32 plus:u8 super:u8 hold:u8 next:u8 u8 u32 u32 u32 "
         "u32 u32 f32 u32 u32 f32 u32 u32 u32 u8 {_TetrisSchoolInfo} u32 u32 u32 u32",
     "_TetrisMemberInfo": "member:str school:{_TetrisSchoolInfo} best_grade:u32 grade:u32 "
         "best_grade_name:str best_streak:u32 u32 u32 "
         "emblem:str title:str u64 single_modes:[{_SingleModeInfo}]",
-    "_TetrisMissionMastInfo": "u32 str str u32 {_BenefitInfo} u32",
-    "_TetrisMissionUserInfo": "u32 str u32 str",
+    "_TetrisMissionMastInfo":
+        "mission:u32 text:str hint:str stars:u32 benefit:{_BenefitInfo} u32",
+    "_TetrisMissionUserInfo": "mission:u32 progress:str state:u32 str",
     "_TetrisSchoolInfo": "u8 name:str rank:u32 u16",
     "_UseAbleItem": "member:str hold:u8 next:u8 u8 u8",
     "_UserProductInfo": "u64 str str str u64 u64 u8 u32 str u32 str",
@@ -113,10 +116,11 @@ MESSAGES = {
     "Channel_AvatarChangeSvcKorToC": (0x0293164A, 1, "str str"),
     "Channel_AvatarChangeSvcKorToS": (0x0293954A, 1, "str str"),
     "Channel_BanishToC": (0x0503600A, 0, "str u32"),
-    "Channel_CheckCharacterIdExistToC": (0x0699B22A, 3, "str str u32 u32 u32 str"),
-    "Channel_CheckCharacterIdExistToS": (0x0384414A, 3, "str"),
-    "Channel_CheckUserIdToC": (0x0F02FE3A, 0, "str str u32"),
-    "Channel_CheckUserIdToS": (0x041A6B6A, 0, "str"),
+    "Channel_CheckCharacterIdExistToC": (0x0699B22A, 3,
+        "member:str str result:u32 rating:u32 grade:u32 grade_name:str"),
+    "Channel_CheckCharacterIdExistToS": (0x0384414A, 3, "member:str"),
+    "Channel_CheckUserIdToC": (0x0F02FE3A, 0, "member:str error:str result:u32"),
+    "Channel_CheckUserIdToS": (0x041A6B6A, 0, "member:str"),
     "Channel_ClientOptionInfoSvcKorToC": (0x0E0B0A2A, 1, "str [u32]"),
     "Channel_ClientOptionInfoSvcKorToS": (0x04AB113A, 1,
         "str [{_ClientOptionInfoSlotSvcKor}]"),
@@ -157,7 +161,7 @@ MESSAGES = {
     "Channel_ExitChannelToS": (0x0A75AF8A, 0, "str str str str"),
     "Channel_GaeaGameValueSvcKorToS": (0x07BF049A, 1, "[{_GaeaGameValue}]"),
     "Channel_GaeaPrizeDataSvcKorToC": (0x0BAE4A1A, 1,
-        "str u32 u32 str u64 u64 u64 u64 u64 str"),
+        "str event:u32 u32 name:str value:u64 u64 u64 u64 u64 str"),
     "Channel_GaeaPromotionDataSvcKorToC": (0x0E0E045A, 1,
         "str [{_PromotionMastInfoSvcKor}] [{_PromotionUserInfoSvcKor}] str"),
     "Channel_GameJoinRoomToC": (0x08F1F2DA, 0,
@@ -199,10 +203,12 @@ MESSAGES = {
     "Channel_OrderTypeChangeDisplayMemberInfoToC": (0x0F6AFA1A, 3,
         "member:str emblem:str title:str"),
     "Channel_OrderTypeChangeDisplayMemberInfoToS": (0x08DB6E9A, 3, "emblem:str title:str"),
-    "Channel_OrderTypeChangeUserIdTetrisToC": (0x0719542A, 3, "u64 str str str u32"),
-    "Channel_OrderTypeChangeUserIdTetrisToS": (0x06498E7A, 3, "str"),
+    "Channel_OrderTypeChangeUserIdTetrisToC": (0x0719542A, 3,
+        "u64 old:str member:str message:str result:u32"),
+    "Channel_OrderTypeChangeUserIdTetrisToS": (0x06498E7A, 3, "member:str"),
     "Channel_OrderTypeDayCntInfoTetrisToC": (0x0C80B99A, 3,
-        "member:str used:u32 allowed:u32 u32 u32 pcbang:u32 u8 u8 u8 u8 u8"),
+        "member:str rooms:u32 rooms_allowed:u32 tp:u32 tp_goal:u32 pc_room:u32 plus:u8 "
+        "super:u8 hold:u8 next:u8 u8"),
     "Channel_OrderTypeFriendMemberInfoTetrisToC": (0x03C4027A, 3,
         "str str u32 u32 u32 u32 u32 str u32 u32 str str u32 u32 u32 u32 u32 u32"),
     "Channel_OrderTypeFriendMemberInfoTetrisToS": (0x0429872A, 3, "str str"),
@@ -219,7 +225,7 @@ MESSAGES = {
     "Channel_OrderTypeGetMemberListTetrisToC": (0x01F13F8A, 3,
         "profiles:[{_TetrisMemberInfo}]"),
     "Channel_OrderTypeImsiCharacterIdTetrisToC": (0x085113EA, 3, "str"),
-    "Channel_OrderTypeMissionCompleteTetrisToC": (0x0AA3643A, 3, "u32 str"),
+    "Channel_OrderTypeMissionCompleteTetrisToC": (0x0AA3643A, 3, "mission:u32 text:str"),
     "Channel_OrderTypeRefreshMemberToC": (0x0BB5D81A, 3,
         "member:str plays:u32 wins:u32 losses:u32 rating:u32 grade_name:str grade:u32 u32"),
     "Channel_OrderTypeRefreshMemberToS": (0x05F1155A, 3, "member:str"),
@@ -243,9 +249,9 @@ MESSAGES = {
         "str u32 str str str str u32 str str u32 u32 str str str u32 str"),
     "Channel_ViewRoomToS": (0x0414C26A, 0, "str u32 str"),
     "Chatting_ChatStringToC": (0x0791F29A, 0,
-        "k57e:str member:str=k3e k38e:str k40e:u32 k41e:str"),
+        "role:str=k57e member:str=k3e k38e:str k40e:u32 k41e:str"),
     "Chatting_ChatStringToS": (0x0D14CF4A, 0,
-        "k57e:str member:str=k3e k38e:str k40e:u32 k41e:str"),
+        "role:str=k57e member:str=k3e k38e:str k40e:u32 k41e:str"),
     "Chatting_HanChatStringToC": (0x035CFC1A, 0, "chat:{_HanchatFormat}"),
     "Chatting_HanChatStringToS": (0x08054C3A, 0, "chat:{_HanchatFormat}"),
     "Item_GetItemStateToC": (0x0C446ADA, 0, "u8 str [{_ItemState}]"),
@@ -262,7 +268,7 @@ MESSAGES = {
     "RoomOrderTypeShadowTimeoverTetris": (0x0711203A, 3, ""),
     "Room_AddMemberSvcKorToC": (0x02ED64DA, 1, "u8 u8 u8"),
     "Room_AddMemberToC": (0x0619233A, 0,
-        "host:str=k50e k57e:str seat:u32=k58e member:str=k3e k7e:str k8e:str k11e:str "
+        "host:str=k50e role:str=k57e seat:u32=k58e member:str=k3e k7e:str k8e:str k11e:str "
         "k10e:u32 k12e:str k34e:u64 k13e:u64 plays:u32=k26e wins:u32=k27e losses:u32=k28e "
         "k29e:u32 k30e:u32 rating:u32=k31e grade_name:str=k32e grade:u32=k33e k102e:str "
         "k37e:str k38e:str k52e:str k53e:u32 k35e:u32 k153e:[u32]"),
@@ -278,16 +284,16 @@ MESSAGES = {
         "game_id:str reporter:str u32 reason:str chat:[{_ChatInfo}] reported:str"),
     "Room_ConnectTypeErrorToC": (0x000CA58A, 0, "u32 str u32"),
     "Room_DeleteMemberToC": (0x0E50895A, 0,
-        "host:str=k50e k57e:str seat:u32=k58e member:str=k3e k8e:str"),
+        "host:str=k50e role:str=k57e seat:u32=k58e member:str=k3e k8e:str"),
     "Room_DetectGhostToC": (0x08FEB30A, 0, "u32"),
     "Room_DetectGhostToS": (0x090EB30A, 0, "u32"),
     "Room_EnterRoomToC": (0x0974DCEA, 0, "result:str=k1e failcode:u32 error:str=k2e"),
     "Room_EnterRoomToS": (0x09A5347A, 0,
         "room:u32=k42e title:str=k45e password:str=k67e k127e:u32 limit:u32=k66e "
-        "options:str=k46e k82e:str k57e:str k200e:str seat:u32=k58e member:str=k3e "
+        "options:str=k46e k82e:str role:str=k57e k200e:str seat:u32=k58e member:str=k3e "
         "k52e:str k53e:u32 u32"),
     "Room_ExitRoomToS": (0x0510821A, 0, "str u32 member:str str"),
-    "Room_GaeaGameValueSvcKorToS": (0x09C5368A, 1, "[{_GaeaGameValue}]"),
+    "Room_GaeaGameValueSvcKorToS": (0x09C5368A, 1, "values:[{_GaeaGameValue}]"),
     "Room_GaeaPrizeDataSvcKorToC": (0x025A9BEA, 1,
         "str u32 u32 str u64 u64 u64 u64 u64 str"),
     "Room_GaeaPromotionDataSvcKorToC": (0x091B06CA, 1,
@@ -334,7 +340,7 @@ MESSAGES = {
     "Room_OrderTypeForceBanishTetris": (0x080EC7EA, 3, "u8 u32 u8 u32 u8 u32"),
     "Room_OrderTypeGageInfoTetris": (0x00DD6F7A, 3, "u32 blob blob"),
     "Room_OrderTypeGameEndOkTetris": (0x05867BBA, 3, "u8"),
-    "Room_OrderTypeGameInfoToC": (0x0478EA8A, 3, "u8 u8"),
+    "Room_OrderTypeGameInfoToC": (0x0478EA8A, 3, "judged:u8 counts:u8"),
     "Room_OrderTypeGameInfoToS": (0x04E7CFAA, 3, ""),
     "Room_OrderTypeGameReportTetrisToC": (0x0BBEC0FA, 3,
         "room:u32 reports:[{_TetrisMemberGameReport}]"),
@@ -343,7 +349,9 @@ MESSAGES = {
     "Room_OrderTypeIAmClearTetris": (0x0F42207A, 3, "u32 u8 u8"),
     "Room_OrderTypeIMSITetris": (0x00313F9A, 3, "u8"),
     "Room_OrderTypeIWillDieTetris": (0x0FE1E36A, 3,
-        "seat:u8 u8 u32 u32 u32 u32 u32 f32 u32 u32 u32 u32 f32 u8 u8 f32 u32 u32 f32 f32"),
+        "seat:u8 out:u8 tspins:u32 tetrises:u32 u32 u32 lines:u32 speed:f32 max_combo:u32 "
+        "attack_lines:u32 cleared:u32 time:u32 f32 u8 u8 percent:f32 skips:u32 u32 f32 "
+        "attack_speed:f32"),
     "Room_OrderTypeItemApplyTetris": (0x057312EA, 3, "u8 u8 u8"),
     "Room_OrderTypeItemGetTetris": (0x0CA9558A, 3, "u8 u8 u8"),
     "Room_OrderTypeItemReflectTetris": (0x067BF88A, 3, "u8 u8 u8"),
@@ -356,10 +364,10 @@ MESSAGES = {
     "Room_OrderTypeLetsGameEndTetrisToC": (0x0A161E3A, 3,
         "str u32 reports:[{_TetrisGameReport}]"),
     "Room_OrderTypeLetsGameStartOkTetris": (0x008A128A, 3,
-        "map:str place:u32 cells:[u8] unknown1:u32 unknown2:u8 players:[str] flags:[u8] u8"),
+        "map:str place:u32 cells:[u8] unknown1:u32 unknown2:u8 players:[str] teams:[u8] u8"),
     "Room_OrderTypeLetsGameStartTetris": (0x010016CA, 3,
         "kind:u8 map:str place:u32 cells:[u8] unknown1:u32 unknown2:u8 players:[str] "
-        "flags:[u8]"),
+        "teams:[u8]"),
     "Room_OrderTypeLineUpTetris": (0x08DA6E0A, 3, "u32 u32 u8 u8 u8"),
     "Room_OrderTypeMapSetSyncTetris": (0x053A6F8A, 3, "u8 u8"),
     "Room_OrderTypeMapSetTetris": (0x06D289DA, 3,
@@ -371,7 +379,7 @@ MESSAGES = {
     "Room_OrderTypeMapUpdateTetris": (0x0EB41DDA, 3, "u8 str"),
     "Room_OrderTypeMiniGameReportTetrisToC": (0x01EEA95A, 3,
         "str u32 u32 u32 u32 u32 u32 str u32 {_TetrisMemberGameReport}"),
-    "Room_OrderTypeMissionCompleteTetrisToC": (0x077F299A, 3, "u32 str"),
+    "Room_OrderTypeMissionCompleteTetrisToC": (0x077F299A, 3, "mission:u32 text:str"),
     "Room_OrderTypePolyMinoPutPieceTetris": (0x0D47992A, 3, "u8 u32 [u8] u32 u32"),
     "Room_OrderTypePolyMinoPutTetris": (0x07455B2A, 3, "u8 u32 [u8] u32 u32"),
     "Room_OrderTypeRankOfMeTetris": (0x0F355AFA, 3, "u8 u8 u32"),
@@ -380,7 +388,7 @@ MESSAGES = {
     "Room_OrderTypeRoomInfoTetris": (0x06EC6BAA, 3, "u8 u8"),
     "Room_OrderTypeRoomOptionRelay": (0x0613084A, 3, "u32 str"),
     "Room_OrderTypeSetEmblemTetrisToC": (0x0B45BE6A, 3, "u32"),
-    "Room_OrderTypeSetSpeedLevelTetris": (0x0F5DE7AA, 3, "u8 u8 u8 u8"),
+    "Room_OrderTypeSetSpeedLevelTetris": (0x0F5DE7AA, 3, "seat:u8 value:u8 sequence:u8 kind:u8"),
     "Room_OrderTypeSingleModeGameReportTetrisToC": (0x0EE1D56A, 3,
         "member:str str result:u32 report:{_TetrisMemberGameReport} "
         "standing:{_SingleModeInfo}"),
@@ -393,7 +401,8 @@ MESSAGES = {
     "Room_OrderTypeSwitchResultTetris": (0x0396E89A, 3, "u8 u8 [u8]"),
     "Room_OrderTypeTeamSetAutoTetris": (0x07A942BA, 3, "u8 u8"),
     "Room_OrderTypeTon10Tetris": (0x06A97B6A, 3, "u8 u32 u32"),
-    "Room_OrderTypeTotalAvgAttackSpeedTetrisToC": (0x0AEE62BA, 3, "str u32 u32"),
+    "Room_OrderTypeTotalAvgAttackSpeedTetrisToC": (0x0AEE62BA, 3,
+        "member:str average:u32 games:u32"),
     "Room_OrderTypeTriTetTetris": (0x0F0F2C7A, 3, "u8 u32 u32 u32"),
     "Room_OrderTypeUseHoldItemTetrisToS": (0x0B0EE19A, 3, "str"),
     "Room_ReqBanishMemberToC": (0x0BC3C22A, 0, "member:str=k3e"),
@@ -424,17 +433,18 @@ MESSAGES = {
     "Shop_RequestCanPurchaseToS": (0x0D166AFA, 3, "code:str"),
     "Shop_RequestChangeLiqidMethodToS": (0x004B1C1A, 3, "u64"),
     "Shop_RequestReserveSurrenderToS": (0x061406EA, 3, "u64 u8"),
-    "Shop_RequestUseGiftToS": (0x040DDB8A, 3, "u64 str str"),
+    "Shop_RequestUseGiftToS": (0x040DDB8A, 3, "id:u64 code:str period:str"),
     "Shop_RequestUseHappyCubeHammerToS": (0x0D8CB5BA, 3, ""),
     "Shop_ResBuyProductToC": (0x0808E5FA, 3,
-        "code:str quantity:u32 gift:u8 str receiver:str result:u32 error:str status:str "
-        "notice:str"),
+        "code:str quantity:u32 gift:u8 receiver:str message:str result:u32 error:str "
+        "status:str notice:str"),
     "Shop_ResponseCanPurchaseToC": (0x05D4007A, 3,
         "code:str result:u32 u64 causes:[{_CauseProduct}] refunds:[{_RefundProduct}]"),
     "Shop_ResponseChangeLiqidMethodToC": (0x058C2A9A, 3, "str str u32"),
     "Shop_ResponseReserveSurrenderToC": (0x0A6CA6BA, 3, "u64 u8 u32"),
-    "Shop_ResponseUseGiftToC": (0x0B476FEA, 3, "u64 str str str u32"),
-    "Shop_ResponseUseHappyCubeHammerToC": (0x00197BFA, 3, "str str str u32"),
+    "Shop_ResponseUseGiftToC": (0x0B476FEA, 3, "id:u64 code:str period:str error:str result:u32"),
+    "Shop_ResponseUseHappyCubeHammerToC": (0x00197BFA, 3,
+        "code:str name:str error:str result:u32"),
 }
 
 # Extension classes: the client receives each under the ID of the message it extends,

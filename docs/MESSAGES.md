@@ -16,13 +16,14 @@ written as `f0`, `f1`, ... by position. Types: `u8` `u16` `u32` `u64` `i32` `i64
 
 | What the server does | Messages |
 |---|---|
-| not implemented | 69 |
-| sent | 50 |
-| handled | 43 |
+| sent | 58 |
+| not implemented | 53 |
+| handled | 49 |
 | passed on to the room | 38 |
-| not sent | 30 |
+| not sent | 31 |
 | no reply needed | 8 |
 | not a message | 1 |
+| not used | 1 |
 
 ## Channel
 
@@ -76,27 +77,27 @@ str · u32
 
 ### Channel_CheckCharacterIdExistToC
 
-`0x0699B22A` · server → client · layer 3 · **not implemented: choosing or changing a nickname (and the nickname change item); an account's name is its nickname**
+`0x0699B22A` · server → client · layer 3 · **sent by `ChannelConnection.check_receiver`**
 
-str · str · u32 · u32 · u32 · str
+`member` str · str · `result` u32 · `rating` u32 · `grade` u32 · `grade_name` str
 
 ### Channel_CheckCharacterIdExistToS
 
-`0x0384414A` · client → server · layer 3 · **not implemented: choosing or changing a nickname (and the nickname change item); an account's name is its nickname**
+`0x0384414A` · client → server · layer 3 · **handled by `ChannelConnection.check_receiver`**
 
-str
+`member` str
 
 ### Channel_CheckUserIdToC
 
-`0x0F02FE3A` · server → client · layer 0 · **not implemented: choosing or changing a nickname (and the nickname change item); an account's name is its nickname**
+`0x0F02FE3A` · server → client · layer 0 · **sent by `ChannelConnection.check_nickname`**
 
-str · str · u32
+`member` str · `error` str · `result` u32
 
 ### Channel_CheckUserIdToS
 
-`0x041A6B6A` · client → server · layer 0 · **not implemented: choosing or changing a nickname (and the nickname change item); an account's name is its nickname**
+`0x041A6B6A` · client → server · layer 0 · **handled by `ChannelConnection.check_nickname`**
 
-str
+`member` str
 
 ### Channel_ClientOptionInfoSvcKorToC
 
@@ -238,9 +239,9 @@ str · str · str · str
 
 ### Channel_GaeaPrizeDataSvcKorToC
 
-`0x0BAE4A1A` · server → client · layer 1 · **not implemented: Hangame Korea's own services (avatars, Gaea promotions, client options, memberships, the report terms), not part of the game**
+`0x0BAE4A1A` · server → client · layer 1 · **sent by `views.cubes`**
 
-str · u32 · u32 · str · u64 · u64 · u64 · u64 · u64 · str
+str · `event` u32 · u32 · `name` str · `value` u64 · u64 · u64 · u64 · u64 · str
 
 ### Channel_GaeaPromotionDataSvcKorToC
 
@@ -340,19 +341,19 @@ u64 · `member` str (k3e) · `error` str (k2e) · `login_result` u32 (k161e)
 
 ### Channel_LevelUpRewardToC
 
-`0x0AE7C20A` · server → client · layer 3 · **not implemented: levels and their rewards**
+`0x0AE7C20A` · server → client · layer 3 · **not sent: the items a new grade brought are not known (its TP comes in the game report)**
 
 [str] · u32
 
 ### Channel_MakeUserIdToC
 
-`0x0F05E5AA` · server → client · layer 0 · **not implemented: choosing or changing a nickname (and the nickname change item); an account's name is its nickname**
+`0x0F05E5AA` · server → client · layer 0 · **not implemented: a new player choosing a nickname (it is the account's name)**
 
 u64 · str · str · u32
 
 ### Channel_MakeUserIdToS
 
-`0x02FAB30A` · client → server · layer 0 · **not implemented: choosing or changing a nickname (and the nickname change item); an account's name is its nickname**
+`0x02FAB30A` · client → server · layer 0 · **not implemented: a new player choosing a nickname (it is the account's name)**
 
 str
 
@@ -376,21 +377,21 @@ str
 
 ### Channel_OrderTypeChangeUserIdTetrisToC
 
-`0x0719542A` · server → client · layer 3 · **not implemented: choosing or changing a nickname (and the nickname change item); an account's name is its nickname**
+`0x0719542A` · server → client · layer 3 · **sent by `ChannelConnection.rename`**
 
-u64 · str · str · str · u32
+u64 · `old` str · `member` str · `message` str · `result` u32
 
 ### Channel_OrderTypeChangeUserIdTetrisToS
 
-`0x06498E7A` · client → server · layer 3 · **not implemented: choosing or changing a nickname (and the nickname change item); an account's name is its nickname**
+`0x06498E7A` · client → server · layer 3 · **handled by `ChannelConnection.rename`**
 
-str
+`member` str
 
 ### Channel_OrderTypeDayCntInfoTetrisToC
 
-`0x0C80B99A` · server → client · layer 3 · **sent by `ChannelConnection.enter_channel`**
+`0x0C80B99A` · server → client · layer 3 · **sent by `views.daily_info`**
 
-`member` str · `used` u32 · `allowed` u32 · u32 · u32 · `pcbang` u32 · u8 · u8 · u8 · u8 · u8
+`member` str · `rooms` u32 · `rooms_allowed` u32 · `tp` u32 · `tp_goal` u32 · `pc_room` u32 · `plus` u8 · `super` u8 · `hold` u8 · `next` u8 · u8
 
 ### Channel_OrderTypeFriendMemberInfoTetrisToC
 
@@ -430,15 +431,15 @@ str · str
 
 ### Channel_OrderTypeImsiCharacterIdTetrisToC
 
-`0x085113EA` · server → client · layer 3 · **not implemented: choosing or changing a nickname (and the nickname change item); an account's name is its nickname**
+`0x085113EA` · server → client · layer 3 · **not implemented: a new player choosing a nickname (it is the account's name)**
 
 str
 
 ### Channel_OrderTypeMissionCompleteTetrisToC
 
-`0x0AA3643A` · server → client · layer 3 · **not implemented: missions**
+`0x0AA3643A` · server → client · layer 3 · **not sent: the room's message announces a mission**
 
-u32 · str
+`mission` u32 · `text` str
 
 ### Channel_OrderTypeRefreshMemberToC
 
@@ -560,13 +561,13 @@ str · u32 · str
 
 `0x0791F29A` · server → client · layer 0 · **sent by `ChannelConnection.chat`, `GameConnection.chat`**
 
-`k57e` str · `member` str (k3e) · `k38e` str · `k40e` u32 · `k41e` str
+`role` str (k57e) · `member` str (k3e) · `k38e` str · `k40e` u32 · `k41e` str
 
 ### Chatting_ChatStringToS
 
 `0x0D14CF4A` · client → server · layer 0 · **handled by `GameConnection.chat`**
 
-`k57e` str · `member` str (k3e) · `k38e` str · `k40e` u32 · `k41e` str
+`role` str (k57e) · `member` str (k3e) · `k38e` str · `k40e` u32 · `k41e` str
 
 ### Chatting_HanChatStringToC
 
@@ -694,13 +695,13 @@ u64 · u8
 
 ### Shop_RequestUseGiftToS
 
-`0x040DDB8A` · client → server · layer 3 · **not implemented: gifts and the gift box**
+`0x040DDB8A` · client → server · layer 3 · **handled by `ChannelConnection.use_gift`**
 
-u64 · str · str
+`id` u64 · `code` str · `period` str
 
 ### Shop_RequestUseHappyCubeHammerToS
 
-`0x0D8CB5BA` · client → server · layer 3 · **not implemented: the Happy Cube**
+`0x0D8CB5BA` · client → server · layer 3 · **handled by `ChannelConnection.open_cube`**
 
 *(no fields)*
 
@@ -708,7 +709,7 @@ u64 · str · str
 
 `0x0808E5FA` · server → client · layer 3 · **sent by `ChannelConnection.buy`**
 
-`code` str · `quantity` u32 · `gift` u8 · str · `receiver` str · `result` u32 · `error` str · `status` str · `notice` str
+`code` str · `quantity` u32 · `gift` u8 · `receiver` str · `message` str · `result` u32 · `error` str · `status` str · `notice` str
 
 ### Shop_ResponseCanPurchaseToC
 
@@ -730,15 +731,15 @@ u64 · u8 · u32
 
 ### Shop_ResponseUseGiftToC
 
-`0x0B476FEA` · server → client · layer 3 · **not implemented: gifts and the gift box**
+`0x0B476FEA` · server → client · layer 3 · **sent by `ChannelConnection.use_gift`**
 
-u64 · str · str · str · u32
+`id` u64 · `code` str · `period` str · `error` str · `result` u32
 
 ### Shop_ResponseUseHappyCubeHammerToC
 
-`0x00197BFA` · server → client · layer 3 · **not implemented: the Happy Cube**
+`0x00197BFA` · server → client · layer 3 · **sent by `ChannelConnection.open_cube`**
 
-str · str · str · u32
+`code` str · `name` str · `error` str · `result` u32
 
 ## Room
 
@@ -776,7 +777,7 @@ u8 · u8 · u8
 
 `0x0619233A` · server → client · layer 0 · **sent by `game.seated`**
 
-`host` str (k50e) · `k57e` str · `seat` u32 (k58e) · `member` str (k3e) · `k7e` str · `k8e` str · `k11e` str · `k10e` u32 · `k12e` str · `k34e` u64 · `k13e` u64 · `plays` u32 (k26e) · `wins` u32 (k27e) · `losses` u32 (k28e) · `k29e` u32 · `k30e` u32 · `rating` u32 (k31e) · `grade_name` str (k32e) · `grade` u32 (k33e) · `k102e` str · `k37e` str · `k38e` str · `k52e` str · `k53e` u32 · `k35e` u32 · `k153e` [u32]
+`host` str (k50e) · `role` str (k57e) · `seat` u32 (k58e) · `member` str (k3e) · `k7e` str · `k8e` str · `k11e` str · `k10e` u32 · `k12e` str · `k34e` u64 · `k13e` u64 · `plays` u32 (k26e) · `wins` u32 (k27e) · `losses` u32 (k28e) · `k29e` u32 · `k30e` u32 · `rating` u32 (k31e) · `grade_name` str (k32e) · `grade` u32 (k33e) · `k102e` str · `k37e` str · `k38e` str · `k52e` str · `k53e` u32 · `k35e` u32 · `k153e` [u32]
 
 ### Room_AlterRoomToS
 
@@ -830,7 +831,7 @@ u32 · str · u32
 
 `0x0E50895A` · server → client · layer 0 · **sent by `game.gone`**
 
-`host` str (k50e) · `k57e` str · `seat` u32 (k58e) · `member` str (k3e) · `k8e` str
+`host` str (k50e) · `role` str (k57e) · `seat` u32 (k58e) · `member` str (k3e) · `k8e` str
 
 ### Room_DetectGhostToC
 
@@ -854,7 +855,7 @@ u32
 
 `0x09A5347A` · client → server · layer 0 · **handled by `GameConnection.enter_room`**
 
-`room` u32 (k42e) · `title` str (k45e) · `password` str (k67e) · `k127e` u32 · `limit` u32 (k66e) · `options` str (k46e) · `k82e` str · `k57e` str · `k200e` str · `seat` u32 (k58e) · `member` str (k3e) · `k52e` str · `k53e` u32 · u32
+`room` u32 (k42e) · `title` str (k45e) · `password` str (k67e) · `k127e` u32 · `limit` u32 (k66e) · `options` str (k46e) · `k82e` str · `role` str (k57e) · `k200e` str · `seat` u32 (k58e) · `member` str (k3e) · `k52e` str · `k53e` u32 · u32
 
 ### Room_ExitRoomToS
 
@@ -864,9 +865,9 @@ str · u32 · `member` str · str
 
 ### Room_GaeaGameValueSvcKorToS
 
-`0x09C5368A` · client → server · layer 1 · **not implemented: Hangame Korea's own services (avatars, Gaea promotions, client options, memberships, the report terms), not part of the game**
+`0x09C5368A` · client → server · layer 1 · **handled by `GameConnection.won`**
 
-[_GaeaGameValue]
+`values` [_GaeaGameValue]
 
 ### Room_GaeaPrizeDataSvcKorToC
 
@@ -1002,7 +1003,7 @@ u8
 
 ### Room_OrderTypeAvgAttackSpeedTetrisToS
 
-`0x0A80A82A` · client → server · layer 3 · **no reply needed: attack speeds are not kept**
+`0x0A80A82A` · client → server · layer 3 · **no reply needed: asks for the average below**
 
 *(no fields)*
 
@@ -1032,13 +1033,13 @@ u8 · u8 · u8
 
 ### Room_OrderTypeComboTetris
 
-`0x06F767AA` · client → server → the room · layer 3 · **handled by `GameConnection.counted`**
+`0x06F767AA` · client → server → the room · layer 3 · **passed on to the room by `GameConnection.relay`**
 
 u8 · u16 · u8
 
 ### Room_OrderTypeForceBanishTetris
 
-`0x080EC7EA` · client → server → the room · layer 3 · **not sent: the host's banish is ReqBanishMemberToC**
+`0x080EC7EA` · client → server → the room · layer 3 · **not used: the client votes by RequestBanishMember and ResponseBanishMember**
 
 u8 · u32 · u8 · u32 · u8 · u32
 
@@ -1056,9 +1057,9 @@ u8
 
 ### Room_OrderTypeGameInfoToC
 
-`0x0478EA8A` · server → client · layer 3 · **not sent: what the client does with it is not known**
+`0x0478EA8A` · server → client · layer 3 · **sent by `GameConnection.end_game`**
 
-u8 · u8
+`judged` u8 · `counts` u8
 
 ### Room_OrderTypeGameInfoToS
 
@@ -1080,7 +1081,7 @@ u8
 
 ### Room_OrderTypeGarbageSendTetris
 
-`0x09F740FA` · client → server → the room · layer 3 · **handled by `GameConnection.counted`**
+`0x09F740FA` · client → server → the room · layer 3 · **passed on to the room by `GameConnection.relay`**
 
 u8 · u8 · u8 · u8
 
@@ -1100,7 +1101,7 @@ u8
 
 `0x0FE1E36A` · client → server → the room · layer 3 · **handled by `GameConnection.out`**
 
-`seat` u8 · u8 · u32 · u32 · u32 · u32 · u32 · f32 · u32 · u32 · u32 · u32 · f32 · u8 · u8 · f32 · u32 · u32 · f32 · f32
+`seat` u8 · `out` u8 · `tspins` u32 · `tetrises` u32 · u32 · u32 · `lines` u32 · `speed` f32 · `max_combo` u32 · `attack_lines` u32 · `cleared` u32 · `time` u32 · f32 · u8 · u8 · `percent` f32 · `skips` u32 · u32 · f32 · `attack_speed` f32
 
 ### Room_OrderTypeItemApplyTetris
 
@@ -1166,13 +1167,13 @@ str · u32 · `reports` [_TetrisGameReport]
 
 `0x008A128A` · client → server → the room · layer 3 · **sent by `GameConnection.lets_game_start`**
 
-`map` str · `place` u32 · `cells` [u8] · `unknown1` u32 · `unknown2` u8 · `players` [str] · `flags` [u8] · u8
+`map` str · `place` u32 · `cells` [u8] · `unknown1` u32 · `unknown2` u8 · `players` [str] · `teams` [u8] · u8
 
 ### Room_OrderTypeLetsGameStartTetris
 
 `0x010016CA` · client → server → the room · layer 3 · **handled by `GameConnection.lets_game_start`**
 
-`kind` u8 · `map` str · `place` u32 · `cells` [u8] · `unknown1` u32 · `unknown2` u8 · `players` [str] · `flags` [u8]
+`kind` u8 · `map` str · `place` u32 · `cells` [u8] · `unknown1` u32 · `unknown2` u8 · `players` [str] · `teams` [u8]
 
 ### Room_OrderTypeLineUpTetris
 
@@ -1218,19 +1219,19 @@ str · u32 · u32 · u32 · u32 · u32 · u32 · str · u32 · _TetrisMemberGame
 
 ### Room_OrderTypeMissionCompleteTetrisToC
 
-`0x077F299A` · server → client · layer 3 · **not implemented: missions**
+`0x077F299A` · server → client · layer 3 · **sent by `GameConnection.end_game`**
 
-u32 · str
+`mission` u32 · `text` str
 
 ### Room_OrderTypePolyMinoPutPieceTetris
 
-`0x0D47992A` · client → server → the room · layer 3 · **passed on to the room by `GameConnection.relay`**
+`0x0D47992A` · client → server → the room · layer 3 · **handled by `GameConnection.piece`**
 
 u8 · u32 · [u8] · u32 · u32
 
 ### Room_OrderTypePolyMinoPutTetris
 
-`0x07455B2A` · client → server → the room · layer 3 · **handled by `GameConnection.counted`**
+`0x07455B2A` · client → server → the room · layer 3 · **handled by `GameConnection.piece`**
 
 u8 · u32 · [u8] · u32 · u32
 
@@ -1266,15 +1267,15 @@ u32 · str
 
 ### Room_OrderTypeSetEmblemTetrisToC
 
-`0x0B45BE6A` · server → client · layer 3 · **not implemented: an emblem earned in a game (missions)**
+`0x0B45BE6A` · server → client · layer 3 · **not sent: an emblem changed in a room**
 
 u32
 
 ### Room_OrderTypeSetSpeedLevelTetris
 
-`0x0F5DE7AA` · client → server → the room · layer 3 · **passed on to the room by `GameConnection.relay`**
+`0x0F5DE7AA` · client → server → the room · layer 3 · **handled by `GameConnection.speed_level`**
 
-u8 · u8 · u8 · u8
+`seat` u8 · `value` u8 · `sequence` u8 · `kind` u8
 
 ### Room_OrderTypeSingleModeGameReportTetrisToC
 
@@ -1326,9 +1327,9 @@ u8 · u32 · u32
 
 ### Room_OrderTypeTotalAvgAttackSpeedTetrisToC
 
-`0x0AEE62BA` · server → client · layer 3 · **not sent: attack speeds are not kept**
+`0x0AEE62BA` · server → client · layer 3 · **not sent: the client only reckons an average with it, which the server does itself**
 
-str · u32 · u32
+`member` str · `average` u32 · `games` u32
 
 ### Room_OrderTypeTriTetTetris
 
@@ -1492,7 +1493,7 @@ Nested in the messages above, without a message ID of their own.
 
 ### _BenefitInfo
 
-str · str · str · str
+str · str · `emblem` str · `title` str
 
 ### _Board
 
@@ -1528,15 +1529,15 @@ str · u32
 
 ### _GaeaGameValue
 
-str · u32 · str
+`name` str · `value` u32 · str
 
 ### _GiftInfo
 
-u64 · str · str · str · str · str
+`id` u64 · `code` str · `name` str · `sender` str · `message` str · `received` str
 
 ### _GiftInventory
 
-[_GiftInfo]
+`items` [_GiftInfo]
 
 ### _HanchatFormat
 
@@ -1572,7 +1573,7 @@ u64
 
 ### _MemberInfoRoom
 
-`k57e` str · `seat` u32 (k58e) · `member` str (k3e) · `k7e` str · `k8e` str · `k11e` str · `k10e` u32 · `k12e` str · `k34e` u64 · `k13e` u64 · `plays` u32 (k26e) · `wins` u32 (k27e) · `losses` u32 (k28e) · `k29e` u32 · `k30e` u32 · `rating` u32 (k31e) · `grade_name` str (k32e) · `grade` u32 (k33e) · `k102e` str · `k37e` str · `k38e` str · `k52e` str · `k53e` u32 · `k35e` u32 · `k153e` [u32]
+`role` str (k57e) · `seat` u32 (k58e) · `member` str (k3e) · `k7e` str · `k8e` str · `k11e` str · `k10e` u32 · `k12e` str · `k34e` u64 · `k13e` u64 · `plays` u32 (k26e) · `wins` u32 (k27e) · `losses` u32 (k28e) · `k29e` u32 · `k30e` u32 · `rating` u32 (k31e) · `grade_name` str (k32e) · `grade` u32 (k33e) · `k102e` str · `k37e` str · `k38e` str · `k52e` str · `k53e` u32 · `k35e` u32 · `k153e` [u32]
 
 ### _MemberInfoRoomSvcKor
 
@@ -1620,7 +1621,7 @@ str · u32
 
 ### _Product
 
-`code` str · `name` str · `currency` str · `price` u64 · `per_piece` u8 · u8 · u8 · [str] · [str] · str
+`code` str · `name` str · `currency` str · `price` u64 · `per_piece` u8 · `gift` u8 · u8 · [str] · [str] · str
 
 ### _ProductGroup
 
@@ -1652,11 +1653,11 @@ str · str · u64
 
 ### _TetrisGameReport
 
-`member` str · `rank` u32 · `team` u32 · `title` str · `grade` u32 · `grade_after` u32 · `rating` u32 · `rating_after` u32 · `speed` f32 · `attack_lines` u32 · u32 · u32 · u32 · `max_combo` u32 · u32 · u32 · u32 · f32 · u32 · u32 · `tp` u32 · u8 · u32 · str · `no_rating` u8 · `bonus1` u32 · `bonus2` u32 · `bonus` u32 · `rewards` [str] · `reward_tp` u32 · u8 · `attack_speed` f32
+`member` str · `rank` u32 · `team` u32 · `grade_name` str · `grade` u32 · `grade_after` u32 · `rating` u32 · `rating_after` u32 · `speed` f32 · `attack_lines` u32 · u32 · u32 · u32 · `max_combo` u32 · `cleared` u32 · u32 · `time` u32 · `percent` f32 · `skips` u32 · u32 · `tp` u32 · u8 · `pc_room` u32 · `emblem` str · `no_rating` u8 · `super_bonus` u32 · `plus_bonus` u32 · `speed_bonus` u32 · `rewards` [str] · `reward_tp` u32 · `void` u8 · `attack_speed` f32
 
 ### _TetrisMemberGameReport
 
-`member` str · u32 · u32 · `today_tp` u32 · u32 · u32 · u8 · u8 · u8 · u8 · u8 · u32 · u32 · u32 · u32 · u32 · f32 · u32 · u32 · f32 · u32 · u32 · u32 · u8 · _TetrisSchoolInfo · u32 · u32 · u32 · u32
+`member` str · `rooms` u32 · `rooms_allowed` u32 · `tp` u32 · `tp_goal` u32 · `pc_room` u32 · `plus` u8 · `super` u8 · `hold` u8 · `next` u8 · u8 · u32 · u32 · u32 · u32 · u32 · f32 · u32 · u32 · f32 · u32 · u32 · u32 · u8 · _TetrisSchoolInfo · u32 · u32 · u32 · u32
 
 ### _TetrisMemberInfo
 
@@ -1664,11 +1665,11 @@ str · str · u64
 
 ### _TetrisMissionMastInfo
 
-u32 · str · str · u32 · _BenefitInfo · u32
+`mission` u32 · `text` str · `hint` str · `stars` u32 · `benefit` _BenefitInfo · u32
 
 ### _TetrisMissionUserInfo
 
-u32 · str · u32 · str
+`mission` u32 · `progress` str · `state` u32 · str
 
 ### _TetrisSchoolInfo
 
@@ -1729,7 +1730,7 @@ each; a key named after itself is one whose meaning is not known.
 | k52e | — | Room_AddMemberToC, Room_EnterRoomToS, _MemberInfoRoom |
 | k53e | `game_port` | Channel_CreateRoomToC, Channel_GameJoinRoomToC, Room_OrderTypeAutoEnterSingleModeRoomTetrisToC |
 | k53e | — | Room_AddMemberToC, Room_EnterRoomToS, _MemberInfoRoom |
-| k57e | — | Chatting_ChatStringToC, Chatting_ChatStringToS, Room_AddMemberToC and 3 more |
+| k57e | `role` | Chatting_ChatStringToC, Chatting_ChatStringToS, Room_AddMemberToC and 3 more |
 | k58e | `seat` | Room_AddMemberToC, Room_DeleteMemberToC, Room_EnterRoomToS and 1 more |
 | k59e | — | Room_StartNewGameToS |
 | k60e | — | Channel_EnterChannelToC |

@@ -1,5 +1,5 @@
-"""Accounts, tickets, the account service, and the login check on the channel and
-game sockets."""
+"""Accounts, tickets, the account service, the login check on the channel and game
+sockets, and nicknames."""
 import asyncio
 import json
 import tempfile
@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 from tet4server import server
-from tet4server.config import FAILED_LOGINS_PER_MINUTE
+from tet4server.config import FAILED_LOGINS_PER_MINUTE, START_POINTS
 from tet4server.protocol import codec
 from tet4server.protocol.codec import Message, pack
 from tet4server.server import Ports, Services
@@ -62,6 +62,25 @@ class DatabaseTest(unittest.TestCase):
         for name, password in [("alice", "wrong password"), ("nobody", "correct horse")]:
             with self.subTest(name=name), self.assertRaises(AccountError):
                 self.db.login(name, password)
+
+    def test_nicknames(self):
+        db = self.db
+        for name in ("alice", "bob"):
+            db.register(name, "correct horse")
+        db.save_single_mode("alice", 0, 1, [(500, "2026.01.01")])
+        self.assertFalse(db.rename("alice", "bob"))
+        self.assertTrue(db.rename("alice", "Zed1"))
+        self.assertEqual([db.nickname(n) for n in ("alice", "bob")], ["Zed1", "bob"])
+        self.assertEqual([db.known(n) for n in ("alice", "Zed1", "bob")], [False, True, True])
+        self.assertEqual([len(db.load_single_mode(n)) for n in ("alice", "Zed1")], [0, 1])
+        # The account's name stays its own: no one else may take it, its player may again.
+        db.login("alice", "correct horse")
+        self.assertFalse(db.rename("bob", "alice"))
+        self.assertTrue(db.rename("bob", "zed2"))
+        with self.assertRaises(AccountError):
+            db.register("zed2", "correct horse")
+        self.assertTrue(db.rename("alice", "alice"))
+        self.assertEqual(len(db.load_single_mode("alice")), 1)
 
     def test_expired_ticket(self):
         ticket = self.db.register("alice", "correct horse")
@@ -126,6 +145,49 @@ class LoginTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await game.closed())
         await game.close()
 
+    async def test_the_nickname_change_item(self):
+        async def enter(op: str, player: Player) -> None:
+            reply = await self.account_request(op=op, name=player.login.decode(),
+                                               password="correct horse")
+            await player.enter_channel(reply["ticket"].encode())
+
+        alice, bob, again = (Player(self, name, self.services.ports)
+                             for name in (b"alice", b"bob", b"alice"))
+        await enter("register", alice)
+        await enter("register", bob)
+        change = pack("Channel_OrderTypeChangeUserIdTetrisToS", member=b"Zed1")
+        shop = self.services.lobby.shop
+        await alice.channel.send(change)                # she has no such item yet
+        reply = await alice.until(alice.channel, "Channel_OrderTypeChangeUserIdTetrisToC")
+        self.assertEqual(reply["result"], 1)
+        await shop.earn(b"alice", 10_000)
+        self.assertTrue(await shop.buy(b"alice", "PF0HT10020C001", 1))
+
+        checked = []
+        for name in (b"alice", b"bob", b"a-b-c", "테트".encode("cp949"), b"Zed1"):
+            await alice.channel.send(pack("Channel_CheckUserIdToS", member=name))
+            checked.append((await alice.until(alice.channel, "Channel_CheckUserIdToC"))["result"])
+        self.assertEqual(checked, [1, 1, 1, 0, 0])
+        await alice.channel.send(change)                # the client asks twice
+        await alice.channel.send(change)
+        reply = await alice.until(alice.channel, "Channel_OrderTypeChangeUserIdTetrisToC")
+        self.assertEqual((reply["old"], reply["member"], reply["result"]), (b"alice", b"Zed1", 0))
+        alice.name = reply["member"]
+        own = await alice.until(alice.channel, "Channel_GetMemberInfoToC")
+        self.assertEqual(own["member"], b"Zed1")
+        self.assertEqual(
+            [(await bob.until(bob.channel, news))["member"]
+             for news in ("Channel_DeleteMemberToC", "Channel_AddMemberToC")], [b"alice", b"Zed1"])
+        wallet = shop.wallet(b"Zed1")
+        self.assertEqual((wallet.points, wallet.items), (START_POINTS + 10_000 - 4800, {}))
+
+        # Into the next channel the client goes with the nickname it knows; when she logs in
+        # another time, with the account's name still, it is told the nickname.
+        await enter("login", alice)
+        await enter("login", again)
+        self.assertEqual(again.name, b"Zed1")
+        await again.create_room()
+        await again.enter_game(1)
 
 
 class PresenceTest(unittest.IsolatedAsyncioTestCase):

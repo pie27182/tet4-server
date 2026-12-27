@@ -64,9 +64,9 @@ front process                         channel process (one per --channels)
   no channel undoes another's. Each channel rereads everyone's records every minute
   for the ranks, and checks every two seconds whether its players logged in again
   elsewhere (the presence table), closing their older connections.
-- Sending never waits for a slow client: `Session.post` queues the batch, and a
-  client with more than a megabyte unsent is cut off. Replies use `Session.send`,
-  which waits until the socket has taken them.
+- Sending never waits for a slow client: `broadcast` and `Session.post` queue the
+  batch, and a client with more than a megabyte unsent is cut off. Replies use
+  `Session.send`, which waits until the socket has taken them.
 
 ## A message's path
 
@@ -76,7 +76,8 @@ socket -> Session.receive        key exchange, decrypt, "XLBP", decode_batch -> 
        -> @on handler            the domain (lobby, room, shop, records) changes
        -> views / codec.pack     the replies and news, each a Message with its layer
        -> Session.send / post    encode_batch (alignment markers), encrypt, write
-          Lobby.post, Room.post  the same batch to everyone in the channel or room
+          Lobby.post, Room.post  the same batch to everyone in the channel or room,
+                                 encrypted for all of them at once
 ```
 
 For example `Channel_GameJoinRoomToS` arrives at layer 0; `Connection.serve` finds
@@ -84,7 +85,7 @@ For example `Channel_GameJoinRoomToS` arrives at layer 0; `Connection.serve` fin
 (`member`, `room`, `password`) and calls it; the handler checks the room in the
 lobby and sends `Channel_GameJoinRoomToC` with the room's settings and the game
 socket. In-game messages skip the codec: `GameConnection.relay` is registered
-`raw=True` for 42 of them and posts each, as it came, to the other members.
+`raw=True` for some forty of them and posts each, as it came, to everyone in the room.
 
 ## The catalog and the codec
 
@@ -106,11 +107,14 @@ names raise `KeyError`, so a misspelt name fails at once.
 ## Performance
 
 The stream cipher is the cost: one TEA encryption, 32 rounds in pure Python, per 8
-bytes per recipient, and lobby news goes to every player in the channel. Measured
-with `tools/loadtest.py` on one channel (4-core container): 300 players in 50 full
-rooms placing two pieces a second each, 2,570 pieces delivered a second for 40% of
-one core, a median delivery of 1 ms, 99% within 0.17 s. Profiled under that load,
-TEA is about three quarters of the CPU; the codec and dispatch are a few percent.
+bytes per recipient, and lobby news goes to every player in the channel. So a message
+for several players is encrypted for all of them at once (`cipher.encrypt_all`): their
+streams share each TEA step, side by side in one big integer. That makes a move for a
+room of six five times cheaper than one by one, and news for a hundred players thirteen
+times. Measured with `tools/loadtest.py` on one channel (4-core container): 300 players
+in 50 full rooms, 2,700 pieces delivered a second for 23% of one core, a median delivery
+of 1 ms, 99% within 0.08 s; and all 300 logging in and filling the rooms at once, 9 s.
+Profiled, TEA is still two thirds of the CPU; the codec and dispatch are a few percent.
 The server scales with channels, one process per core. Per-message logging is at
 DEBUG, so a busy server logs only events (logins, rooms, games).
 

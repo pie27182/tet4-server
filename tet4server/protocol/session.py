@@ -16,6 +16,7 @@ import json
 import logging
 import time
 from pathlib import Path
+from typing import Iterable
 
 from ..config import MAX_BACKLOG, MAX_FRAME
 from . import cipher
@@ -87,16 +88,6 @@ class Tracer:
         self._file.close()
 
 
-class _Clear:
-    """The cipher of a connection before its key exchange."""
-
-    @staticmethod
-    def encrypt(data: bytes) -> bytes:
-        return data
-
-    decrypt = encrypt
-
-
 class Session:
     """One client connection.
 
@@ -116,8 +107,7 @@ class Session:
         self._reader = reader
         self._writer = writer
         self._pending = b""
-        self._rx = self._tx = _Clear()
-        self._keyed = False
+        self._rx = self._tx = None      # the ciphers, after the key exchange
         self._tracer = tracer
         self._handshake_delay = handshake_delay
         log.debug("%s %s: connected", service, self.peer)
@@ -137,14 +127,13 @@ class Session:
         master = cipher.master_key(client_share, server_share)
         self._rx = cipher.upstream_cipher(master)
         self._tx = cipher.downstream_cipher(master)
-        self._keyed = True
         log.debug("%s %s: keys exchanged", self.service, self.peer)
 
     async def receive(self) -> Message | None:
         """The next message from the client; None once it has closed the connection."""
         while True:
             try:
-                if not self._keyed:
+                if self._rx is None:
                     head = await self._read(8)
                     if head[4:] != MAGIC:
                         rest = await self._read(cipher.SHARE_SIZE - len(head))
@@ -193,18 +182,16 @@ class Session:
         await self._writer.drain()
 
     def post(self, *messages: Message) -> None:
-        """Queue one batch without waiting (news for other players)."""
-        self.post_batch(encode_batch(messages))
+        """Queue one batch without waiting."""
+        broadcast([self], *messages)
 
-    def post_batch(self, batch: bytes) -> None:
-        """Queue an encoded batch: a client whose unsent data passes MAX_BACKLOG is
-        cut off rather than holding the others up."""
+    def _write(self, frame: bytes, batch: bytes) -> None:
+        """Queue an encrypted frame: a client whose unsent data passes MAX_BACKLOG is cut
+        off rather than holding the others up."""
         writer = self._writer
-        if writer.is_closing():
-            return
         if self._tracer:
             self._tracer.record(self, "out", batch)
-        writer.write(self._tx.encrypt(U32.pack(len(batch) + 4) + MAGIC + batch))
+        writer.write(frame)
         if log.isEnabledFor(logging.DEBUG):
             message = decode_batch(batch)
             log.debug("%s %s -> %s%s", self.service, self.peer,
@@ -216,6 +203,19 @@ class Session:
 
     def close(self) -> None:
         self._writer.close()
+
+
+def broadcast(sessions: Iterable[Session], *messages: Message) -> None:
+    """Queue one batch for each of the clients without waiting (news for a room or the
+    lobby), encrypted for all of them at once."""
+    batch = encode_batch(messages)
+    sessions = [session for session in sessions if not session._writer.is_closing()]
+    if not sessions:
+        return
+    frames = cipher.encrypt_all([session._tx for session in sessions],
+                                U32.pack(len(batch) + 4) + MAGIC + batch)
+    for session, frame in zip(sessions, frames):
+        session._write(frame, batch)
 
 
 def _layer_note(layer: int) -> str:

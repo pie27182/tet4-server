@@ -28,8 +28,17 @@ conclusions
 
 `Tet4.exe` is started as `Tet4.exe "<bootstrap>"`. The bootstrap is
 `metp://<cds host>:<cds port>//go/go;` followed by `key:length=value` fields joined
-by `&` (the template is in `tools/client.py`): `k3e` is the account, `k8e` and `k300e` the
-login ticket (32 characters each), `k602e` the TPack port, `k22e` the game (`TET4`).
+by `&` (the template is in `tools/client.py`). Those the client goes by: **live**
+
+| Field | What it is |
+|---|---|
+| `k3e`; `k8e`, `k300e` | the account; its login ticket (32 characters), twice |
+| `k602e` | the TPack port |
+| `k22e`, `k140e` | the game, `TET4`, and the arena to enter, `0015A` (section 4) |
+| `p189` | the build: 0 or absent the live game, 1 and 2 the developers', 3 and 4 the alpha test. In those every O piece is a Happy Cube (section 10.6) |
+| `p139` | not 0: another copy of the game may run at the same time |
+| `k126e` | the file with the addresses of Hangame's pages (section 13, real money) |
+
 It also carries member fields under the keys the member rows use (`k10e` 31,
 `k11e` M, `k13e` 1000000, `k31e` 1360, `k37e` 999999), which look like age, sex,
 money and ratings; nothing the server sends depends on them. The distribution's
@@ -47,11 +56,10 @@ The client then talks to four services, in this order:
 
 The unmodified client connects to three hard-coded TPack hosts
 (`tpacksvr.tp.casual.hangame.com` and its `dev-` and `alpha-` variants, at file
-offsets 0x1F9520, 0x1F9544 and 0x1F956C) and never reaches another TPack server;
-The launcher (`tools/client.py`) makes a copy with those names pointing at the
-server.
-**live** Everything else follows from the bootstrap and the replies, so a server
-can run on any host. A player's own launcher (here `tools/client.py play`) logs in
+offsets 0x1F9520, 0x1F9544 and 0x1F956C) and never reaches another TPack server:
+the launcher (`tools/client.py`) makes a copy with those names pointing at the
+server. **live** Everything else follows from the bootstrap and the replies, so a
+server can run on any host. A player's own launcher (here `tools/client.py play`) logs in
 to the server's account service first and puts the ticket in the bootstrap
 (section 12).
 
@@ -110,8 +118,22 @@ i32 error | [str] columns | [[str]] rows`. **wire**
   0x60903600): column 3 is the host, column 4 the port. **live**: with the host in
   column 2 the client dialed 0.0.58.153, which is `inet_addr("15001")`.
 - Columns `GameID SubID ChannelID ChannelIP ChannelPort ChannelName MaxMember
-  MaxRoom MemberCnt`; one row per channel: `TET4 01D0A <n> <host> <port> <n> 300
-  100 <players now>`. The lobby's channel list shows the counts. **live**
+  MaxRoom MemberCnt`; one row per channel: `TET4 0015A TET40015A<nnn> <host> <port>
+  자유서버<n> 300 100 <players now>`. The lobby's 경기장 변경 opens the list of the
+  channels with their counts, for which the client selects the directory again, and
+  takes the player to another. **live**
+- `SubID` is the arena (경기장): a code of four characters and a letter. The client
+  knows fourteen codes (0x005DCC80): 0015 왕초보, 0005 초보, 0000 입문, 0010 아마추어,
+  0020 시니어, 0030 세미프로, 0035 프로, 0040 마스터, 0050 챔피언, 0060 로얄, 0080 천상,
+  0085 절대신, 0090 자유, 01D0 연습. Its own list of arenas (`tet4hgc.hsp`) has one,
+  `0015A` 자유서버1, which is the one to use: in the practice arena, `01D0A`, no Happy
+  Cube falls and the client says that games are not reflected in the records.
+  **live**
+- The client starts in a channel of the arena that its launch string names (`k140e`;
+  HgModel3 0x60903600), and enters none when the directory has no such arena. Among
+  several it picks one itself (0x60903110): one of the three fullest that are between
+  10% and 75% full, by chance, the likelier the more free places; if there is none, one of
+  the three fullest below 10%. **code**
 
 ## 5. The secure socket (HgSock3.dll, CHgSecureSocket)
 
@@ -163,7 +185,10 @@ state carries over from frame to frame (filters 0x606057A0 and 0x60605900, seedi
 frames.
 
 The cipher dominates a server's CPU: one TEA encryption per 8 bytes per recipient,
-and every message to the lobby goes to every player in it.
+and news for the lobby goes to every player in it. The blocks of one stream depend on
+each other, but the streams do not: `encrypt_all` (`protocol/cipher.py`) runs TEA for all
+the recipients of a message at once, each in a 64-bit lane of one big integer, five times
+faster for a room of six and thirteen times for a hundred players.
 
 ### 5.3 A stale notice before the key exchange
 
@@ -257,7 +282,7 @@ The client's sequence on the channel socket, all at layer 0 unless marked: **liv
 
 ```
 AuthToS                          -> AuthToC
-Channel_GetUserIdByMemberIdToS   -> Channel_GetUserIdToC
+Channel_GetUserIdByMemberIdToS   -> Channel_GetUserIdToC (in the first channel only)
 Channel_EnterChannelByUserIdToS  -> Channel_EnterChannelToC
                                     Channel_GetMemberInfoToC + its Tetris extension (0 and 3)
                                     Channel_OrderTypeDayCntInfoTetrisToC (3)
@@ -265,6 +290,7 @@ Channel_EnterChannelByUserIdToS  -> Channel_EnterChannelToC
 Channel_GetMemberListToS         -> Channel_GetMemberListToC + extension (0 and 3)
 Channel_GetRoomListToS           -> Channel_GetRoomListToC
 Item_GetItemStateToS             -> Item_GetItemStateToC
+                                    Shop_GetShopInfoToC (3) within a second (section 11.1)
 Shop_GetInventoryInfoToS (3)     -> Shop_GetInventoryInfoToC (3)
 Channel_OrderTypeGetDisplayMemberInfoTetrisToS (3, kind 4)
                                  -> Channel_OrderTypeGetDisplayMemberInfoTetrisToC (3)
@@ -278,19 +304,23 @@ bootstrap's `k300e`, with the method `TicketAuthByMemberId`. **wire** **AuthToC*
 `알려드립니다` notice (converter 0x6013F8B0). **live** With accounts, the server checks
 the ticket, answers 1 for a bad one and closes the connection.
 
-**GetUserIdToC** returns the member id in `member` (k3e); Msg_GetUserId (HgModel3
-0x6090FFE0) stores it as GData `k601e` and copies it to `k602e`, which every later
-request uses as "me". **live**
+**GetUserIdToC** answers the account's name with the nickname its player goes by, in
+`member` (k3e); Msg_GetUserId (HgModel3 0x6090FFE0) stores it as GData `k601e` and
+copies it to `k602e`, which every later request uses as "me". The two are the same
+until the player changes the nickname (section 11.6). The client asks once: in another
+channel it sends AuthToS with the account's name again, and then EnterChannelByUserIdToS
+with the nickname it knows. **live**
 
 **EnterChannelByUserIdToS** names the member, `TET4`, an empty sub id and the
-channel id `1` (whichever channel it is), and the client version `7.8` (`k149e`).
-**wire** **EnterChannelToC**'s keys follow its fields in order; converter 0x60139620
+channel's ID from the directory, and the client version `7.8` (`k149e`). **wire**
+**EnterChannelToC**'s keys follow its fields in order; converter 0x60139620
 maps string 3 to `sub_id` (k23e) and string 8 to `channel_id` (k24e), which
-Msg_FillChannelInfo (0x609077E0) stores and the room requests send back; `result`
-(k1e) must not be `v2e` (0x60111AC0). `room_size` (k62e, the second number) is the
+Msg_FillChannelInfo (0x609077E0) stores and the later requests send back; `result`
+(k1e) must not be `v2e` (0x60111AC0). `sub_id` is the arena, by whose rules the client
+plays from then on. `room_size` (k62e, the second number) is the
 number of seats in a room: _UpdateRoomMembers (0x60911D00) seats a room's members
 by it, and with 0 no member is ever seated, so every player stays in the waiting
-room for the others. The server echoes the request's sub id and channel id and sends
+room for the others. The server sends the arena and channel ID of its directory, and
 6. A full channel answers `result` `v2e`. **live**
 
 **GetMemberInfoToC** at layer 0 must carry the member id first: Msg_AddMember
@@ -298,12 +328,21 @@ creates the client's own member record from it, and SGlobalInfo::MyData() finds
 that record by `k602e`; without it MyData() is null and entering a room faults.
 The member list cannot stand in for it (Msg_FillMemberList skips the own row while
 MyData() is null). Its layer-3 extension is the player's Tetris profile with the
-emblem and title lists (section 11.5): the Single Mode scene reads the profile's
-three record lists every frame and faults at 0x00461E9D without them. **live**
+emblem and title lists (section 11.5) and the missions (section 10.5): the Single Mode
+scene reads the profile's three record lists every frame and faults at 0x00461E9D
+without them. **live**
 
-**DayCntInfoTetrisToC** (layer 3): `used` and `allowed` rooms today. The create
-dialog opens only with `allowed - used > 0` (FUN_00491830), a room-host item or a
-PC방. The server sends allowed 99. **live**
+**DayCntInfoTetrisToC** (layer 3) is what the player did today and holds: `rooms`
+created and `rooms_allowed`; `tp`, what its games brought, and `tp_goal`, the day's
+goal, from which a room's TP panel draws its bar; and a byte each for a PC방
+(`pc_room`), plus and super room host, unlimited hold and next. The bytes make the
+player's rooms plus and super rooms: without them the client closes such a room of its
+own in the middle of a game. The create dialog shows the rooms ("%d개/%d개 (EVENT +2개
+보너스)") and creates one while some are left, or with a room-host item or a PC방
+(FUN_00491830); with none left it offers the room host item to buy. The original
+allowed 5 a day (the client's Season 2 pages: "1일 5회까지 무료 개설 가능!"), and the
+server sends 7 for the two more of that text. It goes out on entering a channel and a
+room, and whenever something of it changes. **live**
 
 **GetItemStateToC**, sent empty: without it the client leaves the channel
 (`ExitChannelToS`) about three seconds later. **live**
@@ -384,12 +423,24 @@ last 50 chat lines and at most one report per player every 10 seconds
 (`config.REPORT_*`): logged, and with a database stored in its `reports` table;
 `tools/reports.py` lists them for the operators.
 
+### 8.5 Visiting a player
+
+게임 같이하기, in the menu that a right click on a member opens, takes the player to
+that member's room (Msg_VisitFriend, HgModel3 0x6090F270): the client selects the
+directory again, looks up the arena there (`k140e`, its own) with the channel (`k24e`)
+and the room of the member's row (`k42e`), and sends **Channel_GameJoinRoomToS** by
+itself (section 9.4). For a member in the lobby it only refreshes the list of channels.
+**live** The arena has to be found: when a server gives an empty `sub_id` on entering,
+the client clears its channel list, and the room list's 입장 buttons do nothing until
+it is started again. **live**
+
 ## 9. Rooms
 
 ### 9.1 Room settings
 
-The room requests (`Channel_CreateRoomToS`, `Room_OrderTypeAutoEnterSingleModeRoomTetrisToS`,
-`Channel_AutoEnterRoomToS`) carry the settings (Serialize 0x004A18F0): **live**
+The room requests (`Channel_CreateRoomToS`,
+`Room_OrderTypeAutoEnterSingleModeRoomTetrisToS`, `Channel_AutoEnterRoomToS`) carry the
+settings (Serialize 0x004A18F0): **live**
 
 - `room` (k42e): the slot asked for, 0 or 0xFFFFFFFF for any;
 - `password` (k67e), empty for an open room;
@@ -410,7 +461,7 @@ The room requests (`Channel_CreateRoomToS`, `Room_OrderTypeAutoEnterSingleModeRo
 - `limit` (k66e): players asked for (the create dialog offers 2 to `room_size`);
 - `k127e`, `k200e` (`G` in captures; the create path checks an `S` there against
   an item, HgModel3 0x6090C638) and `k69e`: sent back as they came;
-- `game_id`, `sub_id`, `channel_id`: TET4, empty and `1`.
+- `game_id`, `sub_id`, `channel_id`: the channel's identity, as EnterChannelToC gave it.
 
 The server keeps a room's player limit between 2 and 6, and 1 for Single Mode.
 
@@ -466,7 +517,7 @@ Room_EnterRoomToS    -> Room_EnterRoomToC, Room_AddMemberToC for every member
                         (and Room_AddMemberToC for the newcomer to the others)
 ```
 
-**Room_EnterRoomToS** (Serialize 0x6012AD90): `room`, the settings, `k57e` (`v4e`),
+**Room_EnterRoomToS** (Serialize 0x6012AD90): `room`, the settings, `role` (k57e, `v4e`),
 `seat` 0xFFFFFFFF, `member`, and the client's own address and port in `k52e`/`k53e`.
 **wire** The game socket carries no ticket: with accounts, the server accepts the
 member only while it is logged in on a channel connection from the same address.
@@ -474,13 +525,16 @@ member only while it is logged in on a channel connection from the same address.
 `result` `v2e` and the server closes the connection. **live**
 
 **Room_AddMemberToC** (Deserialize 0x6012FC50, converter 0x6013A060): `host` (k50e),
-`seat` (k58e), `member` (k3e), with `k7e` the member and `k11e` `M` as in the
-lobby rows. CGameLobbyModel::Msg_AddRoomMember (0x60915600) seats the player in the
-game (CTetMainBody::AddGamer; without a player, starting faults at 0x004E0A00) and
-copies the counts k26e-k31e into MetpInfo 3 and 7, which the lobby view reads when
-the player leaves (HGF5V 0x60A06080; without them it throws
-`CMetpParserRet.Get()::NoValue` and the client quits). **Room_GetMemberListToC**
-seats players too but sets neither, so the server never sends it. **live**
+`seat` (k58e), `member` (k3e), with `k7e` the member and `k11e` `M` as in the lobby
+rows, and `role` (k57e): `v4e` for a player, `v5e` for a spectator. The client counts
+the room's players by it (GetPlayerCount, HGF5V 0x60A0AC50), for the vote to send one
+away (section 9.6) and for the places of the boards in an item game of three or six in
+teams (0x0057AEC0). CGameLobbyModel::Msg_AddRoomMember (0x60915600) seats the player in
+the game (CTetMainBody::AddGamer; without a player, starting faults at 0x004E0A00) and
+copies the counts k26e-k31e into MetpInfo 3 and 7, which the lobby view reads when the
+player leaves (HGF5V 0x60A06080; without them it throws `CMetpParserRet.Get()::NoValue`
+and the client quits). **Room_GetMemberListToC** seats players too but sets neither, so
+the server never sends it. **live**
 
 ### 9.6 In the room
 
@@ -499,16 +553,29 @@ seats players too but sets neither, so the server never sends it. **live**
   server learns a place's name from the preview before it and from game starts
   (LetsGameStart carries the host's map name and place), and does not send a choice
   whose name it does not know, which would clear the preview. **live**
-- **Room_ReqBanishMemberToS** (`member`) from the host sends a member away (강퇴):
-  the member gets **Room_ReqBanishMemberToC** (converter 0x6013E0B0), leaves as with
-  the exit button, and cannot rejoin (GameJoinRoomToC `failcode` 1). **code**,
-  tested with scripted clients only.
+- **Sending a member away** (추방하기, in the profile that a double click on the member's
+  card opens) is the host's, between games. With two players in the room, or when its own
+  player holds super room host or plays from a PC방, the host's client asks at once with
+  **Room_ReqBanishMemberToS** (`member`); otherwise, in a plus room too, it lets the room
+  vote first (0x004BFCD0), by two messages that the server only passes on:
+  **Room_OrderTypeRequestBanishMemberTetris** (who asks, whom to send away, 10 seconds)
+  opens everyone's ballot, and with empty names closes it;
+  **Room_OrderTypeResponseBanishMemberTetris** carries a member's yes or no. Each client
+  counts. With as many yes votes as the players less two the host's client asks; a no, or
+  10 seconds without an answer, rejects it in everyone's chat. A player can be put to the
+  vote three times. The member sent away gets **Room_ReqBanishMemberToC** (converter
+  0x6013E0B0), leaves as with the exit button, and cannot rejoin (GameJoinRoomToC
+  `failcode` 1). **live**
 - **Room_ExitRoomToS** (the 나가기 button) → **Room_DeleteMemberToC** (`host`,
   `seat`, `member`) to everyone in the room, the leaver included: for the leaver
   Msg_DeleteRoomMember (0x60915FC0) disconnects the game socket and returns to the
   lobby. `Room_OrderTypeSetSpeedLevelTetris` follows (layer 3, no reply), then the
-  client closes the socket. If the host leaves, the next member in seat order hosts.
+  client closes the socket. If the host leaves, the next member in seat order hosts, and
+  its client changes a plus or super room to the kind its own items allow (AlterRoomToS).
   **live**
+- The 나가기 button is dim while the client's own player plays. Closing the window then only
+  makes a reservation (나가기 예약): the client leaves by itself about five seconds after
+  the game. Only a lost connection takes a player out of a running game. **live**
 
 ### 9.7 Invitations
 
@@ -524,13 +591,39 @@ the answer to the inviter as **ResponseInviteGameToC**, which closes its waiting
 dialog. A target that cannot be asked (not in the lobby, or already in a room) is
 answered at once with k64e 1. **live**
 
+### 9.8 Watch mode (관전 모드)
+
+A member who presses 관전 모드 sits the games out and watches them, until pressing it
+again. All of it travels in **Room_OrderTypeSetSpeedLevelTetris** (layer 3: `seat`,
+`value`, `sequence`, `kind`), by code that the fan patch added to the client (0x0065A3D0
+and after): **live**
+
+| `kind` | From | Meaning |
+|---|---|---|
+| 0 | a client | the room's speed level, passed on to everyone |
+| 8 | the button | the client's own `seat` wants to watch (`value` 1) or play (0); `sequence` counts from 1 to 255. Repeated every three seconds until acknowledged |
+| 9 | the server | the request with this `sequence` has arrived |
+| 2 | the server | whether the client's own player watches (`value`) |
+| 6, 4 | the server | the seats that watch and the seats that wait for the next game, as masks in `seat`; with 4, whether a game runs (`value`). The boards are marked 관전중 and 대기중 as the 4 arrives |
+| 3 | the server | asks a playing client, with its own `seat`, to send its board to the member in the seat `value`: it answers with BasicData |
+| 5 | the server | the host may start again |
+| 7 | the server | on entering a room: clears what the client kept of its last one |
+
+The host's client names the watchers in LetsGameStartTetris like the others. The server
+takes them out, and answers 5 when that leaves fewer than two sides. A client whose
+player is not named starts no boards (0x0057AEC0), and draws others' pieces (0x004E3350)
+only on a board it was sent: so on each player's first piece the server asks its client
+(3) for the board on behalf of the members outside the game. Those wait there, without
+practising, and play from the next game on.
+
 ## 10. Games
 
 ### 10.1 Starting a game
 
 `Room_StartNewGameToS` (`k59e` `v6e`; CTetSingleMainBody::Start 0x00460DD0 →
-CF5GameWnd::SendStartNewGame, HGF5V 0x60A09D70) from the host, or the Single Mode
-player, starts a game. **Room_StartNewGameToC** goes to every member: at layer 0
+CF5GameWnd::SendStartNewGame, HGF5V 0x60A09D70) from the Single Mode player starts a
+game; a multiplayer game starts by the host's LetsGameStart (section 10.2).
+**Room_StartNewGameToC** goes to every member: at layer 0
 the bare ID (HgCom3's converter 0x6013EE70 reads nothing more), through
 Net_StartNewGame (HgCtr3 0x60207880) to CF5GameWnd::Evt_OnStartNewGame (HGF5V
 0x60A090D0); at layer 3 its extension, each member's `_UseAbleItem` (`member`,
@@ -543,42 +636,103 @@ place. **code**)
 
 ```
 Room_OrderTypeLetsGameStartTetris (host, layer 3)
-                     -> Room_OrderTypeLetsGameStartOkTetris to every member, host included
-in-game messages (layer 3), passed unchanged to the others in the room
+                     -> Room_OrderTypeLetsGameStartOkTetris to everyone in the room
+in-game messages (layer 3), passed unchanged to everyone in the room, the sender included
 Room_OrderTypeIWillDieTetris (layer 3), from each player out, passed on
-                     -> when all are out: Room_OrderTypeLetsGameEndTetrisToC (3),
-                        Room_GameReportToC + Room_OrderTypeGameReportTetrisToC (0 and 3),
+when all are out     -> Room_OrderTypeMissionCompleteTetrisToC (3) to who accomplished one
+                        Room_OrderTypeGameInfoToC (3) if the game does not count
+                        Room_GameReportToC + Room_OrderTypeGameReportTetrisToC (0 and 3)
+                        Room_OrderTypeLetsGameEndTetrisToC (3)
                         Shop_ChangePointInfoToC (3) on each player's channel socket
+                        Channel_OrderTypeRefreshMemberToC (3) of each player to the channel
 ```
 
 **LetsGameStartTetris** (registered for receiving at 0x00458570): `kind`, `map` (the
 host's map name, CP949; `노맵` for none), `place` in the map list, `cells` (200 bytes:
 a custom board, copied when the mode letter is X), two unknown numbers, `players`
-(the six seats' members, empty for free seats; a member in watch mode, 관전 모드,
-is left out) and `flags` (one byte per seat). **LetsGameStartOkTetris** carries the
-same fields without `kind`; every member starts on it (FUN_004586B0 stores the map
-name, the cells, the players by seat), and the client never sends it itself. **live**
+(the six seats' members, empty for free seats; those in watch mode are named too, and
+the server takes them out, section 9.8) and `teams` (one byte per seat: 1 to 3 for A to
+C, 0 for none).
+**LetsGameStartOkTetris** carries the same fields without `kind`; every member starts on
+it (FUN_004586B0 stores the map name, the cells, the players by seat), and the client
+never sends it itself. **live** The client lets the host start with two sides or more:
+not alone, not with one team, and not with a team of two beside single players
+(0x00576FD0). **code**
 
-The in-game messages, which Tet4.exe registers for receiving at layer 3 under their
-own IDs, go to the other members unchanged: pieces (`PolyMinoPut`, `PolyMinoPutPiece`),
-garbage, combos, items (use, send, steal, reflect, ...), boards (`BasicData`,
-`SwitchMatrix`), the map sync and speed level, team settings, and the like
-(MESSAGES.md lists the 42 marked "passed on"). **live**
+**The in-game messages**, which Tet4.exe registers for receiving at layer 3 under their
+own IDs, go to everyone in the room unchanged, the sender included: pieces
+(`PolyMinoPut`, `PolyMinoPutPiece`), garbage, combos, items (use, send, steal, reflect,
+...), boards (`BasicData`, `SwitchMatrix`), the map sync and speed level, team settings,
+and the like (MESSAGES.md lists those marked "passed on"). Fourteen of the client's
+handlers skip a message from its own seat (0x006475A1), which only a server that returns
+it makes necessary; the others count on it. Without its own copy a client whose player
+finished a race plays on (**IAmClear** ends the game for each client that receives it,
+0x00589110), the item that switches two fields leaves its user's as it was
+(**SwitchMatrix**, 0x00576CB0), and the player's own lines are missing among the events
+(**GarbageSend**, **Combo**, **ItemUse**). **live**
 
-A player who tops out sends **IWillDieTetris** (`seat` and statistics); the last one
-in sends it too. When every player of the game has, the game is over; a player who
-leaves counts as out. The ranking is the reverse order of going out.
-**LetsGameEndTetrisToC** (converter 0x00459B20; CTetMainBody slot 15, 0x005796C0)
-shows the result board from one `_TetrisGameReport` per player, winner first:
-`member`, `rank` (+0x28), `team` (+0x2C), levels before and after. Then
-**Room_GameReportToC** (layer 0: `members`) with its extension
-**GameReportTetrisToC** (layer 3: `room`, `reports`; converter 0x0045B070), which
-checks the room number, resets every seat and closes the board five seconds later.
-**live**
+**Who is out.** Each client plays its own field and reports its player out with
+**IWillDieTetris**, once: on topping out; in a race, when somebody finishes; in a
+painting, when somebody finishes or the time is over; and as the last one in,
+once the players still in are all of one side. A player who leaves the room is out too.
+When everyone is, the game is over: the client waits for the server to say so, however
+long. **live** The message carries the player's statistics, which the client alone
+counts (0x004E1689; **live** for those with a name in MESSAGES.md):
 
-Players earn TP by rank (30, 20, then 10; games under 30 seconds earn nothing): the
-server sends each **Shop_ChangePointInfoToC** on its channel socket, and the lobby
-and room show the new balance. **live**
+- `out`: 0 for a player still in when somebody finished the race, the finisher included;
+- the T-spins, the tetrises and two unknown numbers;
+- `lines` cleared, `speed` (평속: lines a minute), `max_combo`, `attack_lines` sent to
+  the others and `attack_speed` (공속: the same a minute; 0 but in item and no-item games).
+  A race has its goal, the blocks to clear, in `attack_lines`;
+- `cleared`: the lines in survival, the blocks in a race;
+- `time` in milliseconds until the player was out or finished (0 in item and no-item
+  games);
+- `percent` (up to 1) and `skips`: a painting's part done and pieces skipped;
+- the client's own new averages of both speeds and its best combos.
+
+**Places.** The client's judge (CTetJudge; places at 0x005714F0) shows everyone's place
+during the game and writes the final ones among the events, and the server's board has to
+agree with it (`domain/game.py`):
+
+- the last player in wins, and the others follow in the reverse order of going out;
+- a finished race (0x005887D0) puts those still in ahead of who had topped out, by the
+  blocks cleared, most first. In a race that nobody finishes, going out decides;
+- a painting (0x0056CE70) goes by whole percents, then whole seconds, then skips;
+- a team's members all take the place of its best one, in a race by the team's sum;
+- equal results share a place, and the next place follows without a gap: 1, 2, 2, 3.
+
+**live**, but for a painted painting and a race in teams (**code**).
+
+**The end.** Room_GameReportToC (layer 0: `members`) goes first, with its extension
+**GameReportTetrisToC** (layer 3: `room`, `reports`; converter 0x0045B070), which checks
+the room number and gives the seats their new records and TP. Then
+**LetsGameEndTetrisToC** (converter 0x00459B20; CTetMainBody slot 15, 0x005796C0) opens
+the result board from one `_TetrisGameReport` per player, winner first, and closes it
+five seconds later; without reports it closes after two. The board takes the player's
+progress bar and new grade from the records, so the other order shows the old ones.
+**live** Its columns depend on the mode (0x00405600, `Images/endingL_back.png`):
+
+| Mode | Columns after place, name, grade and 내공 |
+|---|---|
+| Item, no items | 평속 `speed`, 공격라인수 `attack_lines`, 공속 `attack_speed`, 최대콤보 `max_combo` |
+| Survival | 평속, 삭제라인수 `cleared`, 게임오버타임 `time` (none for the winner) |
+| Race | 평속, 삭제블럭수 `cleared`, 기록: `time`, or what is left of the goal in `attack_lines` |
+| Painting | 달성률 `percent`, 스킵횟수 `skips`, 소요시간 `time` |
+
+and TP last. `grade_name` fills the grade column, `team` colors the row, and
+`super_bonus`, `plus_bonus` and `speed_bonus` show as "+n" beside the 내공 with a badge
+each (0x00406A20); there is room for three digits of 내공 and two of a bonus
+(0x00406550). `grade` and `grade_after` are the grade before and after (LEVEL UP or
+LEVEL DOWN), `rating` and `rating_after` the 내공; `reward_tp` and `rewards` write the
+congratulations for a new grade; `no_rating` says that the grade does not fit the arena,
+so there was no 내공, and `void` that the game did not count (인원이 맞지 않아 게임이
+무효처리되었습니다). **live** but for `rewards`, `speed_bonus` and `no_rating` (**code**).
+
+**A void game.** **GameInfoToC** (`judged`, `counts`; 0x00446370) with 1 and 0 calls the
+game void, which the client says over its board; the server sends it before the reports of
+a game that does not count (section 10.4), and marks every report `void`. Nothing is
+needed for a game that counts, nor for the empty **GameInfoToS** that the host's client
+sends three seconds into each game. **live**
 
 ### 10.3 Single Mode
 
@@ -621,15 +775,16 @@ the result screen (0x0045CB30). **live**
   multiplayer games (MyData +0x130, +0x134, +0x138); Ultra opens at 500, or with
   item T10006.
 
-### 10.4 내공, grades and records
+### 10.4 내공, TP and records
 
-The client draws grades from its own table (Tet4.exe 0x005DC870, 26 entries of name
-and 내공 band): 초보 from 1000, 평민(하) 3500, (중) 6000, (상) 8700, 중수 11600 /
-14800 / 18300, 고수 22000 / 26000 / 30000, 영웅 32000 / 35400 / 39000, 지존 42800 /
-47200 / 52200, 초인 57600 / 63500 / 70000, 패왕 71000, 제왕 72000, 마왕 73000, 초급신
-74000, 중급신 76000, 상급신 80000 to 300000, and 절대신 above. Messages carry the
-grade as its index 0-25 and the name as text; the client picks medals and icons by
-index. **code**
+**Grades.** The client has the grades (등급) in a table of its own (Tet4.exe 0x00643838,
+26 rows of 36 bytes), each from its lowest 내공: 초보 0; 평민 하, 중 and 상 1000, 3500, 6000;
+중수 8700, 11600, 14800; 고수 18300, 22000, 26000; 영웅 30000, 32000, 35400; 지존 39000,
+42800, 47200; 초인 52200, 57600, 63500; 패왕 70000, 제왕 71000, 마왕 72000, 초급신 73000,
+중급신 74000, 상급신 76000, and 절대신 80000 to 300000. Messages carry the grade as its
+index 0-25 and the name as text. The client picks medals and icons by the index, and
+draws the progress bars, in the lobby and on the seats, from the 내공 within the grade's
+band: a new player has 0 내공 and an empty bar. **live**
 
 Where the record goes (each field placed by a probe of distinct values, **live**):
 
@@ -646,34 +801,115 @@ Where the record goes (each field placed by a probe of distinct values, **live**
   (최다연승) and the school. The current grade's medal is drawn from `basic.grade` or
   the profile's `grade`, the best grade's from `basic.best_grade` or the profile's
   `best_grade` (not told apart): the server sets each pair alike.
-- The result board (`_TetrisGameReport`): `grade`/`grade_after` (a level-up mark and
-  message when the grade rose), `rating`/`rating_after` (shown as 내공 and the
-  change), `bonus` with `bonus1`/`bonus2` (shown as "+n", `bonus1` with a speed-bonus
-  badge), `speed` 평속, `attack_lines` 공격라인수, `attack_speed` 공속, `max_combo`,
-  `tp`, `reward_tp` and `rewards` (a congratulations line for a grade-up's TP and
-  items), and `no_rating` (1: a message that the grade does not fit the arena, so no
-  내공). Two more bytes mark a "슈퍼+" player.
+- The result board (`_TetrisGameReport`, section 10.2): `rating`/`rating_after` and
+  `grade`/`grade_after`, the record before and after the game.
 - `Room_GameReportToC` (`_MemberScoreReport`): the records after the game, in the
-  order of the member row's keys, which the seats show. `GameReportTetrisToC`'s
-  `today_tp` is the room's TP panel "Today" figure.
+  order of the member row's keys, which the seats show. Its extension
+  `GameReportTetrisToC` repeats DayCntInfo's fields for each player: `tp` is the "Today"
+  of the room's TP panel, and `tp_goal` fills its bar.
 - **Channel_OrderTypeRefreshMemberToC** (`member`, `plays`, `wins`, `losses`,
   `rating`, `grade_name`, `grade`, a number; converter 0x00446CE0) updates a member's
   row, and the player's own panel for its own record; **RefreshMemberToS** (`member`)
   asks for one.
 
-The client sends no statistics in these modes (IWillDieTetris carries zeros there):
-the server counts them from the messages it passes on, a piece for every
-**PolyMinoPutTetris**, the lines of every **GarbageSendTetris** (`seat`, lines, the
-hole's column, the target) and the best combo of **ComboTetris** (`seat`, the combo
-as u16, lines); 평속 and 공속 are pieces and garbage lines a second. **code**
+The best combo and the average speeds of a record come from the statistics the clients
+report (section 10.2). The averages take in no-item games in which the player cleared five
+lines or more, over at most 100 earlier games for 평속 and 10 for 공속, as the client
+reckons them for itself (its IWillDieTetris carries both, 0x004E1689). **code** The server
+keeps its own, so it leaves the client's question for them
+(`Room_OrderTypeAvgAttackSpeedTetrisToS`) unanswered.
 
-This server's rules (config.py): a player starts at 1000 내공 and gains 100 for every
-player finished ahead of and loses 50 for every one finished behind, never below
-1000. As the shop's descriptions have it, a host holding super room host (T10006, the
-Super Pack's) or plus room host (T10003) gains 50% or 20% more and 10 more TP a game
-(방장추가 내공지급, 판당 방장추가 TP), and 내공 time (T10021, T10022) doubles a
-player's gain. A grade reached for the first time pays 500 TP. Games count with two
-players or more and 30 seconds played. The record is kept with the wallet.
+**내공 for a game.** The client shows what the server sends; it has no formula (its judge
+takes in everyone's 내공 at the start, 0x00571F20, and nothing reads them). Its notices tell
+the original's rules:
+
+- 초보 to 고수 win 내공 in every place, 영웅 to 초인 lose only in the last one, and from 패왕
+  on every game gives and takes (30 March 2010, `April/bg_LvNotice_01.png` to `03`);
+- the host wins 20% more with plus room host, 50% more with the super pack or from a
+  PC방 (22 April 2010, `PopupCreatRoom.png`);
+- in March 2011 the basic amounts "changed greatly", and a bonus for 평속 was added
+  (`201103_step_bg.png`): it does not say how much.
+
+Two recordings of the original ([one](https://www.youtube.com/watch?v=oXihc5tuE4M),
+[two](https://www.youtube.com/watch?v=v_4iwqAFT1M)) show 30 results of games of four to
+six players, each for himself and in teams. One formula gives all of them. Between a
+player and each side (a team, or a player alone) placed ahead or behind passes, with N
+players in the game and the sum over that side's players,
+
+```
+max(round(sum(55.6 + (the loser's 내공 - the winner's) / 912) / (N - 1)), 1)
+```
+
+which makes 11 for each pair of six equal players, 33 between two equal teams of three and
+37 between two of two. (One against one it gives 56: not seen in a recording.) Panels
+[recorded](https://www.youtube.com/watch?v=bnzZXseOoUI) in
+[2013](https://www.youtube.com/watch?v=kCukE5DYaWM) show far larger gains, by a rule that
+cannot be read from them.
+
+This server goes by those rules and that formula (`domain/rating.py`). Below 영웅, where
+the original's amounts are not known, a game brings 22 내공 and 22 more for each player
+placed behind. Who leaves during a game wins nothing and loses 50 more than the place's
+(a picture of the client's, `systemout_back.png`, announces an extra loss, though no code
+shows it; the number is ours). 내공 time (T10021, T10022) doubles what is won. 내공 stays
+between 0 and 299,999. The speed bonus is not given.
+
+**TP for a game.** By the client's Season 2 page, TP comes by place at the end of a game,
+with more for the host of a plus or super room and in a PC방; by its later notice
+(`event_5month/tp_02.png`), up to 2,000 a day, and then 1 a game. How much a place
+brought is known only here and there: 6 for the first of six in 2010, tens in 2013.
+This server gives 10, and 10 more for each player placed behind; 10 more to a host with
+plus or super room host (section 11.4); 5% more with the emblem 황금동전 (T20039) shown,
+as its description says; and 100 for each grade reached for the first time, which the
+board announces (the original gave TP and items). A new player has 1,000 TP, what the
+season gave everyone in its first month.
+
+A game counts with two players or more and 8 seconds played: one of 17 seconds counted on
+the original, and the client itself reckons speeds over 8 seconds at least. The record is
+kept with the wallet.
+
+### 10.5 Missions (미션)
+
+The server keeps the list of missions and says how far a player is in each: `missions`
+(`_TetrisMissionMastInfo`: the number, `text`, `stars` of three, and in `benefit` the
+codes of the `emblem` and `title` it opens) and `mission_states`
+(`_TetrisMissionUserInfo`: the number, `progress` as text, and `state` 10 under way, 99
+accomplished or 5 hidden). A player's own travel with its profile on entering a channel,
+everyone's with GetDisplayMemberInfoTetrisToC for the 미션 tab, which leaves out the
+numbers 16 to 19 and 24 (0x004885C0). The shop's catalog names the products that a
+mission opens (`missions`, by the first product of a group): the shop marks them 미션
+(0x0051F050) and refuses by itself to sell them before the mission is accomplished
+(0x0054C090). **live**
+
+A mission accomplished in a game is told to its player by
+**Room_OrderTypeMissionCompleteTetrisToC** (`mission`, `text`; 0x00446BC0), before the
+reports: a ribbon announces it, its state becomes 99, and a list of the new ones, with a
+way to the shop, opens on leaving the room. **live**
+
+The client's pictures show the emblems to be won but not the list. This server has the
+four missions whose goal an emblem tells: a combo of 10 (T20017, title T30004) and of 13
+(T20016, T30003), and 1,000 and 10,000 wins (T20020, T30008; T20019, T30007). The goals of
+T20014, T20015, T20018, T20021 and T20022 are not known: these are sold without a
+mission. The states follow from the record, so the record eraser (T10016) takes a mission
+back, though not what was bought.
+
+### 10.6 The Happy Cube (해피큐브)
+
+Now and then an O piece is a Happy Cube. The client decides that by itself: in the live
+build (`p189` 0) at most one falls in a round, drawn at 4% as the round starts (5% with
+the emblem 주사위, T20041, shown) and then at 4% for every bag of pieces, and none in the
+practice arena or in Single Mode; in the developers' and test builds every O piece is
+one. **code**, both builds **live**. A player wins the cube by clearing two lines at
+once that hold it: its client shows the cube, and reports it in
+**Room_GaeaGameValueSvcKorToS** (layer 1: `values`, one of them named `HappyCubeEvent`
+with the number). The server counts one a game for a player. The number of cubes to open
+goes to the client as **Channel_GaeaPrizeDataSvcKorToC** (layer 1: `event` 0xDA,
+`value`) on entering a channel and whenever a cube is opened. **live**
+
+A hammer (T10015) opens one: **Shop_RequestUseHappyCubeHammerToS** →
+**ResponseUseHappyCubeHammerToC** (`code` of the prize, `result` 0), and the prize waits
+in the gift box (section 11.3). The client's catalog has free products for it (letters
+FT); which prizes the original gave, and how often, is not known: here a prize's chance
+is one over its price in the shop (`domain/goods.py`). **live**
 
 ## 11. The shop, items and profiles
 
@@ -685,25 +921,44 @@ windows. **live** unless marked.
 
 A product code is `P`, a kind letter, `0`, two letters, five digits and a period
 (`Dnnn` days, `Hnnn` hours, `Cnnn` uses, `D000` and `U000` for ever); the inventory
-item is `T` and the five digits: PU0HT10003D007 is seven days of T10003. The client
-takes names, descriptions, icons and the prices it shows from its own
-`Tet4/Shop/Data/ShopDataList.xml`; the server's catalog (`domain/shop.py`) has the
-same codes and prices.
+item is `T` and the five digits: PU0HT10003D007 is seven days of T10003. The two letters
+tell what the original asked for it: `HT` 한코인, Hangame's coins bought with money, `TT`
+TP, and `FT` nothing. The client takes names, descriptions and icons from its own
+`Tet4/Shop/Data/ShopDataList.xml`, and the prices from the server. Here everything is
+sold for TP, at the original's number (`domain/goods.py`).
 
 **Shop_GetShopInfoToS** → **GetShopInfoToC** (CShopData::SetShopInfo 0x0051C750):
 `boards` (BDT001 tickets and clubs, BDT002 items, BDT003 emblems and titles, each
 listing group codes), `groups` (a code and its products' codes; the client drops a
 group none of whose products it knows), `products` (`code`, `currency` TP, HANCOIN
-or WON, `price`, `per_piece` 1 for products with uses) and missions.
+or WON, `price`, `per_piece` 1 for products with uses, `gift` 1 for the button 선물하기)
+and `missions` (section 10.5). The free products are in it too, on no board: the client
+names and draws gifts by them.
+
+The client asks for the catalog when the shop opens (0x00527A50). But dialogs of the lobby
+sell as well (room host when the day's rooms are used up, the private room item), and
+without a catalog they close at once with "상점이 업데이트 되었습니다." (0x00528050). So the
+server sends it unasked as the lobby opens, after GetItemStateToC: once for all who came
+within a second, since its 16 KB take the cipher a while.
 
 ### 11.2 Buying
 
 **Shop_ReqBuyProductToS** (`code`, `quantity`, `gift`, `receiver`, `message`) →
 **ResBuyProductToC**: `result` 0 and `status` `C` complete the purchase in the buy
-window (0x0054DEB0); any other result shows `error`, CP949 text such as `TP가
-부족합니다.` Then **ChangePointInfoToC** (`kind` TP, `before`, `amount` after) updates
-the balance shown, and the inventory follows. `Shop_RequestCanPurchaseToS` →
+window (0x0054DEB0). Then **ChangePointInfoToC** (`kind` TP, `before`, `amount` after)
+updates the balance shown, and the inventory follows. `Shop_RequestCanPurchaseToS` →
 `ResponseCanPurchaseToC` with result 0 lets the buy window open.
+
+The client words a refusal by itself before it asks: too little TP, too high or too low a
+grade, a mission not accomplished (0x00543D20). A `result` other than 0 is a system error
+to it ("일시적 시스템 오류로 작업에 실패했습니다", 0x00543030); the `error` text shows only
+in the developers' and test builds, so the server sends none.
+
+**Gifts.** 선물하기 opens a window that counts in 한코인: the original let only HT products be
+given. It checks the receiver's nickname by **Channel_CheckCharacterIdExistToS**
+(`member`) → **CheckCharacterIdExistToC** (`result` 0 if there is such a player, with its
+`rating`, `grade` and `grade_name`), and then sends ReqBuyProductToS with `gift` 1, the
+`receiver` and a `message`. The gift waits in the receiver's gift box.
 
 ### 11.3 Inventory and TP
 
@@ -715,36 +970,42 @@ emblems, titles: `items` and `slots`), the gift box, the club membership, `point
 parsed by 0x0052A710) or C with a `count` of uses. `Shop_GetPointInfoToS` (`kind`) →
 `GetPointInfoToC`.
 
+The gift box (선물함, `gifts`) holds `_GiftInfo`s: an `id`, the product's `code`, the
+`sender`, the `message` and the date `received`. A gift whose sender is the player
+itself is the game's own, such as a Happy Cube's prize. The client hides gifts older
+than 365 days. **Shop_RequestUseGiftToS** (`id`, `code`) → **ResponseUseGiftToC**
+(`result` 0) puts one to use, as if bought then, and the inventory follows.
+
 ### 11.4 Items
 
 The client checks items by code itself: room creation by T10003, T10014, T10006 or a
-club (FUN_00491830), Ultra by T10006. A game's items come in StartNewGameToC's
-Tetris list (`_UseAbleItem`: `member`, `hold` for T10004 unlimited hold, `next` for
-T10005 more preview pieces): Single Mode asks for it with StartNewGameToS, and the
-server sends it to every member before LetsGameStartOk too, or a multiplayer game
-starts with the hold limit of 5 whatever the player holds. **live** The server also
-acts on the room-host and 내공 time items in games (section 10.4). Clubs and packs put several items in the
+club (FUN_00491830), Ultra by T10006. A game's items come in StartNewGameToC's Tetris
+list (`_UseAbleItem`: `member`, `hold` for T10004 unlimited hold, `next` for T10005 more
+preview pieces): Single Mode asks for it with StartNewGameToS, and the server sends it
+to every member before LetsGameStartOk too, or a multiplayer game starts with the hold
+limit of 5 whatever the player holds. **live** The server also acts on the room-host and
+내공 time items in games (section 10.4). Clubs and packs put several items in the
 inventory and give TP back.
 
 The client's own product descriptions (Tet4/Shop/Data/ShopDataList.xml) say which
 items act when bought; the server applies them then and keeps nothing in the
 inventory: 내공1000플러스 (T10017) and 내공2000플러스 (T10018) add 1000 and 2000 내공,
-for players up to 마왕; 내공초기화 (T10019) puts 내공 back to the start and
+for players up to 마왕; 내공초기화 (T10019) puts 내공 back to 0 and
 전적지우개 (T10016) clears the record (wins, losses, streaks, combo, speeds), both
-keeping the best grade. 내공 time (T10021, T10022) is for players below 초인. A
-refused purchase answers ResBuyProductToC with the reason in `error`, which the buy
-window shows; a changed record refreshes the player's row everywhere.
+keeping the best grade. 내공 time (T10021, T10022) is for players below 초인. A changed
+record refreshes the player's row everywhere.
 
 ### 11.5 Profiles, emblems and titles
 
 **Channel_OrderTypeGetDisplayMemberInfoTetrisToS** (`member`, `kind`; on entering the
 lobby with kind 4, and by the member info dialog and the 엠블럼 and 호칭 buttons) →
-**GetDisplayMemberInfoTetrisToC**: the member, the Tetris profile, and the emblem and
-title inventories, each `items` (`code`, `name`, `mission`), `shown` and `slots` (4,
-8 with item T90002 for emblems or T90003 for titles). The emblem list looks up the
-mission of any item whose mission is not 0xFFFFFFFF and faults when there is none
-(0x004853C0): a bought one carries 0xFFFFFFFF. In the Tetris profile (`_TetrisMemberInfo`)
-the string at +0x8C is the emblem shown and +0xA8 the title. **live**
+**GetDisplayMemberInfoTetrisToC**: the member, the Tetris profile, the missions, and the
+emblem and title inventories, each `items` (`code`, `name`, `mission`), `shown` and
+`slots` (4, and four more for each item T90002, for emblems, or T90003, for titles, up
+to 40). The emblem list looks up the mission of any item whose mission is not 0xFFFFFFFF
+and faults when there is none (0x004853C0): one that is for no mission carries
+0xFFFFFFFF. In the Tetris profile (`_TetrisMemberInfo`) the string at +0x8C is the
+emblem shown and +0xA8 the title. **live**
 
 Showing one: **Channel_OrderTypeChangeDisplayMemberInfoToS** (`emblem`, `title`, both
 sent, the one changed and the one kept; 0x004E8660) → **ChangeDisplayMemberInfoToC**
@@ -753,6 +1014,31 @@ sent, the one changed and the one kept; 0x004E8660) → **ChangeDisplayMemberInf
 **ResponseDeleteEmblemToC** / **ResponseDeleteAliasToC** (`code`, `done` 1; converters
 0x004568F0, 0x00456630): the list drops the item; if it was shown, none is, for
 everyone. **live**
+
+### 11.6 The nickname change (닉네임 바꾸기)
+
+With the item T10020 in the inventory the lobby has a button 닉네임바꾸기. Its dialog states
+the rule (Hangul 2 to 6 syllables, letters and digits 4 to 12, no symbols or swear
+words); the client refuses by itself a name under 4 or over 12 bytes and swear words,
+and insists on the check: **live**
+
+```
+Channel_CheckUserIdToS (0)               -> Channel_CheckUserIdToC (0)
+Channel_OrderTypeChangeUserIdTetrisToS (3)
+                                         -> Channel_OrderTypeChangeUserIdTetrisToC (3)
+                                            Channel_GetMemberInfoToC + its Tetris extension (0 and 3)
+                                            Shop_GetInventoryInfoToC (3)
+```
+
+The client sends both requests twice in a row. CheckUserIdToC (`member`, `error`,
+`result`) says that the name is free with `result` 0 and no `error`.
+ChangeUserIdTetrisToC (`old`, `member`, `message`, `result`) changes it with 0; otherwise
+the client shows the `message`. From then on the client signs everything with the new
+name. It keeps profiles by name, so the server sends the player its own again, and for the
+others the old name leaves the channel and the new one enters it. (Sending the others the
+same reply renames their rows, but the medals are lost; the Tetris extension of
+AddMemberToC without the message itself crashes the client.) Later logins name the
+nickname in GetUserIdToC (section 7).
 
 ## 12. Accounts
 
@@ -765,6 +1051,10 @@ it as `k8e` and `k300e`; AuthToS presents it. Tickets expire after 12 hours;
 passwords are kept as scrypt hashes. The game protocol's cipher has a fixed key, so
 a ticket can be read off the wire: run the account service behind TLS.
 
+An account's name is also its player's first nickname. The two part when the player
+changes the nickname: the account's name still logs in, and stays reserved, while the
+wallet, the records and the presence go by the nickname (the table `nicknames`).
+
 A player may be logged in once: entering a channel ends an earlier login of the same
 account, in that channel at once and in the others within two seconds (they share
 the database's presence table).
@@ -774,19 +1064,14 @@ the database's presence table).
 What is known of each feature the server leaves out, for whoever implements it.
 MESSAGES.md has every layout.
 
-- **Watching a room** (관전). The lobby's watch button sends `Channel_ViewRoomToS`
-  (`str · u32 · str`, presumably member, room and password); its reply
-  `Channel_ViewRoomToC` mirrors GameJoinRoomToC's layout (settings and the game
-  socket). A watcher would enter the game socket and receive the room's in-game
-  messages without a seat; `Room_ViewerToPlayerToS`/`ToC` move a watcher into a free
-  seat. Rooms already list `watchers`, and LetsGameStart leaves members in watch
-  mode out of a game. **code** The room's own 관전 모드 button lights up and sends
-  only `Room_OrderTypeSetSpeedLevelTetris` (seat, 1, 1, 8), which the server passes
-  on; the host's next LetsGameStart still seats that player. **live**
-- **Nicknames.** `Channel_CheckUserIdToS`, `CheckCharacterIdExistToS`,
-  `MakeUserIdToS` (choosing one) and `Channel_OrderTypeChangeUserIdTetrisToS` (the
-  nickname change item T10020) with their replies. Here an account's name is its
-  nickname. **code**
+- **Watching from the lobby** (관전). `Channel_ViewRoomToS` (`str · u32 · str`,
+  presumably member, room and password); its reply `Channel_ViewRoomToC` mirrors
+  GameJoinRoomToC's layout (settings and the game socket). A watcher would enter the game
+  socket and receive the room's in-game messages without a seat;
+  `Room_ViewerToPlayerToS`/`ToC` move a watcher into a free seat. **code** Members of a
+  room can watch its games (section 9.8); nobody joins a room while it plays.
+- **Choosing a first nickname** (`Channel_MakeUserIdToS`) and temporary ones
+  (`Channel_OrderTypeImsiCharacterIdTetrisToC`): an account's name serves. **code**
 - **Friends, whispers and blocking.** The 친구 tab, 친구추가 (add a friend), 귓말
   (`/w name`) and 귓말거부 (blocking) go through Hangame's messenger, CasualComm.dll
   (CasualNet: it asks a GMS server for a CMS address, then logs in to the CMS), a
@@ -795,43 +1080,36 @@ MESSAGES.md has every layout.
   added, and a whisper is shown only to its sender. In the game protocol,
   `Channel_OrderTypeFriendMemberInfoTetrisToS` (`str · str`) → `...ToC` is a
   friend's profile. **live**
-- **Visiting a player** (게임 신청하기 in a player's menu or profile). Tet4.exe sends
-  the client's own sub id as `k140e`, its channel as `k24e` and the target's room as
-  `k42e` to Msg_VisitFriend (HgModel3 0x6090F270), which looks `k140e` up in the arena
-  groups the directory listed. Not found (this server's sub id is empty), it clears
-  the channel list: until the client restarts, the room list's 입장 buttons do
-  nothing (quick join still works). Found, it would reconnect to the directory and
-  join the room from Msg_ProcessVisitFriend; a sub id of `01D0A` makes it found but
-  the client then calls the arena the practice arena (연습경기장, "not reflected in
-  records") and still asks the directory nothing, so the server keeps it empty.
-  **live**
-- **Gifts and coupons.** `Shop_ReqBuyProductToS` already carries `gift`, `receiver`
-  and `message`; `Shop_RequestUseGiftToS` (`u64 · str · str`) →
-  `ResponseUseGiftToC` takes one from the gift box (the inventory's `gifts`);
-  `Shop_GetCouponListToC` lists coupons. **code**
-- **The Happy Cube** (해피큐브). In some games (painting, survival) a cube falls
-  among the pieces; the client counts the cubes a player lands and reports them as
-  `Room_GaeaGameValueSvcKorToS` (`[{_GaeaGameValue}]`: `HappyCubeEvent`, the count,
-  ""), which the server ignores. **live** The counts the lobby shows come from
-  Hangame's promotion messages (`GaeaPromotionDataSvcKorToC`); opening a cube is
-  `Shop_RequestUseHappyCubeHammerToS` (no fields) → `ResponseUseHappyCubeHammerToC`
-  (`str · str · str · u32`), with a hammer (item T10015, which can be bought). **code**
-- **Real money and club payments.** The shop's 한코인 충전 (Han coin top-up) opens
-  `https://bill.hangame.com/pay/charge.nhn?CHNL=HG` in the client, and the club tab,
-  banners and coupons point at tetris.hangame.com pages: Hangame's billing site,
-  gone. Here TP pays for everything, clubs included. **live**
-  `Shop_RequestChangeLiqidMethodToS` and `RequestReserveSurrenderToS` (cancelling)
-  with their replies were for clubs paid monthly. **code**
-- **Arenas** (경기장). 경기장 변경 lists the arenas, and choosing one makes the client
-  close and relaunch through the Hangame web site (Msg_Destroy → reloadHanGame →
-  ReloadLogonHangameWeb): here it simply closes. The arenas by grade (초보, 고수, ...)
-  would refuse 내공 to players whose grade does not fit (the result board's
-  `no_rating`); this server has one arena for every grade. **live**
-- **Missions and levels.** `_TetrisMissionMastInfo`/`_TetrisMissionUserInfo` in the
-  profiles (sent empty), `Channel_OrderTypeMissionCompleteTetrisToC`,
-  `Room_OrderTypeMissionCompleteTetrisToC`, `Room_OrderTypeSetEmblemTetrisToC` (an
-  emblem earned in a game) and `Channel_LevelUpRewardToC`. The result board's levels
-  are sent as 1. **code**
+- **Coupons.** `Shop_GetCouponListToC` lists them; the server says that there are none
+  (`Channel_CouponCountToC`). **code**
+- **Real money** (한코인). The whole purchase is in the client; only the billing pages of
+  Hangame's site are gone. Products with the `currency` `HANCOIN` are priced in 원, and
+  the balance is the `HANCOIN` of the inventory's `points` and of `GetPointInfoToC`. The
+  shop's 충전 button, and a purchase refused for too few coins, open a page in the
+  client's own window (CBillingDlg, 0x005573F0; 540 by 540, Internet Explorer's engine):
+  the latter when ResBuyProductToC has `result` 0, `status` `R` and the page's address
+  in `notice`. Closing it, the client asks for the balance again
+  (`Shop_GetPointInfoToS`, `HANCOIN`). The window goes to the address on the `ids=` line
+  of a text file in the game's folder, with the page wanted as its `nxtURL`; the launch
+  string's `k126e` names the file: `<k126e>3.cfg` when it contains `hgc`, as `urlhgc`
+  does, else `<k126e>hgc3.cfg`. A page of one's own therefore needs no change to the
+  client. **live**, with a test page and no money, under a Wine whose browser engine was
+  completed for it: in an ordinary Wine the window stays blank, as it lacks two things
+  that the client's own page there uses (setting `window.opener`, and `_parent` as a
+  target). Not tried on Windows. The clubs were paid monthly:
+  `Shop_RequestChangeLiqidMethodToS` and `RequestReserveSurrenderToS` (cancelling) with
+  their replies. **code** This server takes TP for everything.
+- **Arenas by grade.** The client's notices tell who played where: 왕초보 under 30 games,
+  초보 the grades 초보 and 평민, 입문 평민 and 중수, 아마추어 중수 and 고수, 시니어 고수,
+  세미프로 영웅 and 지존, 프로 지존 and 초인, 마스터 초인, 챔피언 패왕 and 제왕, 로얄 제왕 and
+  마왕, 천상 초급신 and up; elsewhere a game brought no 내공 (the board's `no_rating`). This
+  server has one arena for everyone, and its rules of 내공 go by the grade (section 10.4).
+  Since the code of 자유서버1 is 왕초보's, the client's arena screen says that it is for
+  players with fewer than 30 games, which nobody enforces. **live**
+- **Rewards of a new grade.** `Channel_LevelUpRewardToC` (`[str] · u32`, items and TP):
+  the original's are not known; the server gives TP in the game's report. **code**
+- **The speed bonus** (평속 보너스) on the 내공 of a game: how much is not known. The board
+  has its badge (`speed_bonus`). **code**
 - **Room notices and states.** `Room_NoticeToS`, `Room_SetRoomStateToS`. **code**
 - **Ghost check.** `Channel_DetectGhostToS`/`Room_DetectGhostToS` (`u32`) and their
   replies: Hangame's duplicate-client check. **code**
@@ -839,12 +1117,10 @@ MESSAGES.md has every layout.
   and `Room_ShutdownTimeToC` (a countdown), `Channel_BanishToC` and the
   `ReserveBanish` messages (sending a member out), `Channel_SendErrorToMemberToC`:
   could announce maintenance. **code**
-- **Records and statistics.** `Channel_OrderTypeRefreshMemberToS`/`ToC` (refreshing
-  a member's row), today's match counts (`TodayMatchInfo`), attack speeds
-  (`Room_OrderTypeAvgAttackSpeedTetrisToS`, `TotalAvgAttackSpeedTetrisToC`), the
-  mini game's report. **code**
+- **Records and statistics.** Today's match counts (`TodayMatchInfo`), the mini game's
+  report. **code**
 - **Hangame's other services.** The SvcKor messages (avatars, the report terms,
-  client options, memberships, the Gaea promotions at layer 1) and HgCom3's generic
+  client options, memberships, the other Gaea promotions at layer 1) and HgCom3's generic
   room features (money, power and recovery items, zero-sum checks) are not part of
   this game. **code**
 
@@ -856,16 +1132,16 @@ interpret:
 | Message | Fields |
 |---|---|
 | AuthToS | `key` (0, member, 0, "", TET4), ticket, method `TicketAuthByMemberId` |
-| EnterChannelByUserIdToS | `k601e` 0, member, TET4, "", `1`, `k149e` `7.8`, `k167e` 0 |
-| GetRoomListToS | TET4, "", `1`, without the trailing byte its Serialize writes |
+| EnterChannelByUserIdToS | `k601e` 0, member, TET4, "", `TET40015A001`, `k149e` `7.8`, `k167e` 0 |
+| GetRoomListToS | TET4, `0015A`, `TET40015A001`, without the trailing byte its Serialize writes |
 | Item_GetItemStateToS | member, 1 |
 | GetDisplayMemberInfoTetrisToS | member, `kind` 4 on entering the lobby |
 | TicketReissueToS | TET4, member, the ticket |
 | CreateRoomToS (Single Mode) | `limit` 6, `k200e` `G`, empty options, a random title |
 | AutoEnterRoomToS (dialog) | `room` 0xFFFFFFFF, the options and limit chosen, `k200e` `G` |
-| Room_EnterRoomToS | `k57e` `v4e`, `seat` 0xFFFFFFFF, the client's own address and port |
+| Room_EnterRoomToS | `role` `v4e`, `seat` 0xFFFFFFFF, the client's own address and port |
 | StartNewGameToS | `k59e` `v6e` |
-| GameReportToS | TET4, "", `1`, the room as a string, `v11e`, 0, 1, the member's score, `v6e` |
+| GameReportToS | TET4, `0015A`, `TET40015A001`, the room as a string, `v11e`, 0, 1, the member's score, `v6e` |
 | LetsGameStartTetris | `kind` 0, `노맵`, place 0, no cells, 0, 1, the six seats, flags 0 |
 | SetSpeedLevelTetris | 0, 0, 100, 0 |
 
@@ -896,3 +1172,15 @@ Notes in this repository's history concluded otherwise on these points:
   the Korean-service extension's (layer 1).
 - In the invitations, k64e is a byte, sent 0 for both answers, not the inviter or
   a declined flag; the invitation's text travels in the request's third field.
+- The bands of the grades start at 0 내공. An earlier note took each grade's upper end for
+  its lower one, so that new players got 1000 내공 and a full progress bar.
+- Clients do report their statistics, in IWillDieTetris, in every mode; the server need
+  not count pieces and lines.
+- In-game messages go back to their sender too: some of the client's handlers wait for
+  them.
+- The text of a refused purchase is not shown (section 11.2): the client words refusals
+  itself, before it asks.
+- No server message and no picture turns every O piece into a Happy Cube: the launch
+  string's `p189` does.
+- The client's visit to a player works once its arena is one that the directory lists.
+- A plus room's host cannot send a member away at once: only super room host can.

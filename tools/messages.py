@@ -20,8 +20,7 @@ from tet4server.services.game import GameConnection  # noqa: E402
 
 KOREAN = "not implemented: Hangame Korea's own services (avatars, Gaea promotions, client " \
          "options, memberships, the report terms), not part of the game"
-NICKNAME = "not implemented: choosing or changing a nickname (and the nickname change item); " \
-           "an account's name is its nickname"
+NICKNAME = "not implemented: a new player choosing a nickname (it is the account's name)"
 ENTRY = "not implemented: another launcher's way in; this client enters with " \
         "EnterChannelByUserIdToS"
 GENERIC = "not sent: a feature of Hangame's other games (money, power and recovery items) " \
@@ -30,15 +29,7 @@ NO_REPLY = "no reply needed"
 
 # Why the server neither handles nor sends a message, by name or by name prefix.
 NOTES = {
-    "Channel_AvatarChange": KOREAN, "Room_AvatarChange": KOREAN,
-    "Channel_ClientOptionInfo": KOREAN, "Room_ClientOptionInfo": KOREAN,
-    "Channel_ComplaintAgree": KOREAN,
-    "Channel_Gaea": KOREAN, "Room_Gaea": KOREAN,
-    "Item_Provoke": KOREAN, "Item_ReserveChance": KOREAN,
-    "Channel_GetMemberShipStateSvcKorToC": KOREAN,
-    "Channel_CheckCharacterIdExist": NICKNAME, "Channel_CheckUserId": NICKNAME,
-    "Channel_MakeUserId": NICKNAME, "Channel_OrderTypeChangeUserIdTetris": NICKNAME,
-    "Channel_OrderTypeImsiCharacterIdTetrisToC": NICKNAME,
+    "Channel_MakeUserId": NICKNAME, "Channel_OrderTypeImsiCharacterIdTetrisToC": NICKNAME,
     "Channel_EnterChannelToS": ENTRY, "Channel_EnterChannelWithTicket": ENTRY,
     "Channel_EnterChannelByUserIdImsiToS": ENTRY,
     "Channel_EnterChannelErrorToC": "not sent: a refused entry gets EnterChannelToC with "
@@ -50,22 +41,18 @@ NOTES = {
     "Channel_OrderTypeFriendMemberInfoTetris": "not implemented: friends",
     "Channel_ViewRoom": "not implemented: watching a room from the lobby",
     "Room_ViewerToPlayer": "not implemented: a watcher taking a free seat",
-    "Shop_RequestUseGiftToS": "not implemented: gifts and the gift box",
-    "Shop_ResponseUseGiftToC": "not implemented: gifts and the gift box",
     "Shop_GetCouponListToC": "not sent: there are no coupons (CouponCountToC says 0)",
-    "Shop_RequestUseHappyCubeHammerToS": "not implemented: the Happy Cube",
-    "Shop_ResponseUseHappyCubeHammerToC": "not implemented: the Happy Cube",
     "Shop_RequestChangeLiqidMethod": "not implemented: club payment methods (TP pays once)",
     "Shop_ResponseChangeLiqidMethod": "not implemented: club payment methods (TP pays once)",
     "Shop_RequestReserveSurrender": "not implemented: cancelling a club (TP pays once)",
     "Shop_ResponseReserveSurrender": "not implemented: cancelling a club (TP pays once)",
-    "Channel_OrderTypeMissionCompleteTetrisToC": "not implemented: missions",
-    "Room_OrderTypeMissionCompleteTetrisToC": "not implemented: missions",
-    "Room_OrderTypeSetEmblemTetrisToC": "not implemented: an emblem earned in a game (missions)",
-    "Channel_LevelUpRewardToC": "not implemented: levels and their rewards",
+    "Channel_OrderTypeMissionCompleteTetrisToC": "not sent: the room's message announces a "
+                                                 "mission",
+    "Room_OrderTypeSetEmblemTetrisToC": "not sent: an emblem changed in a room",
+    "Channel_LevelUpRewardToC": "not sent: the items a new grade brought are not known (its TP "
+                                "comes in the game report)",
     "Channel_DetectGhost": "not implemented: the duplicate-client check",
     "Room_DetectGhost": "not implemented: the duplicate-client check",
-    "Channel_OrderTypeRefreshMember": "not implemented: refreshing a member's row",
     "Room_SetRoomStateToS": "not implemented",
     "Room_NoticeToS": "not implemented: room notices",
     "Notice_NoticeToC": "not sent: an operator's notice to everyone (could announce "
@@ -89,9 +76,9 @@ NOTES = {
     "Room_NotMatchZeroSum": GENERIC,
     "Room_GameReportToS": NO_REPLY + ": HgCom3's generic game report; the client goes on",
     "Room_OrderTypeGameInfoToS": NO_REPLY,
-    "Room_OrderTypeGameInfoToC": "not sent: what the client does with it is not known",
-    "Room_OrderTypeAvgAttackSpeedTetrisToS": NO_REPLY + ": attack speeds are not kept",
-    "Room_OrderTypeTotalAvgAttackSpeedTetrisToC": "not sent: attack speeds are not kept",
+    "Room_OrderTypeAvgAttackSpeedTetrisToS": NO_REPLY + ": asks for the average below",
+    "Room_OrderTypeTotalAvgAttackSpeedTetrisToC": "not sent: the client only reckons an average "
+                                                  "with it, which the server does itself",
     "Room_OrderTypeSingleModePolyMinoPutTetrisToS": NO_REPLY + ": one per piece in Single Mode",
     "Room_OrderTypeUseHoldItemTetrisToS": NO_REPLY + ": the hold item is the client's",
     "RoomOrderTypePostGameStartTetris": NO_REPLY,
@@ -99,7 +86,8 @@ NOTES = {
     "Channel_OrderTypeSingleModeResultMemberTetrisToC": "not sent: records travel in the "
                                                         "profile and the game report",
     "Room_OrderTypeMiniGameReportTetrisToC": "not sent: the mini game's report",
-    "Room_OrderTypeForceBanishTetris": "not sent: the host's banish is ReqBanishMemberToC",
+    "Room_OrderTypeForceBanishTetris": "not used: the client votes by RequestBanishMember and "
+                                       "ResponseBanishMember",
     "LayerAlignment": "not a message: it fills a batch's empty layer slots",
 }
 

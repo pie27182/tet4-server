@@ -26,7 +26,49 @@ class CaptureTest(unittest.TestCase):
         self.assertIn(b"TicketAuthByMemberId", plain)
 
 
+class Reference:
+    """The server's direction byte by byte, as docs/PROTOCOL.md section 5.2 has it."""
+
+    def __init__(self, master):
+        self.block, self.generator = master[0:2], cipher.mt19937(master[2:6])
+        self.start()
+
+    def start(self):
+        self.chain = bytearray(struct.pack("<2I", *self.block))
+        self.keystream = struct.pack("<2I", *(self.generator.getrandbits(32) for _ in range(2)))
+        self.place = 0
+
+    def encrypt(self, data):
+        sealed = bytearray()
+        for byte in data:
+            sealed.append(byte ^ self.chain[self.place] ^ self.keystream[self.place])
+            self.chain[self.place] = byte
+            self.place += 1
+            if self.place == 8:
+                key = struct.unpack("<2I", self.chain)
+                self.block = cipher.tea_encrypt(*self.block, key + key)
+                self.start()
+        return bytes(sealed)
+
+
 class PrimitiveTest(unittest.TestCase):
+    def test_many_streams_at_once(self):
+        # Streams at every place of their blocks, and pieces that end some blocks but
+        # not others, or none.
+        masters = [tuple(range(n, n + 12)) for n in range(1, 10)]
+        streams = [cipher.downstream_cipher(master) for master in masters]
+        references = [Reference(master) for master in masters]
+        for n, (stream, reference) in enumerate(zip(streams, references)):
+            self.assertEqual(stream.encrypt(bytes(n)), reference.encrypt(bytes(n)))
+        readers = [cipher.downstream_cipher(master) for master in masters]
+        for n, reader in enumerate(readers):
+            reader.decrypt(Reference(masters[n]).encrypt(bytes(n)))
+        for size in (5, 0, 100, 1, 64, 7):
+            data = bytes(range(size))
+            sealed = cipher.encrypt_all(streams, data)
+            self.assertEqual(sealed, [reference.encrypt(data) for reference in references])
+            self.assertEqual([r.decrypt(s) for r, s in zip(readers, sealed)], [data] * 9)
+
     def test_mt19937_init_by_array_reference_output(self):
         # First genrand_int32() of the reference mt19937ar.c after
         # init_by_array({0x123, 0x234, 0x345, 0x456}).

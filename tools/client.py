@@ -51,17 +51,21 @@ TPACK_HOSTS = ((0x1F9520, b"dev-tpacksvr.tp.casual.hangame.com"),
 MAX_HOST = min(len(name) for _, name in TPACK_HOSTS)
 
 # The bootstrap string the game is started with: the directory's address, then
-# key:length=value fields. The account (k3e) and ticket (k8e, k300e) are filled in;
-# the rest are the values the original launcher passed (docs/PROTOCOL.md section 1).
+# key:length=value fields. The account (k3e) and ticket (k8e, k300e) are filled in; the
+# rest are the values the game was started with (docs/PROTOCOL.md section 1). Three pick
+# the game's behavior: k140e is the arena it enters, which the server's directory must
+# have (ARENA in tet4server/config.py); p189 is its environment, 0 the live game (in the
+# developers' test builds, 1 to 4, every O piece is a Happy Cube and F2 logs out); and
+# p139 lets another copy of the game run at the same time.
 BOOTSTRAP_FIELDS = (
     ("k22e", "TET4"), ("k37e", "999999"), ("k87e", "hgc"), ("k93e", "HANGAME"),
     ("k126e", "urlhgc"), ("k89e", "sess"), ("k88e", "sess2"),
     ("k95e", "http://www.hangame.com"), ("k96e", "x"), ("k60e", "Dummy"), ("nors", "Y"),
     ("k90e", "2.94"), ("k91e", "1.33"), ("k92e", "18"), ("scvr", "1"), ("k98e", "0"),
-    ("fcvr", "1"), ("fciv", "16"), ("k125e", "20"), ("lang", "KOREAN"), ("k140e", "01D0"),
+    ("fcvr", "1"), ("fciv", "16"), ("k125e", "20"), ("lang", "KOREAN"), ("k140e", "0015A"),
     ("k10e", "31"), ("k11e", "M"), ("k111e", "x"), ("k3e", "test"), ("k8e", "a" * 32),
-    ("k150e", "3"), ("k13e", "1000000"), ("k31e", "1360"), ("p189", "1"), ("k46e", "01"),
-    ("k602e", str(TPACK_PORT)), ("k300e", "A" * 32),
+    ("k150e", "3"), ("k13e", "1000000"), ("k31e", "1360"), ("p189", "0"), ("p139", "1"),
+    ("k46e", "01"), ("k602e", str(TPACK_PORT)), ("k300e", "A" * 32),
 )
 
 

@@ -18,9 +18,11 @@ class DirectoryTest(unittest.TestCase):
         self.assertEqual(reply["columns"], [c.encode() for c in directory.COLUMNS])
         self.assertEqual(reply["columns"][3:5], [b"ChannelIP", b"ChannelPort"])
         self.assertEqual([row[2:5] for row in reply["rows"]],
-                         [[b"1", b"127.0.0.1", b"15001"], [b"2", b"127.0.0.1", b"15003"]])
+                         [[b"TET40015A001", b"127.0.0.1", b"15001"],
+                          [b"TET40015A002", b"127.0.0.1", b"15003"]])
         self.assertEqual([row[8] for row in reply["rows"]], [b"12", b"0"])    # MemberCnt
-        self.assertEqual(reply["rows"][0][:2], [b"TET4", b"01D0A"])
+        self.assertEqual(reply["rows"][0][:2], [b"TET4", b"0015A"])           # the arena
+        self.assertEqual(reply["rows"][1][5].decode("cp949"), "자유서버2")
 
     def test_other_requests_get_no_reply(self):
         with self.assertLogs("tet4.directory", "WARNING"):

@@ -126,6 +126,7 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.listed_rooms(player), [])
         await channel.send(pack("Item_GetItemStateToS", member=MEMBER))
         await player.message(channel, "Item_GetItemStateToC")
+        await player.message(channel, "Shop_GetShopInfoToC")    # for the lobby's own sales
 
         # A message without a reply leaves the connection usable.
         await channel.send(pack("Channel_TicketReissueToS", ticket=b"ticket"))
@@ -235,7 +236,7 @@ class ChannelProcessTest(unittest.IsolatedAsyncioTestCase):
             writer.write(frame(SELECT_COMMON))
             rows = codec.unpack("CDS_AnsSelect",
                                 await asyncio.wait_for(read_frame(reader), TIMEOUT))["rows"]
-            self.assertEqual([row[2] for row in rows], [b"1", b"2"])
+            self.assertEqual([row[2] for row in rows], [b"TET40015A001", b"TET40015A002"])
             second = int(rows[1][4])
             self.assertNotEqual(second, int(rows[0][4]))
             # A secure session with channel 2's process (not logged in: refused, but the

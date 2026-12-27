@@ -6,7 +6,8 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from tet4server.config import START_POINTS
+from tet4server.config import (ACCOMPLISHED, DAILY_POINTS, DAILY_ROOMS, EMBLEM, FAILED,
+                               START_POINTS, TITLE, UNDER_WAY)
 from tet4server.domain import shop
 from tet4server.protocol import codec
 from tet4server.protocol.codec import pack
@@ -51,19 +52,21 @@ class WalletTest(unittest.TestCase):
             return await store.buy(b"alice", code, 1)
 
         async def run():
-            self.assertIsNone(await buy("PF0HT10018C001"))           # 내공 +2000
-            self.assertIsNone(await buy("PF0HT10017C001"))           # 내공 +1000
+            await store.earn(b"alice", 100_000)
+            self.assertTrue(await buy("PF0HT10018C001"))           # 내공 +2000
+            self.assertTrue(await buy("PF0HT10017C001"))           # 내공 +1000
             record = store.wallet(b"alice").record
-            self.assertEqual((record.rating, record.best_grade), (4000, 1))
+            self.assertEqual((record.rating, record.best_grade), (3000, 1))
             self.assertNotIn("T10017", store.wallet(b"alice").items)
             store.wallet(b"alice").record = replace(record, rating=74000, wins=3, losses=2)
-            store.wallet(b"alice").points = 100_000
-            self.assertEqual(await buy("PF0HT10017C001"), "마왕 이하 등급에서만 구매 가능합니다.")
-            self.assertEqual(await buy("PF0HT10021H003"), "초인 등급 미만만 구매하실 수 있습니다.")
-            self.assertIsNone(await buy("PF0HT10019C001"))           # 내공 back to the start
-            self.assertIsNone(await buy("PF0HT10016C001"))           # the record cleared
+            self.assertFalse(await buy("PF0HT10017C001"))
+            self.assertFalse(await buy("PF0HT10021H003"))
+            self.assertFalse(await buy("PD0TT30056D030"))      # that grade's title
+            self.assertFalse(await buy("PD0TT20054D030"))      # for losers of 100 games
+            self.assertTrue(await buy("PF0HT10019C001"))           # 내공 back to zero
+            self.assertTrue(await buy("PF0HT10016C001"))           # the record cleared
             record = store.wallet(b"alice").record
-            self.assertEqual((record.rating, record.plays, record.best_grade), (1000, 0, 1))
+            self.assertEqual((record.rating, record.plays, record.best_grade), (0, 0, 1))
 
         asyncio.run(run())
 
@@ -74,21 +77,48 @@ class WalletTest(unittest.TestCase):
             await store.earn(b"alice", 0)  # create and cache the in-memory wallet
             wallet = store.wallet(b"alice")
             wallet.points = 100_000
-            wallet.record = replace(wallet.record, rating=72_000)  # 제왕, below the limit
-            # One +2,000 purchase is allowed from 제왕, even though it raises the
+            wallet.record = replace(wallet.record, rating=72_000)  # 마왕, at the limit
+            # One +2,000 purchase is allowed from 마왕, even though it raises the
             # player's resulting grade above 마왕.
-            self.assertIsNone(await store.buy(b"alice", "PF0HT10018C001", 1))
+            self.assertTrue(await store.buy(b"alice", "PF0HT10018C001", 1))
             self.assertEqual(wallet.record.rating, 74_000)
 
             # A second unit in the same request would be bought from 초급신, so the
             # entire bulk request is refused without charging or applying either unit.
             before = wallet.points
-            self.assertEqual(
-                await store.buy(b"alice", "PF0HT10018C001", 2),
-                "마왕 이하 등급에서만 구매 가능합니다.")
-            self.assertEqual((wallet.record.rating, wallet.points), (74_000, before))
+            wallet.record = replace(wallet.record, rating=72_000)
+            self.assertFalse(await store.buy(b"alice", "PF0HT10018C001", 2))
+            self.assertEqual((wallet.record.rating, wallet.points), (72_000, before))
 
         asyncio.run(run())
+
+    def test_missions(self):
+        shown = views.missions(replace(shop.Record(), max_combo=11, wins=3))
+        self.assertEqual([(s["progress"], s["state"]) for s in shown["mission_states"]],
+                         [("11콤보", ACCOMPLISHED), ("11콤보", UNDER_WAY),
+                          ("3승", UNDER_WAY), ("3승", UNDER_WAY)])
+        catalog = codec.unpack("Shop_GetShopInfoToC", views.shop_info().body)
+        self.assertEqual([m["code"] for m in catalog["missions"] if m["mission"] == 1],
+                         [b"PD0TT20017U000", b"PD0TT30004U000"])
+
+    def test_emblems_and_titles_of_missions(self):
+        def sold(code: str, **record) -> bool:
+            wallet = shop.Wallet(record=replace(shop.Record(), **record))
+            return wallet.may_have(shop.PRODUCTS[code], 1)
+
+        self.assertEqual([sold("PD0TT20016U000", max_combo=n) for n in (12, 13)], [False, True])
+        self.assertEqual([sold("PD0TT30004U000", max_combo=n) for n in (9, 10)], [False, True])
+        self.assertEqual([sold("PD0TT30008U000", wins=n) for n in (999, 1000)], [False, True])
+        self.assertEqual([sold("PD0TT20019U000", wins=n) for n in (9999, 10000)], [False, True])
+
+    def test_slots_add_up(self):
+        wallet = shop.Wallet()
+        slots = shop.PRODUCTS["PI0TT90002U000"]
+        counts = []
+        for quantity in (1, 1, 2, 9):
+            wallet.add(slots, quantity, time.time())
+            counts.append(wallet.slots(EMBLEM))
+        self.assertEqual((counts, wallet.slots(TITLE)), ([8, 12, 20, 40], 4))
 
     def test_inventory_shelves(self):
         wallet = shop.Wallet()
@@ -109,15 +139,15 @@ class ShopDatabaseTest(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmp:
             db = Database(Path(tmp) / "tet4.db")
             store = shop.Shop(db)
-            self.assertIsNone(await store.buy(b"alice", "PF0HT10005D007", 1))
-            self.assertEqual(await store.earn(b"alice", 30), (9650, 9680))
-            self.assertEqual(await store.buy(b"alice", "PP0HT10006D030", 1), "TP가 부족합니다.")
+            self.assertTrue(await store.buy(b"alice", "PF0HT10005D007", 1))
+            self.assertEqual(await store.earn(b"alice", 30), (650, 680))
+            self.assertFalse(await store.buy(b"alice", "PP0HT10006D030", 1))
             db.close()
             db = Database(Path(tmp) / "tet4.db")
             again = shop.Shop(db)
             await again.load(b"alice")
             wallet = again.wallet(b"alice")
-            self.assertEqual((wallet.points, sorted(wallet.items)), (9680, ["T10005"]))
+            self.assertEqual((wallet.points, sorted(wallet.items)), (680, ["T10005"]))
             db.close()
 
     async def test_channels_sharing_the_database_keep_every_change(self):
@@ -129,7 +159,7 @@ class ShopDatabaseTest(unittest.IsolatedAsyncioTestCase):
             await first.load(b"alice")
             await second.load(b"alice")
             await first.earn(b"alice", 30)
-            self.assertIsNone(await second.buy(b"alice", "PF0HT10005D007", 1))   # 350 TP
+            self.assertTrue(await second.buy(b"alice", "PF0HT10005D007", 1))   # 350 TP
             await first.earn(b"alice", 20)
             self.assertEqual(first.wallet(b"alice").points, START_POINTS + 30 - 350 + 20)
             self.assertIn("T10005", first.wallet(b"alice").items)
@@ -153,15 +183,14 @@ class ShopServiceTest(unittest.IsolatedAsyncioTestCase):
         bought = await alice.until(alice.channel, "Shop_ResBuyProductToC")
         self.assertEqual((bought["result"], bought["status"]), (0, b"C"))
         change = await alice.until(alice.channel, "Shop_ChangePointInfoToC")
-        self.assertEqual((change["before"], change["amount"]), (10_000, 9250))
+        self.assertEqual((change["before"], change["amount"]), (1000, 250))
         inventory = await alice.until(alice.channel, "Shop_GetInventoryInfoToC")
         self.assertEqual([i["code"] for i in inventory["items"]["items"]], [b"T10004"])
 
-        # Too dear: refused with the reason the client shows.
+        # Too dear: refused (the client would not even ask).
         await alice.channel.send(pack("Shop_ReqBuyProductToS", code=b"PP0HT10006D030", quantity=1))
         refused = await alice.until(alice.channel, "Shop_ResBuyProductToC")
-        self.assertEqual((refused["result"], refused["error"].decode("cp949")),
-                         (1, "TP가 부족합니다."))
+        self.assertEqual((refused["result"], refused["status"]), (1, b""))
 
         # The items for a game: unlimited hold, at layer 3 of StartNewGameToC.
         await alice.channel.send(pack("Room_OrderTypeAutoEnterSingleModeRoomTetrisToS",
@@ -176,6 +205,87 @@ class ShopServiceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([(i["member"], i["hold"], i["next"]) for i in items["items"]],
                          [(b"alice", 1, 0)])
 
+    async def test_what_the_player_holds_and_did_today(self):
+        alice = Player(self, b"alice", self.ports)
+        await alice.enter_channel()
+        await self.services.lobby.shop.earn(b"alice", 1000)
+
+        async def daily() -> list[int]:
+            info = await alice.until(alice.channel, "Channel_OrderTypeDayCntInfoTetrisToC")
+            self.assertEqual((info["rooms_allowed"], info["tp_goal"]), (DAILY_ROOMS, DAILY_POINTS))
+            return [info[k] for k in ("rooms", "plus", "super", "hold")]
+
+        await alice.create_room()
+        await alice.enter_game(1)
+        self.assertEqual(await daily(), [1, 0, 0, 0])
+        # The client makes plus rooms from the moment it hears of plus room host.
+        await alice.channel.send(pack("Shop_ReqBuyProductToS", code=b"PU0HT10003D001", quantity=1))
+        self.assertEqual(await daily(), [1, 1, 0, 0])
+
+    async def test_the_days_rooms(self):
+        alice = Player(self, b"alice", self.ports)
+        await alice.enter_channel()
+
+        async def created() -> bool:
+            return (await alice.create_room())["result"] != FAILED
+
+        self.assertEqual([await created() for _ in range(DAILY_ROOMS + 1)],
+                         [True] * DAILY_ROOMS + [False])
+        # Any number with a room-host item, and they do not count.
+        await self.services.lobby.shop.buy(b"alice", "PU0TT10014D001", 1)
+        self.assertEqual([await created() for _ in range(2)], [True, True])
+        self.assertEqual(self.services.lobby.shop.wallet(b"alice").record.today_rooms, DAILY_ROOMS)
+
+    async def test_a_gift_for_another_player(self):
+        alice, bob = Player(self, b"alice", self.ports), Player(self, b"bob", self.ports)
+        await alice.enter_channel()
+        await bob.enter_channel()
+
+        async def give(receiver: bytes) -> dict:
+            await alice.channel.send(pack("Shop_ReqBuyProductToS", code=b"PF0HT10005D003",
+                                          quantity=1, gift=1, receiver=receiver, message=b"hi"))
+            return await alice.until(alice.channel, "Shop_ResBuyProductToC")
+
+        self.assertEqual((await give(b"nobody"))["result"], 1)
+        self.assertEqual((await give(b"bob"))["result"], 0)
+        shop = self.services.lobby.shop
+        self.assertEqual((shop.wallet(b"alice").points, shop.wallet(b"alice").items), (850, {}))
+        gift, = (await bob.until(bob.channel, "Shop_GetInventoryInfoToC"))["gifts"]["items"]
+        self.assertEqual((gift["code"], gift["sender"], gift["message"]),
+                         (b"PF0HT10005D003", b"alice", b"hi"))
+
+        # bob opens it: the item moves from the gift box to the inventory, once.
+        for result, items in ((0, [b"T10005"]), (1, None)):
+            await bob.channel.send(pack("Shop_RequestUseGiftToS", id=gift["id"],
+                                        code=gift["code"]))
+            reply = await bob.until(bob.channel, "Shop_ResponseUseGiftToC")
+            self.assertEqual((reply["id"], reply["result"]), (gift["id"], result))
+            if items:
+                inventory = await bob.until(bob.channel, "Shop_GetInventoryInfoToC")
+                self.assertEqual(([i["code"] for i in inventory["items"]["items"]],
+                                  inventory["gifts"]["items"]), (items, []))
+
+    async def test_open_a_happy_cube(self):
+        alice = Player(self, b"alice", self.ports)
+        await alice.enter_channel()
+        shop = self.services.lobby.shop
+
+        async def strike() -> dict:
+            await alice.channel.send(pack("Shop_RequestUseHappyCubeHammerToS"))
+            return await alice.until(alice.channel, "Shop_ResponseUseHappyCubeHammerToC")
+
+        self.assertTrue(await shop.buy(b"alice", "PF0TT10015C001", 1))
+        self.assertEqual((await strike())["result"], 1)         # a hammer, but no cube
+        await shop.win_cube(b"alice")
+        prize = await strike()
+        self.assertEqual(prize["result"], 0)
+        cubes = await alice.until(alice.channel, "Channel_GaeaPrizeDataSvcKorToC")
+        self.assertEqual((cubes["event"], cubes["value"]), (0xDA, 0))
+        inventory = await alice.until(alice.channel, "Shop_GetInventoryInfoToC")
+        self.assertEqual((inventory["items"]["items"],
+                          [g["code"] for g in inventory["gifts"]["items"]]), ([], [prize["code"]]))
+        self.assertEqual((await strike())["result"], 1)
+
 
 class ProfileTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
@@ -188,8 +298,9 @@ class ProfileTest(unittest.IsolatedAsyncioTestCase):
         await alice.enter_channel()
         await bob.enter_channel()
         store = self.services.lobby.shop
+        await store.earn(b"alice", 50_000)
         for code in ("PD0TT20062D000", "PD0TT30077D000", "PI0TT90003U000"):
-            self.assertIsNone(await store.buy(b"alice", code, 1))
+            self.assertTrue(await store.buy(b"alice", code, 1))
 
         # bob looks at alice's profile: her emblems and titles, with their names
         await bob.channel.send(pack("Channel_OrderTypeGetDisplayMemberInfoTetrisToS",

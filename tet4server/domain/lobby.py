@@ -1,7 +1,7 @@
 """One channel's shared state: its logged-in players, its rooms, records and shop.
 
 The channel and game services touch it from the event loop only, so it needs no
-locks. Messages to other players go out with Session.post, which never waits.
+locks. News for the players goes out with session.broadcast, which never waits.
 """
 import asyncio
 import itertools
@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import Coroutine
 
 from ..config import REPORT_CHAT_LINES, REPORT_INTERVAL, REPORT_TEXT, ROOM_SLOTS
+from ..protocol.session import broadcast
 from ..storage import Database
 from .records import Records
 from .room import Room, Settings
@@ -45,6 +46,7 @@ class Lobby:
         self.shop = Shop(db)
         self.players: dict[bytes, Player] = {}
         self.rooms: dict[int, Room] = {}
+        self.newcomers: list = []             # sessions waiting for the shop's catalog
         # Map names by mode letter and place in the client's map list, learnt from game
         # starts: the host's map choice carries only the place.
         self.map_names: dict[tuple[bytes, int], bytes] = {}
@@ -94,6 +96,19 @@ class Lobby:
             self.db.submit(self.db.depart, player.name, player.login_id)
         return True
 
+    async def rename(self, player: Player, account: bytes, nickname: bytes) -> bool:
+        """Give a player in the lobby another nickname, for its nickname change item; False
+        if it has none or may not have that name."""
+        old = player.member_id
+        if (player.room or not await self.shop.rename(old, account, nickname)
+                or self.players.get(old) is not player):    # logged in again meanwhile
+            return False
+        self.records.rename(old, nickname)
+        self.players[nickname] = self.players.pop(old)
+        player.member_id = nickname
+        log.info("%r is now %r", old, nickname)
+        return True
+
     async def end_replaced_logins(self) -> None:
         """Close the connections of players who have since logged in again in another
         channel (each channel runs this every config.PRESENCE_CHECK seconds)."""
@@ -112,9 +127,8 @@ class Lobby:
 
     def post(self, *messages, exclude: Player | None = None) -> None:
         """Send one batch to everyone in the channel but `exclude`, without waiting."""
-        for player in list(self.players.values()):
-            if player is not exclude:
-                player.session.post(*messages)
+        broadcast([player.session for player in self.players.values() if player is not exclude],
+                  *messages)
 
     def report(self, reporter: bytes, complaint: dict) -> None:
         """A player reports another (신고, from the lobby or a room) with the chat lines

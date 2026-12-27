@@ -58,10 +58,11 @@ def slot(name: str) -> tuple[int, int]:
 
 
 class Player:
-    """A scripted client with a channel connection and, in a room, a game connection."""
+    """A scripted client with a channel connection and, in a room, a game connection. It
+    logs in as `login` and goes by the nickname the server gives it."""
 
-    def __init__(self, test: unittest.IsolatedAsyncioTestCase, name: bytes, ports):
-        self.test, self.name, self.ports = test, name, ports
+    def __init__(self, test: unittest.IsolatedAsyncioTestCase, login: bytes, ports):
+        self.test, self.login, self.name, self.ports = test, login, login, ports
         self.channel: SecureClient | None = None
         self.game: SecureClient | None = None
 
@@ -78,13 +79,16 @@ class Player:
         return codec.unpack(name, (await self.message(client, name)).body)
 
     async def enter_channel(self, ticket: bytes = b"") -> None:
+        """Into the lobby. The client asks for its nickname once, in its first channel."""
+        first = self.channel is None
         self.channel = await SecureClient.connect(self.ports.channel)
         self.test.addAsyncCleanup(self.channel.close)
-        await self.channel.send(pack("AuthToS", key=dict(member=self.name, game_id=b"TET4"),
+        await self.channel.send(pack("AuthToS", key=dict(member=self.login, game_id=b"TET4"),
                                      ticket=ticket, method=b"TicketAuthByMemberId"))
         await self.message(self.channel, "AuthToC")
-        await self.channel.send(pack("Channel_GetUserIdByMemberIdToS", member=self.name))
-        await self.message(self.channel, "Channel_GetUserIdToC")
+        if first:
+            await self.channel.send(pack("Channel_GetUserIdByMemberIdToS", member=self.login))
+            self.name = (await self.until(self.channel, "Channel_GetUserIdToC"))["member"]
         await self.channel.send(pack("Channel_EnterChannelByUserIdToS", member=self.name,
                                      game_id=b"TET4", channel_id=b"1"))
         await self.message(self.channel, "Channel_EnterChannelToC")

@@ -2,18 +2,20 @@
 joining rooms, invitations, profiles and the shop."""
 import asyncio
 import logging
+from dataclasses import replace
 
-from ..config import (DAILY_ROOMS, EMBLEM, FAILED, MAX_MEMBERS, NO_FREE_SLOT, NO_SUCH_ROOM,
-                      ROOM_FULL, SEATS, TITLE, WRONG_PASSWORD)
+from ..config import (CATALOG_DELAY, EMBLEM, FAILED, GIFT_MESSAGE, MAX_MEMBERS, NO_FREE_SLOT,
+                      NO_SUCH_ROOM, ROOM_FULL, SEATS, TITLE, WRONG_PASSWORD)
 from ..domain.lobby import Lobby, Player
+from ..domain.rating import NAMES, Record
 from ..domain.room import Room, Settings
+from ..domain.shop import Wallet
 from ..protocol.codec import Message, pack
 from ..protocol.dispatch import Connection, on
-from ..protocol.session import Session
+from ..protocol.session import Session, broadcast
 from ..protocol.wire import Endpoint
 from ..storage import Database
 from . import views
-from .views import CHANNEL
 
 log = logging.getLogger("tet4.channel")
 
@@ -35,8 +37,8 @@ class ChannelConnection(Connection):
         self.lobby = lobby
         self.game = game                     # the game socket rooms are played on
         self.db = db
-        self.account: bytes | None = None    # with accounts, the one a valid ticket named
-        self.member_id: bytes | None = None
+        self.account: bytes | None = None    # the login (with accounts, a valid ticket's)
+        self.member_id: bytes | None = None  # its nickname: what the player goes by
         self.player: Player | None = None
         self.single_mode_request: dict | None = None   # for the CreateRoomToS after it
 
@@ -48,45 +50,41 @@ class ChannelConnection(Connection):
 
     def leave(self) -> None:
         if self.player and self.lobby.leave(self.player):
-            self.lobby.post(views.departure(self.player.member_id))
+            self.lobby.post(views.departure(self.lobby, self.player.member_id))
             self.lobby.shop.forget(self.player.member_id)
         if self.member_id:
             for room in self.lobby.close_rooms_of(self.member_id):
                 if not room.single:
                     self.lobby.post(views.free_slot(room.number))
 
-    def _claim(self, member_id: bytes) -> bytes:
-        """The member this connection acts as; with accounts, only the logged-in one."""
-        if self.db and member_id != self.account:
-            raise ConnectionRefusedError(f"{member_id!r} is not the logged-in account")
-        return member_id
-
     # --- login ---------------------------------------------------------------------------
 
     @on("AuthToS")
     async def auth(self, request: dict) -> None:
         """The login ticket. Any login_result but 0 stops the client at a notice."""
-        if self.db is None:
-            await self.session.send(pack("AuthToC"))
-            return
         account, ticket = request["key"]["member"], request["ticket"]
-        valid = await asyncio.to_thread(self.db.check_ticket, account.decode("latin-1"),
-                                        ticket.decode("latin-1"))
-        if not valid:
+        if self.db and not await asyncio.to_thread(
+                self.db.check_ticket, account.decode("latin-1"), ticket.decode("latin-1")):
             await self.session.send(pack("AuthToC", login_result=1))
             raise ConnectionRefusedError(f"invalid ticket for {account!r}")
         self.account = account
+        self.member_id = await self.lobby.shop.nickname(account)
         log.info("%s logged in as %r", self.session.peer, account)
         await self.session.send(pack("AuthToC"))
 
     @on("Channel_GetUserIdByMemberIdToS")
     async def user_id(self, request: dict) -> None:
-        self.member_id = self._claim(request["member"])
+        """The account's nickname, which the client goes by in everything after this. It asks
+        once: into the next channel it goes with the nickname it knows."""
+        if request["member"] != self.account:
+            raise ConnectionRefusedError(f"{request['member']!r} is not the logged-in account")
         await self.session.send(pack("Channel_GetUserIdToC", member=self.member_id))
 
     @on("Channel_EnterChannelByUserIdToS")
     async def enter_channel(self, request: dict) -> None:
-        member = self.member_id = self._claim(request["member"])
+        member = request["member"]
+        if member != self.member_id:
+            raise ConnectionRefusedError(f"{member!r} is not the logged-in player")
         if len(self.lobby.players) >= MAX_MEMBERS and member not in self.lobby.players:
             await self.session.send(pack("Channel_EnterChannelToC", result=FAILED))
             raise ConnectionRefusedError(f"channel full, {member!r} refused")
@@ -94,14 +92,13 @@ class ChannelConnection(Connection):
         # have played in another channel since this one last saw them.
         await self.lobby.shop.load(member)
         await self.lobby.records.load(member)
-        # The client sends sub_id and channel_id back in its room requests, and seats a
+        # The client plays by the rules of the arena named here (sub_id), and seats a
         # room's members by room_size (so that it knows which room each member is in).
-        await self.session.send(pack("Channel_EnterChannelToC", sub_id=request["sub_id"],
-                                     channel_id=request["channel_id"], room_size=SEATS))
+        await self.session.send(pack("Channel_EnterChannelToC",
+                                     views.channel(self.lobby.number), room_size=SEATS))
         await self.session.send(*views.own_record(self.lobby, member))
-        # Rooms the player may still create today: the create dialog needs some left.
-        await self.session.send(pack("Channel_OrderTypeDayCntInfoTetrisToC", member=member,
-                                     used=0, allowed=DAILY_ROOMS))
+        await self.session.send(views.cubes(self.lobby.shop.wallet(member)))
+        await self.session.send(views.daily_info(self.lobby, member))
         self.player = Player(member, self.session.host, self.session)
         old = self.lobby.enter(self.player)
         if old is not None and old.session is not self.session:
@@ -114,7 +111,7 @@ class ChannelConnection(Connection):
     async def member_list(self, request: dict) -> None:
         players = list(self.lobby.players.values())
         await self.session.send(
-            pack("Channel_GetMemberListToC", CHANNEL,
+            pack("Channel_GetMemberListToC", views.channel(self.lobby.number),
                  members=[views.member_row(self.lobby, p) for p in players]),
             pack("Channel_OrderTypeGetMemberListTetrisToC",
                  profiles=[views.profile(self.lobby, p.member_id) for p in players]))
@@ -123,13 +120,23 @@ class ChannelConnection(Connection):
     async def room_list(self, request: dict) -> None:
         # The client reads room_count rooms, not the vector's length.
         slots = views.room_list(self.lobby)
-        await self.session.send(pack("Channel_GetRoomListToC", CHANNEL, room_count=len(slots),
-                                     rooms=slots))
+        await self.session.send(pack("Channel_GetRoomListToC", views.channel(self.lobby.number),
+                                     room_count=len(slots), rooms=slots))
 
     @on("Item_GetItemStateToS")
     async def item_state(self, request: dict) -> None:
-        # Without a reply the client leaves the channel a few seconds later.
+        # Asked once, as the lobby opens. Without a reply the client leaves the channel a
+        # few seconds later. The catalog follows: the client asks for it only when the
+        # shop is opened, too late for the dialogs that sell an item right in the lobby.
+        # It is long, so those who came at about the same time get it in one broadcast.
         await self.session.send(pack("Item_GetItemStateToC"))
+        self.lobby.newcomers.append(self.session)
+        if len(self.lobby.newcomers) == 1:
+            asyncio.get_running_loop().call_later(CATALOG_DELAY, self._send_catalog)
+
+    def _send_catalog(self) -> None:
+        newcomers, self.lobby.newcomers = self.lobby.newcomers, []
+        broadcast(newcomers, views.shop_info())
 
     @on("Chatting_ChatStringToS")
     async def chat(self, request: dict) -> None:
@@ -176,9 +183,13 @@ class ChannelConnection(Connection):
 
     @on("Channel_AutoEnterRoomToS")
     async def create_room_from_dialog(self, request: dict) -> None:
-        """The create dialog asks for a room this way, in any slot. Its reply only reports
-        success; the CreateRoomToC after it makes the client connect to the game socket."""
-        room = self._create(request)
+        """The create dialog asks for a room this way, in any slot, while the player may
+        create one today. Its reply only reports success; the CreateRoomToC after it makes
+        the client connect to the game socket."""
+        shop = self.lobby.shop
+        room = self._create(request) if shop.wallet(self.member_id).rooms_left > 0 else None
+        if room is not None:
+            await shop.count_room(room.creator)
         await self.session.send(pack("Channel_AutoEnterRoomToC", result=b"" if room else FAILED))
         await self.session.send(self._created(room, request))
 
@@ -193,12 +204,11 @@ class ChannelConnection(Connection):
         """CreateRoomToC: the room's settings back with its number and player limit, and
         the game socket (the host right before the port)."""
         s = room.settings if room else settings_from(request)
-        return pack("Channel_CreateRoomToC", views.echo(s, "Channel_CreateRoomToC"),
+        return pack("Channel_CreateRoomToC",
+                    {**views.channel(self.lobby.number), **views.echo(s, "Channel_CreateRoomToC")},
                     result=b"" if room else FAILED, failcode=0 if room else NO_FREE_SLOT,
                     room=room.number if room else 0, limit=room.limit if room else 0,
                     title=s.title, password=s.password, options=s.options,
-                    game_id=request["game_id"], sub_id=request["sub_id"],
-                    channel_id=request["channel_id"],
                     game_host=self.game.host.encode("ascii"), game_port=self.game.port)
 
     @on("Channel_GameJoinRoomToS")
@@ -210,11 +220,12 @@ class ChannelConnection(Connection):
             failcode = NO_SUCH_ROOM
         elif room.private and request["password"] != room.settings.password:
             failcode = WRONG_PASSWORD
-        elif room.seat_free() is None or room.playing:
+        elif room.seat_free() is None or room.game:
             failcode = ROOM_FULL
         s = room.settings if room else Settings()
         await self.session.send(pack(
-            "Channel_GameJoinRoomToC", {**CHANNEL, **views.echo(s, "Channel_GameJoinRoomToC")},
+            "Channel_GameJoinRoomToC",
+            {**views.channel(self.lobby.number), **views.echo(s, "Channel_GameJoinRoomToC")},
             failcode=failcode, result=FAILED if failcode else b"", room=request["room"],
             title=s.title, password=s.password, limit=room.limit if room else 0,
             options=s.options, game_host=self.game.host.encode("ascii"),
@@ -275,6 +286,34 @@ class ChannelConnection(Connection):
                                       request["title"].decode("latin-1")):
             self.lobby.post(views.shown_decorations(member, self.lobby.shop.wallet(member)))
 
+    @on("Channel_CheckUserIdToS")
+    async def check_nickname(self, request: dict) -> None:
+        """The nickname dialog's check: may the player go by this name? Result 0: yes."""
+        name = request["member"]
+        if self.player:
+            free = name != self.member_id and await self.lobby.shop.may_rename(self.account, name)
+            await self.session.send(pack("Channel_CheckUserIdToC", member=name,
+                                         result=int(not free)))
+
+    @on("Channel_OrderTypeChangeUserIdTetrisToS")
+    async def rename(self, request: dict) -> None:
+        """The nickname dialog's last button, whose request comes twice. The player is told
+        its profile again, which the client keeps by name; to the others, one player leaves
+        and another arrives."""
+        player, old, new = self.player, self.member_id, request["member"]
+        if player is None or new == old:
+            return
+        renamed = await self.lobby.rename(player, self.account, new)
+        await self.session.send(pack(
+            "Channel_OrderTypeChangeUserIdTetrisToC", old=old, member=new, result=int(not renamed),
+            message="" if renamed else "위 닉네임은 사용하실 수 없습니다."))   # its own words
+        if renamed:
+            self.member_id = new
+            await self.session.send(*views.own_record(self.lobby, new))
+            await self.session.send(views.inventory(self.lobby.shop.wallet(new)))
+            self.lobby.post(views.departure(self.lobby, old), exclude=player)
+            self.lobby.post(*views.arrival(self.lobby, player), exclude=player)
+
     @on("Channel_RequestDeleteEmblemToS")
     async def discard_emblem(self, request: dict) -> None:
         await self._discard(request["code"], EMBLEM, "Channel_ResponseDeleteEmblemToC")
@@ -320,25 +359,74 @@ class ChannelConnection(Connection):
 
     @on("Shop_ReqBuyProductToS")
     async def buy(self, request: dict) -> None:
-        """Buy a product with TP. Status C completes the purchase in the buy window; a
-        nonzero result shows the error text instead."""
+        """Buy a product with TP, for the player or as a gift for another. Status C completes
+        the purchase in the buy window. The client words refusals itself, before it asks: a
+        nonzero result is a system error to it."""
         if self.player is None:
             return
-        member = self.player.member_id
-        wallet = self.lobby.shop.wallet(member)
-        before, record = wallet.points, wallet.record
-        error = await self.lobby.shop.buy(member, request["code"].decode("latin-1"),
-                                          request["quantity"])
+        shop, member = self.lobby.shop, self.player.member_id
+        old = replace(shop.wallet(member))
+        receiver = request["receiver"] if request["gift"] else None
+        bought = await shop.buy(member, request["code"].decode("latin-1"), request["quantity"],
+                                receiver, request["message"][:GIFT_MESSAGE])
         await self.session.send(pack(
             "Shop_ResBuyProductToC", code=request["code"], quantity=request["quantity"],
-            gift=request["gift"], receiver=request["receiver"], result=int(error is not None),
-            error=error or "", status=b"" if error else b"C"))
-        if error is None:
-            wallet = self.lobby.shop.wallet(member)
-            await self.session.send(views.points_changed(before, wallet.points))
-            await self.session.send(views.inventory(wallet))
-            if record != wallet.record:          # 내공 or record items act at once
-                self.lobby.post(views.refresh(member, wallet.record))
+            gift=request["gift"], receiver=request["receiver"], result=int(not bought),
+            status=b"C" if bought else b""))
+        if bought:
+            await self._wallet_changed(old)
+            if receiver and (other := self.lobby.players.get(receiver)):
+                other.session.post(views.inventory(shop.wallet(receiver)))
+
+    @on("Channel_CheckCharacterIdExistToS")
+    async def check_receiver(self, request: dict) -> None:
+        """The gift window's nickname check: is there such a player, and of which grade?"""
+        wallet = await self.lobby.shop.find(request["member"])
+        record = wallet.record if wallet else Record()
+        await self.session.send(pack(
+            "Channel_CheckCharacterIdExistToC", member=request["member"],
+            result=int(wallet is None), rating=record.rating, grade=record.grade,
+            grade_name=NAMES[record.grade]))
+
+    async def _wallet_changed(self, old: Wallet) -> None:
+        """Show the player what a purchase or a gift changed since the wallet was `old`: the
+        TP, the inventory and what rooms go by, and everyone the record, on which 내공 and
+        record items act at once."""
+        member = self.player.member_id
+        wallet = self.lobby.shop.wallet(member)
+        if wallet.points != old.points:
+            await self.session.send(views.points_changed(old.points, wallet.points))
+        await self.session.send(views.inventory(wallet))
+        await self.session.send(views.daily_info(self.lobby, member))
+        if wallet.record != old.record:
+            self.lobby.post(views.refresh(member, wallet.record))
+
+    @on("Shop_RequestUseGiftToS")
+    async def use_gift(self, request: dict) -> None:
+        """Put a gift from the gift box to use."""
+        if self.player is None:
+            return
+        shop, member = self.lobby.shop, self.player.member_id
+        old = replace(shop.wallet(member))
+        used = await shop.use_gift(member, request["id"])
+        await self.session.send(pack("Shop_ResponseUseGiftToC", request, result=int(not used)))
+        if used:
+            await self._wallet_changed(old)
+
+    @on("Shop_RequestUseHappyCubeHammerToS")
+    async def open_cube(self, request: dict) -> None:
+        """Open a Happy Cube with a hammer: the client shows the prize, which waits in the
+        gift box."""
+        if self.player is None:
+            return
+        shop, member = self.lobby.shop, self.player.member_id
+        gift = await shop.open_cube(member)
+        if gift is None:
+            await self.session.send(pack("Shop_ResponseUseHappyCubeHammerToC", result=1))
+            return
+        await self.session.send(pack("Shop_ResponseUseHappyCubeHammerToC", code=gift.code))
+        await self.session.send(views.cubes(shop.wallet(member)))
+        await self.session.send(views.inventory(shop.wallet(member)))
 
     @on("Shop_RequestCanPurchaseToS")
     async def can_purchase(self, request: dict) -> None:

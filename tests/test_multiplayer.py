@@ -117,7 +117,11 @@ class MultiplayerTest(Lobby):
         await alice.game.send(pack("Room_OrderTypeIWillDieTetris", seat=0, speed=12.5))
         await bob.message(bob.game, "Room_OrderTypeIWillDieTetris")
         await bob.game.send(pack("Room_OrderTypeIWillDieTetris", seat=1, lines=9, speed=43.5,
-                                 max_combo=4, attack_lines=3, attack_speed=14.5))
+                                 max_combo=10, attack_lines=3, attack_speed=14.5))
+        # bob's ten combos accomplish a mission, which bob's board will say.
+        accomplished = await bob.until(bob.game, "Room_OrderTypeMissionCompleteTetrisToC")
+        self.assertEqual((accomplished["mission"], accomplished["text"].decode("cp949")),
+                         (1, "최다 콤보 10 이상 달성하기"))
         for player in (alice, bob):
             report = await player.message(player.game, "Room_GameReportToC")
             generic, end_of_generic = codec.MESSAGES["Room_GameReportToC"].unpack_fields(
@@ -134,7 +138,7 @@ class MultiplayerTest(Lobby):
             self.assertEqual([[r[k] for k in ("member", "rank", "rating", "rating_after", "tp",
                                               "speed", "attack_lines", "attack_speed",
                                               "max_combo", "void")] for r in end["reports"]],
-                             [[b"bob", 1, 0, 44, 20, 43.5, 3, 14.5, 4, 0],
+                             [[b"bob", 1, 0, 44, 20, 43.5, 3, 14.5, 10, 0],
                               [b"alice", 2, 0, 22, 10, 12.5, 0, 0.0, 0, 0]])
             self.assertEqual(end["reports"][0]["grade_name"].decode("cp949"), "초보")
 
@@ -165,7 +169,7 @@ class MultiplayerTest(Lobby):
         alice, bob = self.alice, self.bob
         shop = self.services.lobby.shop
         await shop.earn(b"alice", 1000)
-        self.assertIsNone(await shop.buy(b"alice", "PU0HT10003D001", 1))   # 1,500 TP
+        self.assertTrue(await shop.buy(b"alice", "PU0HT10003D001", 1))   # 1,500 TP
         await alice.create_room(title=b"short", limit=2)
         await alice.enter_game(1)
         await bob.enter_game(1)

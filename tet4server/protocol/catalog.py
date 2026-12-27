@@ -23,7 +23,7 @@ STRUCTS = {
     "_AliasInventoryInfo": "items:[{_AliasInfo}] shown:str slots:u32",
     "_BasicMemberInfo": "best_grade:u32 wins:u32 losses:u32 rating:u32 grade:u32 "
         "grade_name:str str age:u32 speed:u32 attack_speed:u32 max_combo:u32 str",
-    "_BenefitInfo": "str str str str",
+    "_BenefitInfo": "str str emblem:str title:str",
     "_Board": "code:str name:str groups:[str]",
     "_CauseProduct": "str u32",
     "_ChatInfo": "member:str time:str text:str u32",
@@ -85,8 +85,9 @@ STRUCTS = {
     "_TetrisMemberInfo": "member:str school:{_TetrisSchoolInfo} best_grade:u32 grade:u32 "
         "best_grade_name:str best_streak:u32 u32 u32 "
         "emblem:str title:str u64 single_modes:[{_SingleModeInfo}]",
-    "_TetrisMissionMastInfo": "u32 str str u32 {_BenefitInfo} u32",
-    "_TetrisMissionUserInfo": "u32 str u32 str",
+    "_TetrisMissionMastInfo":
+        "mission:u32 text:str hint:str stars:u32 benefit:{_BenefitInfo} u32",
+    "_TetrisMissionUserInfo": "mission:u32 progress:str state:u32 str",
     "_TetrisSchoolInfo": "u8 name:str rank:u32 u16",
     "_UseAbleItem": "member:str hold:u8 next:u8 u8 u8",
     "_UserProductInfo": "u64 str str str u64 u64 u8 u32 str u32 str",
@@ -223,7 +224,7 @@ MESSAGES = {
     "Channel_OrderTypeGetMemberListTetrisToC": (0x01F13F8A, 3,
         "profiles:[{_TetrisMemberInfo}]"),
     "Channel_OrderTypeImsiCharacterIdTetrisToC": (0x085113EA, 3, "str"),
-    "Channel_OrderTypeMissionCompleteTetrisToC": (0x0AA3643A, 3, "u32 str"),
+    "Channel_OrderTypeMissionCompleteTetrisToC": (0x0AA3643A, 3, "mission:u32 text:str"),
     "Channel_OrderTypeRefreshMemberToC": (0x0BB5D81A, 3,
         "member:str plays:u32 wins:u32 losses:u32 rating:u32 grade_name:str grade:u32 u32"),
     "Channel_OrderTypeRefreshMemberToS": (0x05F1155A, 3, "member:str"),
@@ -377,7 +378,7 @@ MESSAGES = {
     "Room_OrderTypeMapUpdateTetris": (0x0EB41DDA, 3, "u8 str"),
     "Room_OrderTypeMiniGameReportTetrisToC": (0x01EEA95A, 3,
         "str u32 u32 u32 u32 u32 u32 str u32 {_TetrisMemberGameReport}"),
-    "Room_OrderTypeMissionCompleteTetrisToC": (0x077F299A, 3, "u32 str"),
+    "Room_OrderTypeMissionCompleteTetrisToC": (0x077F299A, 3, "mission:u32 text:str"),
     "Room_OrderTypePolyMinoPutPieceTetris": (0x0D47992A, 3, "u8 u32 [u8] u32 u32"),
     "Room_OrderTypePolyMinoPutTetris": (0x07455B2A, 3, "u8 u32 [u8] u32 u32"),
     "Room_OrderTypeRankOfMeTetris": (0x0F355AFA, 3, "u8 u8 u32"),

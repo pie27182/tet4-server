@@ -126,6 +126,7 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.listed_rooms(player), [])
         await channel.send(pack("Item_GetItemStateToS", member=MEMBER))
         await player.message(channel, "Item_GetItemStateToC")
+        await player.message(channel, "Shop_GetShopInfoToC")    # for the lobby's own sales
 
         # A message without a reply leaves the connection usable.
         await channel.send(pack("Channel_TicketReissueToS", ticket=b"ticket"))

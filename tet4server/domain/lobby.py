@@ -46,6 +46,7 @@ class Lobby:
         self.shop = Shop(db)
         self.players: dict[bytes, Player] = {}
         self.rooms: dict[int, Room] = {}
+        self.newcomers: list = []             # sessions waiting for the shop's catalog
         # Map names by mode letter and place in the client's map list, learnt from game
         # starts: the host's map choice carries only the place.
         self.map_names: dict[tuple[bytes, int], bytes] = {}

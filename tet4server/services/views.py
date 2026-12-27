@@ -8,12 +8,14 @@ shows, and one Single Mode record list per mode.
 import time
 from functools import cache
 
-from ..config import (ARENA, CHANNEL_ID, CUBES, DAILY_POINTS, DAILY_ROOMS, EMBLEM, GAME_ID,
-                      NEXT_PIECES, NO_MISSION, PLUS_HOST, RECORDS_SHOWN, ROOM_EMPTY,
-                      ROOM_SLOTS, SINGLE_MODES, SUPER_HOST, TITLE, UNLIMITED_HOLD)
+from ..config import (ACCOMPLISHED, ARENA, CHANNEL_ID, CUBES, DAILY_POINTS, DAILY_ROOMS,
+                      EMBLEM, GAME_ID, NEXT_PIECES, NO_MISSION, PLUS_HOST, RECORDS_SHOWN,
+                      ROOM_EMPTY, ROOM_SLOTS, SINGLE_MODES, SUPER_HOST, TITLE, UNDER_WAY,
+                      UNLIMITED_HOLD)
 from ..domain.game import Play
 from ..domain.goods import DECORATION_NAMES, FREE, GROUPS, PRODUCTS
 from ..domain.lobby import Lobby, Player
+from ..domain.missions import MISSION_OF, MISSIONS
 from ..domain.rating import NAMES, Record, Result, today
 from ..domain.records import Standing
 from ..domain.room import Room, Settings
@@ -135,12 +137,23 @@ def single_mode(mode: int, standing: Standing, result: int = 0) -> dict:
 
 def decorations(wallet: Wallet, kind: str) -> dict:
     """The emblems (kind EMBLEM) or titles (TITLE) a member owns, with the names the lists
-    show, the one shown and the slots. A bought one has no mission to look up."""
+    show and the missions they are for, the one shown and the slots."""
     shown = wallet.emblem if kind == EMBLEM else wallet.title
     return dict(items=[dict(code=code.encode(), name=DECORATION_NAMES.get(code, ""),
-                            mission=NO_MISSION)
+                            mission=MISSION_OF.get(code, NO_MISSION))
                        for code in wallet.items if code[1] == kind],
                 shown=shown.encode(), slots=wallet.slots(kind))
+
+
+def missions(record: Record) -> dict:
+    """The missions, and how far a member with this record is in each."""
+    return dict(
+        missions=[dict(mission=number, text=m.text, stars=m.stars,
+                       benefit=dict(emblem=m.emblem, title=m.title))
+                  for number, m in MISSIONS.items()],
+        mission_states=[dict(mission=number, progress=m.progress(record),
+                             state=ACCOMPLISHED if m.done(record) else UNDER_WAY)
+                        for number, m in MISSIONS.items()])
 
 
 def arrival(lobby: Lobby, player: Player) -> tuple[Message, Message]:
@@ -155,20 +168,23 @@ def departure(lobby: Lobby, member_id: bytes) -> Message:
 
 def own_record(lobby: Lobby, member_id: bytes) -> tuple[Message, Message]:
     """A member's own record on entering: the generic one (the client's own member
-    data) and the Tetris profile with its emblems and titles, which Single Mode reads."""
+    data) and the Tetris profile, which Single Mode reads, with its emblems and titles
+    and the missions, which the shop goes by."""
     wallet = lobby.shop.wallet(member_id)
     return (pack("Channel_GetMemberInfoToC", member=member_id),
             pack("Channel_OrderTypeGetMemberInfoTetrisToC", profile=profile(lobby, member_id),
-                 emblems=decorations(wallet, EMBLEM), titles=decorations(wallet, TITLE)))
+                 emblems=decorations(wallet, EMBLEM), titles=decorations(wallet, TITLE),
+                 **missions(wallet.record)))
 
 
 def display_profile(lobby: Lobby, member_id: bytes, kind: int) -> Message:
-    """A member's profile for the member info dialog, and a player's own emblem and
-    title lists."""
+    """A member's profile for the member info dialog, and a player's own mission, emblem
+    and title lists."""
     wallet = lobby.shop.wallet(member_id)
     return pack("Channel_OrderTypeGetDisplayMemberInfoTetrisToC", member=member_id, kind=kind,
                 basic=basic_info(wallet.record), profile=profile(lobby, member_id),
-                emblems=decorations(wallet, EMBLEM), titles=decorations(wallet, TITLE))
+                emblems=decorations(wallet, EMBLEM), titles=decorations(wallet, TITLE),
+                **missions(wallet.record))
 
 
 def shown_decorations(member_id: bytes, wallet: Wallet) -> Message:
@@ -217,8 +233,9 @@ def room_list(lobby: Lobby) -> list[dict]:
 
 @cache
 def shop_info() -> Message:
-    """The catalog: the tabs, the product groups on them and every product's price. The
-    free products are on no tab; the client names and draws a gift by them."""
+    """The catalog: the tabs, the product groups on them, every product's price and the
+    missions that emblems and titles are for. The free products are on no tab; the client
+    names and draws a gift by them."""
     tabs: dict[str, list[str]] = {}
     for group, (tab, _) in GROUPS.items():
         tabs.setdefault(tab, []).append(group)
@@ -231,7 +248,9 @@ def shop_info() -> Message:
         boards=[dict(code=tab, groups=codes) for tab, codes in tabs.items()],
         groups=[dict(code=group, products=codes) for group, codes in groups.items()],
         products=[dict(code=p.code, currency=b"TP", price=p.price, gift=p.gift,
-                       per_piece=p.period[0] == "C") for p in products])
+                       per_piece=p.period[0] == "C") for p in products],
+        missions=[dict(mission=MISSION_OF[item], code=p.code)
+                  for p in products for item in p.items if item in MISSION_OF])
 
 
 def inventory(wallet: Wallet) -> Message:

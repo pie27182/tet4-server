@@ -4,15 +4,15 @@ import asyncio
 import logging
 from dataclasses import replace
 
-from ..config import (EMBLEM, FAILED, GIFT_MESSAGE, MAX_MEMBERS, NO_FREE_SLOT, NO_SUCH_ROOM,
-                      ROOM_FULL, SEATS, TITLE, WRONG_PASSWORD)
+from ..config import (CATALOG_DELAY, EMBLEM, FAILED, GIFT_MESSAGE, MAX_MEMBERS, NO_FREE_SLOT,
+                      NO_SUCH_ROOM, ROOM_FULL, SEATS, TITLE, WRONG_PASSWORD)
 from ..domain.lobby import Lobby, Player
 from ..domain.rating import NAMES, Record
 from ..domain.room import Room, Settings
 from ..domain.shop import Wallet
 from ..protocol.codec import Message, pack
 from ..protocol.dispatch import Connection, on
-from ..protocol.session import Session
+from ..protocol.session import Session, broadcast
 from ..protocol.wire import Endpoint
 from ..storage import Database
 from . import views
@@ -129,8 +129,18 @@ class ChannelConnection(Connection):
 
     @on("Item_GetItemStateToS")
     async def item_state(self, request: dict) -> None:
-        # Without a reply the client leaves the channel a few seconds later.
+        # Asked once, as the lobby opens. Without a reply the client leaves the channel a
+        # few seconds later. The catalog follows: the client asks for it only when the
+        # shop is opened, too late for the dialogs that sell an item right in the lobby.
+        # It is long, so those who came at about the same time get it in one broadcast.
         await self.session.send(pack("Item_GetItemStateToC"))
+        self.lobby.newcomers.append(self.session)
+        if len(self.lobby.newcomers) == 1:
+            asyncio.get_running_loop().call_later(CATALOG_DELAY, self._send_catalog)
+
+    def _send_catalog(self) -> None:
+        newcomers, self.lobby.newcomers = self.lobby.newcomers, []
+        broadcast(newcomers, views.shop_info())
 
     @on("Chatting_ChatStringToS")
     async def chat(self, request: dict) -> None:
@@ -177,11 +187,13 @@ class ChannelConnection(Connection):
 
     @on("Channel_AutoEnterRoomToS")
     async def create_room_from_dialog(self, request: dict) -> None:
-        """The create dialog asks for a room this way, in any slot. Its reply only reports
-        success; the CreateRoomToC after it makes the client connect to the game socket."""
-        room = self._create(request)
+        """The create dialog asks for a room this way, in any slot, while the player may
+        create one today. Its reply only reports success; the CreateRoomToC after it makes
+        the client connect to the game socket."""
+        shop = self.lobby.shop
+        room = self._create(request) if shop.wallet(self.member_id).rooms_left > 0 else None
         if room is not None:
-            await self.lobby.shop.count_room(room.creator)
+            await shop.count_room(room.creator)
         await self.session.send(pack("Channel_AutoEnterRoomToC", result=b"" if room else FAILED))
         await self.session.send(self._created(room, request))
 
@@ -324,19 +336,20 @@ class ChannelConnection(Connection):
     @on("Shop_ReqBuyProductToS")
     async def buy(self, request: dict) -> None:
         """Buy a product with TP, for the player or as a gift for another. Status C completes
-        the purchase in the buy window; a nonzero result shows the error text instead."""
+        the purchase in the buy window. The client words refusals itself, before it asks: a
+        nonzero result is a system error to it."""
         if self.player is None:
             return
         shop, member = self.lobby.shop, self.player.member_id
         old = replace(shop.wallet(member))
         receiver = request["receiver"] if request["gift"] else None
-        error = await shop.buy(member, request["code"].decode("latin-1"), request["quantity"],
-                               receiver, request["message"][:GIFT_MESSAGE])
+        bought = await shop.buy(member, request["code"].decode("latin-1"), request["quantity"],
+                                receiver, request["message"][:GIFT_MESSAGE])
         await self.session.send(pack(
             "Shop_ResBuyProductToC", code=request["code"], quantity=request["quantity"],
-            gift=request["gift"], receiver=request["receiver"], result=int(error is not None),
-            error=error or "", status=b"" if error else b"C"))
-        if error is None:
+            gift=request["gift"], receiver=request["receiver"], result=int(not bought),
+            status=b"C" if bought else b""))
+        if bought:
             await self._wallet_changed(old)
             if receiver and (other := self.lobby.players.get(receiver)):
                 other.session.post(views.inventory(shop.wallet(receiver)))
@@ -371,10 +384,9 @@ class ChannelConnection(Connection):
             return
         shop, member = self.lobby.shop, self.player.member_id
         old = replace(shop.wallet(member))
-        error = await shop.use_gift(member, request["id"])
-        await self.session.send(pack("Shop_ResponseUseGiftToC", request, error=error or "",
-                                     result=int(error is not None)))
-        if error is None:
+        used = await shop.use_gift(member, request["id"])
+        await self.session.send(pack("Shop_ResponseUseGiftToC", request, result=int(not used)))
+        if used:
             await self._wallet_changed(old)
 
     @on("Shop_RequestUseHappyCubeHammerToS")
@@ -386,8 +398,7 @@ class ChannelConnection(Connection):
         shop, member = self.lobby.shop, self.player.member_id
         gift = await shop.open_cube(member)
         if gift is None:
-            await self.session.send(pack("Shop_ResponseUseHappyCubeHammerToC", result=1,
-                                         error="보유 중인 해피큐브가 없습니다."))
+            await self.session.send(pack("Shop_ResponseUseHappyCubeHammerToC", result=1))
             return
         await self.session.send(pack("Shop_ResponseUseHappyCubeHammerToC", code=gift.code))
         await self.session.send(views.cubes(shop.wallet(member)))

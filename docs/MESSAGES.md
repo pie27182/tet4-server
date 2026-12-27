@@ -16,8 +16,8 @@ written as `f0`, `f1`, ... by position. Types: `u8` `u16` `u32` `u64` `i32` `i64
 
 | What the server does | Messages |
 |---|---|
-| not implemented | 61 |
-| sent | 55 |
+| not implemented | 60 |
+| sent | 56 |
 | handled | 47 |
 | passed on to the room | 38 |
 | not sent | 29 |
@@ -438,7 +438,7 @@ str
 
 `0x0AA3643A` · server → client · layer 3 · **not implemented: missions**
 
-u32 · str
+`mission` u32 · `text` str
 
 ### Channel_OrderTypeRefreshMemberToC
 
@@ -1218,9 +1218,9 @@ str · u32 · u32 · u32 · u32 · u32 · u32 · str · u32 · _TetrisMemberGame
 
 ### Room_OrderTypeMissionCompleteTetrisToC
 
-`0x077F299A` · server → client · layer 3 · **not implemented: missions**
+`0x077F299A` · server → client · layer 3 · **sent by `GameConnection.end_game`**
 
-u32 · str
+`mission` u32 · `text` str
 
 ### Room_OrderTypePolyMinoPutPieceTetris
 
@@ -1492,7 +1492,7 @@ Nested in the messages above, without a message ID of their own.
 
 ### _BenefitInfo
 
-str · str · str · str
+str · str · `emblem` str · `title` str
 
 ### _Board
 
@@ -1664,11 +1664,11 @@ str · str · u64
 
 ### _TetrisMissionMastInfo
 
-u32 · str · str · u32 · _BenefitInfo · u32
+`mission` u32 · `text` str · `hint` str · `stars` u32 · `benefit` _BenefitInfo · u32
 
 ### _TetrisMissionUserInfo
 
-u32 · str · u32 · str
+`mission` u32 · `progress` str · `state` u32 · str
 
 ### _TetrisSchoolInfo
 

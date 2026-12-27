@@ -40,32 +40,40 @@ MAP_PLACES = 1000           # map places whose names the server learns (the clie
 GAME_HANDSHAKE_DELAY = 0.2  # how late the game socket answers a key share (PROTOCOL.md 5.3)
 PRESENCE_CHECK = 2.0        # how often a channel looks for its players logged in elsewhere
 RECORDS_REFRESH = 60.0      # how often a channel rereads everyone's records, for the ranks
+CATALOG_DELAY = 1.0         # how long newcomers gather to get the shop's catalog together
 ACCOUNT_TIMEOUT = 30.0      # how long the account service waits for a request
 CHANNEL_START_TIMEOUT = 30.0  # how long the front waits for a channel process to listen
 
 # --- Rooms ---------------------------------------------------------------------------
 
-DAILY_ROOMS = 99            # rooms a player may create a day without a room-host item.
-                            # (The client marks the tenth: Hangame's limit was likely 10.)
+DAILY_ROOMS = 7             # rooms a player may create a day without a room-host item:
+                            # Hangame's five, and the two more that the client's create
+                            # dialog always announces (EVENT +2개 보너스)
 
 # --- TP, the points players earn and spend -------------------------------------------
 
-START_POINTS = 1_000        # a new player's TP: what Season 2 gave everyone
+START_POINTS = 1_000        # a new player's TP: what Season 2 gave everyone as it opened
 GAME_TP = 10                # TP for a multiplayer game, and as much again for each player
-                            # placed behind (on the original the first of six got 6 TP: one
-                            # for the game and one for each)
-HOST_TP = 10                # more TP a game for a host with plus or super room host
+                            # placed behind. (Ours: on the original the first of six got 6
+                            # in 2010, and a game brought tens in 2013.)
+HOST_TP = 10                # more TP a game for a host with plus or super room host (the
+                            # original gave more too: how much is not known)
 GOLD_COIN_BONUS = 5         # % more TP a game with the gold coin emblem shown (GOLD_COIN)
-DAILY_POINTS = 2_000        # the day's goal, the room's TP bar full; after it 1 TP a game
+DAILY_POINTS = 2_000        # the day's goal, the room's TP bar full; after it 1 TP a game,
+                            # as the client's notice says
 MIN_GAME_SECONDS = 8        # a shorter game is void. (One of 17 seconds counted on the
                             # original, and the client counts speeds over 8 at least.)
-GRADE_REWARD = 100          # TP for each grade reached for the first time
+GRADE_REWARD = 100          # TP for each grade reached for the first time (the original
+                            # gave TP and items: which is not known)
 MAX_QUANTITY = 99           # products bought at once
 
 # --- 내공, the multiplayer rating (domain/rating.py) -----------------------------------
 
-LEAVE_LOSS = 50             # 내공 lost for leaving during a game, besides the place's. (The
-                            # client's leave dialog says so, with room for two digits.)
+PLACE_RATING = 22           # 내공 for a game below 영웅, and as much again for each player
+                            # placed behind. (Ours: the original's amounts, which it raised
+                            # in March 2011, are not known.)
+LEAVE_LOSS = 50             # 내공 lost for leaving during a game, besides the place's. (A
+                            # picture of the client's says so; the number is ours.)
 SUPER_HOST_BONUS = 50       # % more 내공 a host with super room host wins (SUPER_HOST)
 PLUS_HOST_BONUS = 20        # % more 내공 a host with plus room host wins (PLUS_HOST)
 
@@ -135,13 +143,15 @@ UNLIMITED_HOLD = "T10004"   # no limit on holding pieces
 NEXT_PIECES = "T10005"      # shows more of the coming pieces
 PLUS_HOST = "T10003"        # plus room host: the host wins more 내공 and TP
 SUPER_HOST = "T10006"       # super room host (the Super Pack's): more still
+ROOM_HOSTS = ("T10014", PLUS_HOST, SUPER_HOST)  # any number of rooms a day
 RATING_TIME = ("T10021", "T10022")  # 지금부터내공타임: twice the 내공 won while held
 EMBLEM, TITLE = "2", "3"    # the digit after T: T2xxxx emblems, T3xxxx titles
 GOLD_COIN = "T20039"        # 황금동전: an emblem that brings more TP while shown
 HAMMER = "T10015"           # 해피큐브 해머: opens a Happy Cube
 EXTRA_SLOTS = {EMBLEM: "T90002", TITLE: "T90003"}   # each one bought adds four slots
 DECORATION_SLOTS, MAX_DECORATION_SLOTS = 4, 40      # without them, and at most
-NO_MISSION = 0xFFFFFFFF     # an emblem or title bought, not earned by a mission
+NO_MISSION = 0xFFFFFFFF     # an emblem or title that is for no mission
+UNDER_WAY, ACCOMPLISHED = 10, 99    # a player's state in a mission
 GIFT_DAYS = 365             # how long the gift box keeps a gift (the client hides older ones)
 GIFT_MESSAGE = 200          # bytes of a gift's message kept
 

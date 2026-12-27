@@ -15,6 +15,7 @@ from ..config import (CUBE_WON, FAILED, GAME_TP, GOLD_COIN, GOLD_COIN_BONUS, HOS
                       WATCH_REQUEST, WATCH_RESET, WATCHING, WATCHING_SEATS)
 from ..domain.game import Play
 from ..domain.lobby import Lobby
+from ..domain.missions import MISSIONS, accomplished
 from ..domain.rating import Result, change, finish
 from ..domain.records import GameReport
 from ..domain.room import Member, Room
@@ -350,23 +351,30 @@ class GameConnection(Connection):
         log.info("room %d: game over, %s", room.number,
                  ", ".join(f"{place}. {member!r}" for place, member in places))
         void = len(places) < 2 or game.seconds < MIN_GAME_SECONDS
+        sides: dict[int, list[int]] = {}        # the 내공 of the players at each place
+        for place, member in places:
+            sides.setdefault(place, []).append(game.records[member].rating)
         reports, daily, scores, news = [], [], [], []
         for place, member in places:
             wallet, record, play = shop.wallet(member), game.records[member], game.out[member]
             if void:
                 result = Result(record, record)
             else:
-                ahead = [game.records[other].rating for its, other in places if its < place]
-                behind = [game.records[other].rating for its, other in places if its > place]
-                gain = change(record.rating, ahead, behind, left=play is None)
+                gain = change(record.rating, place, sides, left=play is None)
                 bonus, tp = 0, 0
                 if play is not None:
-                    gain, bonus, tp = self._bonuses(wallet, member == host, gain, len(behind))
+                    behind = sum(its > place for its, _ in places)
+                    gain, bonus, tp = self._bonuses(wallet, member == host, gain, behind)
                 result, before, after = await shop.finish_game(member, partial(
                     finish, won=place == 1, gain=gain, bonus=bonus, tp=tp, play=play,
                     measured=game.measures(play)))
                 news.append((member, views.points_changed(before, after),
                              views.refresh(member, result.after)))
+                if seated := room.member(member):
+                    for number in accomplished(result.before, result.after):
+                        seated.connection.session.post(
+                            pack("Room_OrderTypeMissionCompleteTetrisToC", mission=number,
+                                 text=MISSIONS[number].text))
             scores.append(views.score_report(member, result.after))
             daily.append(views.daily(self.lobby, member))
             reports.append(views.game_report(member, place, game.teams[member], result,
@@ -387,9 +395,10 @@ class GameConnection(Connection):
 
     @staticmethod
     def _bonuses(wallet: Wallet, host: bool, gain: int, behind: int) -> tuple[int, int, int]:
-        """The 내공 for a game with the player's items, the bonus on it and the TP: 내공
-        time doubles what is won, a host with plus or super room host wins more of both,
-        and the gold coin emblem brings more TP."""
+        """The 내공 for a game with the player's items, the bonus on it and the TP: a host
+        with plus or super room host wins more of both, 내공 time doubles the 내공 won (but
+        not the bonus, for which the board has two digits), and the gold coin emblem
+        brings more TP."""
         items, tp = wallet.items, GAME_TP * (1 + behind)
         percent = (0 if not host else SUPER_HOST_BONUS if SUPER_HOST in items
                    else PLUS_HOST_BONUS if PLUS_HOST in items else 0)
@@ -397,9 +406,10 @@ class GameConnection(Connection):
             tp += HOST_TP
         if wallet.emblem == GOLD_COIN:
             tp = math.ceil(tp * (100 + GOLD_COIN_BONUS) / 100)
+        bonus = max(gain, 0) * percent // 100
         if gain > 0 and any(item in items for item in RATING_TIME):
             gain *= 2
-        return gain, max(gain, 0) * percent // 100, tp
+        return gain, bonus, tp
 
     @on("Room_OrderTypeSingleModeGameReportTetrisToS")
     async def single_mode_report(self, request: dict) -> None:

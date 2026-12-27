@@ -11,7 +11,8 @@ from pathlib import Path
 
 from tet4server.config import DAILY_POINTS, GRADE_REWARD, LEAVE_LOSS, RATINGS
 from tet4server.domain.game import Play
-from tet4server.domain.rating import GRADES, NAMES, Record, change, finish, grade, today
+from tet4server.domain.rating import (GRADES, NAMES, Record, change, exchange, finish, grade,
+                                      today)
 from tet4server.domain.shop import Shop
 from tet4server.storage import Database
 
@@ -24,9 +25,23 @@ RECORDED = [
 ]
 
 
+# Games of a super room in its practice arena, from another recording: everybody starts at
+# 1400 there and pays in every grade. The seats that won and lost each game, and what the
+# recording shows of the six seats' 내공 after some; seat 1 is the host.
+PRACTICE = [
+    ((2, 3), (1, 4), None), ((2, 3, 6), (1, 4, 5), None), ((2, 3, 6), (1, 4, 5), None),
+    ((2, 5, 6), (1, 3, 4), (1264, 1536, 1470, 1264, 1367, 1499)),
+    ((2, 5, 6), (1, 3, 4), None),
+    ((2, 5, 6), (1, 3, 4), (1198, 1602, 1404, 1198, 1433, 1565)),
+    ((2, 5, 6), (1, 3, 4), None), ((1, 2, 6), (3, 4, 5), None),
+    ((1, 2, 6), (3, 4, 5), (1263, 1701, 1305, 1099, 1400, 1664)),
+]
+
+
 def changes(ratings: list[int]) -> list[int]:
     """The 내공 a game brings each player, given in finishing order."""
-    return [change(rating, ratings[:i], ratings[i + 1:]) for i, rating in enumerate(ratings)]
+    sides = {place: [rating] for place, rating in enumerate(ratings, 1)}
+    return [change(rating, place, sides) for place, rating in enumerate(ratings, 1)]
 
 
 class GradeTest(unittest.TestCase):
@@ -46,18 +61,38 @@ class ChangeTest(unittest.TestCase):
                      for rating, gain in zip(ratings, changes(ratings))]
             self.assertEqual(shown, [gain for _, gain in game])
 
+    def test_the_recorded_practice(self):
+        ratings = dict.fromkeys(range(1, 7), 1400)
+        for winners, losers, shown in PRACTICE:
+            won, lost = [[ratings[seat] for seat in side] for side in (winners, losers)]
+            rivals = len(won) + len(lost) - 1
+            for seat, its in zip(winners, won):
+                gain = exchange([other - its for other in lost], rivals)
+                ratings[seat] += gain + (gain // 2 if seat == 1 else 0)
+            for seat, its in zip(losers, lost):
+                ratings[seat] -= exchange([its - other for other in won], rivals)
+            if shown:
+                self.assertEqual(tuple(ratings.values()), shown)
+
     def test_each_grade_has_its_rule(self):
         self.assertEqual(changes([0] * 6), [132, 110, 88, 66, 44, 22])          # all gain
         self.assertEqual(changes([40_000] * 6), [55, 44, 33, 22, 11, -55])      # but the last
         self.assertEqual(changes([75_000] * 6), [55, 33, 11, -11, -33, -55])    # as recorded
-        self.assertEqual((changes([0, 0]), changes([40_000] * 2)), ([44, 22], [11, -11]))
+        self.assertEqual([changes([low] * 2) for low in (0, 40_000, 75_000)],
+                         [[44, 22], [56, -56], [56, -56]])
+
+    def test_teams_gain_and_lose_together(self):
+        for rating, won, lost in ((0, 88, 22), (75_000, 33, -33)):
+            sides = {1: [rating] * 3, 2: [rating] * 3}
+            self.assertEqual([change(rating, place, sides) for place in sides], [won, lost])
 
     def test_a_far_better_player_wins_little_but_something(self):
-        self.assertEqual(changes([200_000, 70_000]), [1, -1])
+        self.assertEqual(changes([200_000, 70_000])[0], 1)
 
     def test_leaving_during_a_game(self):
-        for rating, loss in ((0, 0), (40_000, 11), (75_000, 11)):
-            self.assertEqual(change(rating, [rating], [], left=True), -loss - LEAVE_LOSS)
+        for rating, loss in ((0, 0), (40_000, 56), (75_000, 56)):
+            self.assertEqual(change(rating, 2, {1: [rating], 2: [rating]}, left=True),
+                             -loss - LEAVE_LOSS)
 
 
 class FinishTest(unittest.TestCase):

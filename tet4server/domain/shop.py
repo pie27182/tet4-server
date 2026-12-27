@@ -5,12 +5,13 @@ items that products put in the inventory (내 아이템), Happy Cubes (해피큐
 import asyncio
 import json
 import logging
+import math
 import random
 import time
 from dataclasses import asdict, dataclass, field, replace
 
-from ..config import (DECORATION_SLOTS, EMBLEM, EXTRA_SLOTS, GIFT_DAYS, HAMMER,
-                      MAX_DECORATION_SLOTS, MAX_QUANTITY, START_POINTS, TITLE)
+from ..config import (DAILY_ROOMS, DECORATION_SLOTS, EMBLEM, EXTRA_SLOTS, GIFT_DAYS, HAMMER,
+                      MAX_DECORATION_SLOTS, MAX_QUANTITY, ROOM_HOSTS, START_POINTS, TITLE)
 from ..storage import Database
 from .goods import FREE, INSTANT, LIMITS, PRODUCTS, Product
 from .rating import Record, Result, today
@@ -56,16 +57,24 @@ class Wallet:
         extra = self.items.get(EXTRA_SLOTS[kind])
         return min(DECORATION_SLOTS * (2 + extra.count if extra else 1), MAX_DECORATION_SLOTS)
 
-    def refusal(self, product: Product, quantity: int) -> str | None:
-        """Why the product is not for this player, if it is not. Each one is tested on the
-        record the one before leaves: a 내공 item may lift a player past its own limit."""
+    @property
+    def rooms_left(self) -> float:
+        """How many rooms the player may still create today: any number with a room-host
+        item."""
+        if any(item in self.items for item in ROOM_HOSTS):
+            return math.inf
+        return DAILY_ROOMS - self.record.on(today()).today_rooms
+
+    def may_have(self, product: Product, quantity: int) -> bool:
+        """Whether the product is for this player. Each one is tested on the record the
+        one before leaves: a 내공 item may lift a player past its own limit."""
         record = self.record
         for code in product.items * quantity:
-            if code in LIMITS and not LIMITS[code][0](record):
-                return LIMITS[code][1]
+            if code in LIMITS and not LIMITS[code](record):
+                return False
             if code in INSTANT:
                 record = INSTANT[code](record)
-        return None
+        return True
 
     def add(self, product: Product, quantity: int, now: float) -> None:
         for code in product.items * quantity:
@@ -153,35 +162,33 @@ class Shop:
         return result
 
     async def buy(self, member_id: bytes, code: str, quantity: int,
-                  receiver: bytes | None = None, message: bytes = b"") -> str | None:
-        """Buy `quantity` of a product with TP, for the player or as gifts for `receiver`.
-        None when bought, else why not, in the words the client shows."""
+                  receiver: bytes | None = None, message: bytes = b"") -> bool:
+        """Buy `quantity` of a product with TP, for the player or as gifts for `receiver`,
+        if there are such a product and receiver, enough TP, and it is for the player."""
         product = PRODUCTS.get(code)
-        if product is None or not 1 <= quantity <= MAX_QUANTITY:
-            return "판매하지 않는 상품입니다."
-        if receiver is not None and await self.find(receiver) is None:
-            return "잘못된 닉네임입니다.\n다시 확인하고 입력해 주세요."
+        if (product is None or not 1 <= quantity <= MAX_QUANTITY
+                or receiver is not None and await self.find(receiver) is None):
+            return False
 
-        def pay(wallet: Wallet) -> str | None:
-            if wallet.points < product.price * quantity:
-                return "TP가 부족합니다."
-            if receiver is None:
-                if refusal := wallet.refusal(product, quantity):
-                    return refusal
-                wallet.add(product, quantity, time.time())
+        def pay(wallet: Wallet) -> bool:
+            if (wallet.points < product.price * quantity
+                    or receiver is None and not wallet.may_have(product, quantity)):
+                return False
             wallet.points -= product.price * quantity
-            return None
+            if receiver is None:
+                wallet.add(product, quantity, time.time())
+            return True
 
         def give(wallet: Wallet) -> None:
             for _ in range(quantity):
                 wallet.give(code, member_id.decode("latin-1"), message.decode("latin-1"))
 
-        error = await self._change(member_id, pay)
-        if error is None:
+        bought = await self._change(member_id, pay)
+        if bought:
             log.info("%r bought %d x %s", member_id, quantity, code)
             if receiver is not None:
                 await self._change(receiver, give)
-        return error
+        return bought
 
     async def find(self, member_id: bytes) -> Wallet | None:
         """The wallet of any player, in the channel or not, if there is such a player: one
@@ -213,18 +220,16 @@ class Shop:
             return wallet.give(prize, member_id.decode("latin-1"))
         return await self._change(member_id, strike)
 
-    async def use_gift(self, member_id: bytes, gift_id: int) -> str | None:
-        """Put a gift to use. None when done, else why not."""
-        def use(wallet: Wallet) -> str | None:
+    async def use_gift(self, member_id: bytes, gift_id: int) -> bool:
+        """Put a gift to use, if the player has it and it is for the player."""
+        def use(wallet: Wallet) -> bool:
             gift = next((g for g in wallet.gifts if g.id == gift_id), None)
-            if gift is None:
-                return "선물함에 없는 아이템입니다."
-            product = PRODUCTS.get(gift.code) or FREE[gift.code]
-            if refusal := wallet.refusal(product, 1):
-                return refusal
+            product = gift and (PRODUCTS.get(gift.code) or FREE[gift.code])
+            if not product or not wallet.may_have(product, 1):
+                return False
             wallet.gifts.remove(gift)
             wallet.add(product, 1, time.time())
-            return None
+            return True
         return await self._change(member_id, use)
 
     async def show(self, member_id: bytes, emblem: str, title: str) -> bool:
@@ -268,10 +273,11 @@ class Shop:
         return await self._change(member_id, settle)
 
     async def count_room(self, member_id: bytes) -> None:
-        """A player created a room today."""
+        """A player created a room: one of the day's, without a room-host item."""
         def count(wallet: Wallet) -> None:
-            record = wallet.record.on(today())
-            wallet.record = replace(record, today_rooms=record.today_rooms + 1)
+            if wallet.rooms_left < math.inf:
+                record = wallet.record.on(today())
+                wallet.record = replace(record, today_rooms=record.today_rooms + 1)
         await self._change(member_id, count)
 
 

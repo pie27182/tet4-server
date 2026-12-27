@@ -5,12 +5,14 @@ and shows the prices here.
 A product code is P, a kind letter, 0, two letters, a five-digit number and a period;
 the item it puts in the inventory is T and the same five digits, so PU0HT10003D007 is
 seven days of T10003 (plus room host). Periods: Dnnn days, Hnnn hours, Cnnn uses; D000
-and U000 never run out. The two letters are HT or TT for what is sold and FT for what is
-given free.
+and U000 never run out. The two letters say what the original asked for it: HT is 한코인
+(Hangame's coins, bought with money), TT is TP, FT is given free. Here everything is sold
+for TP, at the original's number.
 """
 from dataclasses import dataclass, replace
 
 from ..config import RATINGS
+from .missions import MISSION_OF, MISSIONS
 
 # The shop's tabs, each a board of product groups: room-host tickets and clubs, items
 # for the game, emblems and titles.
@@ -141,9 +143,9 @@ class Product:
 
     @property
     def gift(self) -> bool:
-        """Whether the shop offers it as a gift too: not the clubs (PM) and the slots (PI),
-        which are for the player alone."""
-        return self.group[1] not in "MI"
+        """Whether the shop offers it as a gift too. The client's gift window counts in
+        한코인, so what the original sold for TP (TT) was not; nor, here, are the clubs."""
+        return self.group[3:5] == "HT" and self.group[1] != "M"
 
     @property
     def seconds(self) -> float | None:
@@ -169,14 +171,12 @@ INSTANT = {
     "T10016": lambda r: replace(r, wins=0, losses=0, streak=0, best_streak=0, max_combo=0,
                                 speed=0.0, attack_speed=0.0, measured=0),
 }
-# Items for some players only: the test on a player's record, and the refusal. The client
-# checks the same before it asks (Tet4.exe 0x00543D20).
-UP_TO_MAWANG = (lambda r: r.grade <= 21, "마왕 이하의 등급에서만 구매할 수 있습니다.")
-BELOW_CHOIN = (lambda r: r.grade < 16, "초인 등급 미만에서만 구매할 수 있습니다.")
-JEOLDAESIN = (lambda r: r.grade == 25, "절대신 등급에서만 구매할 수 있습니다.")
+# Items for some players only: the test on a player's record. The client tests the same
+# before it asks and says why not (Tet4.exe 0x00543D20).
 LIMITS = {
-    "T10017": UP_TO_MAWANG, "T10018": UP_TO_MAWANG, "T30060": UP_TO_MAWANG,
-    "T10021": BELOW_CHOIN, "T10022": BELOW_CHOIN,
-    "T20053": JEOLDAESIN, "T30056": JEOLDAESIN,
-    "T20054": (lambda r: r.losses >= 100, "100패 이상만 구매할 수 있습니다."),
+    **dict.fromkeys(("T10017", "T10018", "T30060"), lambda r: r.grade <= 21),   # up to 마왕
+    **dict.fromkeys(("T10021", "T10022"), lambda r: r.grade < 16),              # below 초인
+    **dict.fromkeys(("T20053", "T30056"), lambda r: r.grade == 25),             # 절대신
+    "T20054": lambda r: r.losses >= 100,
+    **{item: MISSIONS[number].done for item, number in MISSION_OF.items()},
 }

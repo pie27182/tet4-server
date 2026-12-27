@@ -1,15 +1,15 @@
 """내공, the multiplayer rating, its grades (등급) and a player's record (전적).
 
-In a game every two players exchange 내공: the one placed behind pays the one placed
-ahead. What of it a player gains and loses depends on its grade, the band of the client's
-own table (Tet4.exe 0x00643838) that its 내공 falls in. The client is sent both: it draws
-medals and names by the grade, and the progress bars from the 내공 within the grade's band.
+In a game the players placed behind pay 내공 to those placed ahead. What of it a player
+gains and loses depends on its grade, the band of the client's own table (Tet4.exe
+0x00643838) that its 내공 falls in. The client is sent both: it draws medals and names by
+the grade, and the progress bars from the 내공 within the grade's band.
 """
 import time
 from bisect import bisect_right
 from dataclasses import dataclass, replace
 
-from ..config import DAILY_POINTS, GRADE_REWARD, LEAVE_LOSS, RATINGS
+from ..config import DAILY_POINTS, GRADE_REWARD, LEAVE_LOSS, PLACE_RATING, RATINGS
 
 # (name, lowest 내공), by grade index.
 GRADES = (
@@ -66,26 +66,32 @@ class Record:
         return grade(self.rating)
 
 
-def exchange(winner: int, loser: int) -> int:
-    """The 내공 that the lower placed of two players, the loser, pays the winner: 11 between
-    equals, and one more or less for every 5200 that the loser had more or less (measured
-    in two games of the original, PROTOCOL.md 10.4), but at least 1."""
-    return max((182_000 + 3 * (loser - winner)) // 15_600, 1)
+def exchange(leads: list[int], rivals: int) -> int:
+    """The 내공 that passes between a player and a side placed behind or ahead of it, from
+    how much more 내공 the loser had than the winner, for each player of that side: 55.6
+    each between equals, one more for every 912, shared among the `rivals` that every
+    player of the game has. It gives all the numbers that two recordings of the original
+    show (PROTOCOL.md 10.4)."""
+    return max(round(sum(55.6 + lead / 912 for lead in leads) / rivals), 1)
 
 
-def change(rating: int, ahead: list[int], behind: list[int], left: bool = False) -> int:
-    """The 내공 a game brings a player with this 내공, from that of the players placed ahead
-    of it and behind it, by the rule the client's notice gives for its grade: 초보 to 고수
-    gain at every place, 영웅 to 초인 lose only in the last place, and from 패왕 on every
-    game both gives and takes. Who left during the game gains nothing and loses more."""
-    gain = sum(exchange(rating, other) for other in behind)
-    loss = sum(exchange(other, rating) for other in ahead)
+def change(rating: int, place: int, sides: dict[int, list[int]], left: bool = False) -> int:
+    """The 내공 a game brings a player with this 내공 whose side took this place, from the
+    내공 of every side's players, by place. The client's notice gives a rule for each grade:
+    초보 to 고수 gain at every place, 영웅 to 초인 lose only in the last place, and from 패왕
+    on every game both gives and takes. Who left during the game gains nothing and loses
+    more."""
+    ahead = [side for its, side in sides.items() if its < place]
+    behind = [side for its, side in sides.items() if its > place]
+    rivals = sum(map(len, sides.values())) - 1
+    gain = sum(exchange([other - rating for other in side], rivals) for side in behind)
+    loss = sum(exchange([rating - other for other in side], rivals) for side in ahead)
     if grade(rating) >= OVERLORD:
         total = gain - loss
     elif grade(rating) >= HERO:
         total = gain or -loss
     else:
-        total = 2 * (gain + exchange(0, 0))
+        total = PLACE_RATING * (1 + sum(map(len, behind)))
     return min(total, 0) - LEAVE_LOSS if left else total
 
 

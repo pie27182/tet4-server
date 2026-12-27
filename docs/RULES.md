@@ -1,0 +1,149 @@
+# Rules
+
+What the server decides, whatever client the players have. The code is in
+[`tet4server/rules/`](../tet4server/rules), the numbers are in
+[`settings.py`](../tet4server/settings.py).
+
+Every rule says where it comes from:
+
+- **client**: its code, texts or pictures tell it;
+- **video**: recordings of the original show it;
+- **ours**: nothing found tells how the original did it.
+
+## Players
+
+- An account has a name, a password and a gender. Its player has a nickname, which is what others
+  see: 4 to 12 bytes of letters, digits and Hangul, a syllable being two. *client*
+- A player is in one place only: another login ends the first. *ours*
+- A new player has 1,000 TP (*client*: what Season 2 gave everyone) and 0 내공 (*video*).
+
+## Rooms
+
+- A channel has 100 rooms of up to six seats. *client* It takes 300 players. *ours*
+- A player may create 7 rooms a day, and any number with one of the items T10003, T10006 and
+  T10014. *client*
+- Who created the room is its host. When the host leaves, the next seat is. *ours*
+- Who was sent away by the host cannot come back into the room. *client*
+
+## Games
+
+| Mode | Who wins |
+|---|---|
+| items (아이템전), no items (노템전), survival (서바이벌) | the last one in |
+| race (레이스) | who first clears the blocks that are the goal |
+| painting (페인팅) | who has most of the picture when somebody finished it or the time is up |
+
+It takes two sides: a team, or a player without one. *client* A game that is over within 3 seconds,
+before the client asks whether it counts, does not. *ours*
+
+**Places.** The client judges for itself while the game lasts, and the server's result has to agree
+with it. *client*
+
+- Whoever went out later is ahead.
+- When somebody finished a race, those still playing are ahead of those who were out, by blocks
+  cleared. If nobody did, it goes by who was out.
+- A painting goes by whole percents, then by whole seconds, then by pieces skipped.
+- A team has the place of its best member; in a finished race its members' blocks are added up.
+- Equal results share a place, and the next one follows without a gap: 1, 2, 2, 3.
+
+First place is a win, for a whole team too, and any other a loss. *ours* The figures of a game (lines,
+speed, combo …) are those that the player's client reports.
+
+## 내공 and grades
+
+내공 is a number from 0 to 299,999, and stands for one of 26 grades. *client*
+
+| | from | | from | | from |
+|---|---|---|---|---|---|
+| 초보 | 0 | 고수(중) | 22,000 | 초인(중) | 57,600 |
+| 평민(하) | 1,000 | 고수(상) | 26,000 | 초인(상) | 63,500 |
+| 평민(중) | 3,500 | 영웅(하) | 30,000 | 패왕 | 70,000 |
+| 평민(상) | 6,000 | 영웅(중) | 32,000 | 제왕 | 71,000 |
+| 중수(하) | 8,700 | 영웅(상) | 35,400 | 마왕 | 72,000 |
+| 중수(중) | 11,600 | 지존(하) | 39,000 | 초급신 | 73,000 |
+| 중수(상) | 14,800 | 지존(중) | 42,800 | 중급신 | 74,000 |
+| 고수(하) | 18,300 | 지존(상) | 47,200 | 상급신 | 76,000 |
+| | | 초인(하) | 52,200 | 절대신 | 80,000 |
+
+What a game brings depends on the grade. *client*
+
+- **초보 to 고수** win in every place. How much is *ours*: 22, and 22 more for each player behind.
+- **영웅 to 초인** win from those behind; only the last place loses.
+- **패왕 and above** win from those behind and lose to those ahead.
+
+What passes between a player and a side ahead or behind (a team, or another player), with N players
+in the game and the sum going over that side's players: *video*
+
+```
+max(1, round(sum(55.6 + (the loser's 내공 - the winner's) / 912) / (N - 1)))
+```
+
+That is 11 for each pair of six equal players, and 33 between two equal teams of three. It gives all
+30 results that two recordings show
+([1](https://www.youtube.com/watch?v=oXihc5tuE4M), [2](https://www.youtube.com/watch?v=v_4iwqAFT1M)).
+
+- The host wins 20% more with the item T10003, 50% more with T10006. *client*
+- T10021 and T10022 double what a game brings (*client*), the host's part excepted (*ours*).
+- Leaving a game counts as a loss, wins nothing and costs 50 more. *client*, the number *ours*
+
+## TP
+
+- A game brings 10 TP, and 10 more for each player behind. *ours*
+- The host has 10 more with T10003 or T10006. *client*, the number *ours*
+- The emblem T20039, when shown, brings 5% more. *client*
+- After 2,000 TP in a day a game brings 1. *client*
+- A grade reached for the first time brings 100. *client*, the number *ours*
+
+## Records
+
+- Wins, losses, the best win streak, the best combo, the best grade.
+- Two averages, of lines a minute (평속) over the last 100 games and of lines sent a minute (공속) over
+  the last 10. Only games without items in which the player cleared five lines count. *client*
+- **Single Mode** keeps the five best results of each mode with their days: Marathon and Ultra by
+  score, 40 lines by time, if they were cleared. A player's rank goes by the best result among
+  everyone's.
+
+## Missions
+
+A mission opens an emblem and a title in the shop. The client's pictures tell the goals of these four:
+
+| Goal | Opens |
+|---|---|
+| a combo of 10 | T20017, T30004 |
+| a combo of 13 | T20016, T30003 |
+| 1,000 wins | T20020, T30008 |
+| 10,000 wins | T20019, T30007 |
+
+## The shop
+
+Products, prices and what is in them are in [`goods.txt`](../tet4server/rules/goods.txt), by the
+client's own catalogue; the original's second currency is TP here. An item lasts for a time, has a
+number of uses, or lasts for ever.
+
+| Item | |
+|---|---|
+| T10003, T10006 | the host's room is a plus or a super room: any number a day, more 내공 and TP; for all in it the client allows more holds |
+| T10014 | any number of rooms a day |
+| T10004, T10005 | hold as often as one likes; see all six next pieces instead of two |
+| T10008 | rooms with a password (so do T10003 and T10006) |
+| T10016, T10019 | at once: a new record; 내공 back to 0. The best grade stays |
+| T10017, T10018 | at once: 1,000 or 2,000 내공, for grades up to 마왕 |
+| T10020 | one change of the nickname |
+| T10021, T10022 | twice the 내공 for some hours or days, for grades below 초인 |
+| T10015 | a hammer: opens one Happy Cube |
+| T90002, T90003 | four more slots for emblems or titles; everyone has 4, and 40 are the most |
+| T20…, T30… | emblems (엠블럼) and titles (호칭), some for men or for women only |
+
+**Gifts.** What the original sold for real money, but for the clubs, may be given to another player. It
+waits in the receiver's gift box for up to a year. *client*
+
+**Happy Cubes** (해피큐브). A player may win one in a game. A hammer opens it, and the prize goes to the
+gift box. The prizes are the client's; the dearer, the rarer is *ours*.
+
+## Not known
+
+What the original did and nothing found so far tells: the 내공 for grades below 영웅; TP by place; the
+bonus for speed; the goals of the missions for T20014, T20015, T20018, T20021 and T20022 (they are
+sold without one); the odds of a Happy Cube's prizes. Recordings of
+[2013](https://www.youtube.com/watch?v=kCukE5DYaWM) show far larger gains of 내공 than the formula
+gives, by a rule that cannot be read from them.

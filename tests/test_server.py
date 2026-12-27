@@ -1,250 +1,570 @@
-"""End to end: a scripted client walks the observed login and Single Mode sequence
-against the real listeners, over TCP, with the client's side of the cipher; and the
-Single Mode records behind it."""
+"""The server as the clients meet it: accounts, the lobby, rooms, games and the shop."""
 import asyncio
-import json
-import random
-import tempfile
 import unittest
-from pathlib import Path
+from dataclasses import replace
+from unittest import mock
 
-from tet4server.domain.records import GameReport, Records, Standing
-from tet4server.protocol import cipher, codec
-from tet4server.protocol.codec import Message, pack
-from tet4server.protocol.session import MAGIC
-from tet4server.protocol.wire import frame, read_frame
-from tet4server.server import Ports, Services
-from tet4server.storage import Database
+from tet4server.client import channel
+from tet4server.client.codec import U32, Message, pack
+from tet4server.client.connection import read_frame
+from tet4server.client.players import FAILED
+from tet4server.rules import match
+from tet4server.rules.profile import Item, Record
+from tet4server.settings import (DAILY_POINTS, DAILY_ROOMS, DIRECTORY_PORT, FAILED_LOGINS,
+                                 LEAVE_LOSS, START_POINTS)
 
-from tests.support import TIMEOUT, Player, SecureClient
-from tests.test_directory import SELECT_COMMON
-
-MEMBER = b"tester"
-
-# CreateRoomToS as the client sent it after the Single Mode button: the room title
-# (CP949), empty options, k200e "G".
-TITLE = bytes.fromhex("c7e0bab9c7d120c7cfb7e7b5c7bcbcbfe4")
-CREATE_ROOM_CAPTURED = bytes.fromhex(
-    "0ca9895a0000000474657374000000000000000000000011" + TITLE.hex()
-    + "0000000000000000000000000000000147000000000000000454455434000000000000000131")
-# ExitRoomToS as the client sent it (the exit button).
-EXIT_ROOM_CAPTURED = bytes.fromhex("0510821a0000000000000000000000047465737400000000")
+from .support import SOCKETS, TIMEOUT, ServerTest, Socket
 
 
-class RecordTest(unittest.IsolatedAsyncioTestCase):
-    async def play(self, records: Records, games, member: bytes = MEMBER) -> None:
-        for mode, value, completed in games:
-            await records.add_game(GameReport(member, mode, value, completed))
-
-    async def test_best_five_per_mode(self):
-        records = Records()
-        await self.play(records, [(0, 300, True), (0, 100, True), (0, 200, True), (0, 50, True),
-                                  (0, 50, True), (0, 40, True), (1, 9000, True),
-                                  (1, 7000, True), (1, 5000, False), (2, 0, True)])
-        marathon, forty, ultra = (records.standing(MEMBER, mode) for mode in range(3))
-        self.assertEqual([v for v, _ in marathon.top], [300, 200, 100, 50, 50])
-        self.assertEqual([v for v, _ in forty.top], [7000, 9000])  # lower is better
-        self.assertEqual((marathon.plays, forty.plays, ultra.plays), (6, 3, 1))
-        self.assertEqual((ultra.top, ultra.rank), ([], 0))
-        self.assertEqual(records.standing(b"other", 0), Standing([], 0, 0, 1))
-
-    async def test_rank_among_players(self):
-        records = Records()
-        await self.play(records, [(0, 500, True), (1, 4000, True)], member=b"first")
-        await self.play(records, [(0, 300, True), (1, 3000, True)])
-        self.assertEqual(records.standing(MEMBER, 0)[2:], (2, 2))
-        self.assertEqual(records.standing(MEMBER, 1)[2:], (1, 2))
-
-    async def test_ranks_match_a_full_sort(self):
-        # Ranks come from sorted bests; they must agree with ranking everyone directly,
-        # ties included, also when a player's best improves.
-        rng, records, best = random.Random(7), Records(), {}
-        for _ in range(400):
-            member, mode = b"p%d" % rng.randrange(60), rng.choice((0, 1))
-            value = rng.randrange(1, 40) * 100
-            await records.add_game(GameReport(member, mode, value, True))
-            old = best.get((member, mode))
-            best[(member, mode)] = value if old is None else (
-                min(old, value) if mode == 1 else max(old, value))
-        for (member, mode), value in best.items():
-            others = [v for (_, m), v in best.items() if m == mode]
-            better = sum(v < value if mode == 1 else v > value for v in others)
-            self.assertEqual(records.standing(member, mode)[2:], (better + 1, len(others)))
-
-    async def test_records_survive_in_the_database(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            db = Database(Path(tmp) / "tet4.db")
-            await self.play(Records(db), [(0, 300, True), (1, 7000, False)])
-            again = Records(db)
-            marathon = again.standing(MEMBER, 0)
-            self.assertEqual(([v for v, _ in marathon.top], marathon.plays), ([300], 1))
-            self.assertEqual(again.standing(MEMBER, 1).plays, 1)
-            db.close()
+class FrontTest(ServerTest):
+    async def test_the_directory(self):
+        await self.player("alice")
+        reader, writer = await asyncio.open_connection(self.host, DIRECTORY_PORT)
+        self.addCleanup(writer.close)
+        request = pack("CDS_ReqSelect", transaction=1, table="COMMON").body
+        writer.write(U32.pack(len(request)) + request)
+        reply = Message(None, await asyncio.wait_for(read_frame(reader), TIMEOUT)).fields()
+        self.assertEqual((reply.transaction, reply.error, len(reply.columns)), (1, 0, 9))
+        self.assertEqual(reply.rows, [["TET4", "0015A", "TET40015A001", self.host, "15001",
+                                       "자유서버1", "300", "100", "1"]])
 
 
-class ServiceTest(unittest.IsolatedAsyncioTestCase):
-    async def asyncSetUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.trace = Path(tmp.name) / "trace.jsonl"
-        self.services = await Services(ports=Ports(0, 0, 0, 0, 0), trace=self.trace).start()
-        self.addAsyncCleanup(self.services.close)
-        self.ports = self.services.ports
+class AccountTest(ServerTest):
+    async def test_register_and_log_in(self):
+        alice = dict(name="alice", password="correct horse")
+        self.assertEqual(len((await self.account(op="register", **alice))["ticket"]), 32)
+        for request, error in (
+                (dict(op="register", **alice), "name taken"),
+                (dict(op="register", name="Al", password="correct horse"),
+                 "name: 3 to 12 of a-z, 0-9 and _"),
+                (dict(op="register", name="bobby", password="short"),
+                 "password: 8 to 128 characters"),
+                (dict(op="login", name="alice", password="wrong"), "wrong name or password"),
+                (dict(op="login", name="nobody", password="wrong"), "wrong name or password"),
+                (dict(op="login", name="alice", password=5), "bad request"),
+                (dict(op="quit"), "bad request"), ("quit", "bad request")):
+            with self.subTest(request):
+                reply = await self.account(**request) if isinstance(request, dict) else None
+                self.assertEqual(reply or dict(ok=False, error=error), dict(ok=False, error=error))
+        self.assertTrue((await self.account(op="login", **alice))["ok"])
 
-    async def plain_request(self, port: int, body: bytes) -> bytes:
-        reader, writer = await asyncio.open_connection("127.0.0.1", port)
-        try:
-            writer.write(frame(body))
-            return await asyncio.wait_for(read_frame(reader), TIMEOUT)
-        finally:
-            writer.close()
-            await writer.wait_closed()
+    async def test_failed_logins_are_limited(self):
+        for _ in range(FAILED_LOGINS):
+            await self.account(op="login", name="alice", password="guess")
+        reply = await self.account(op="register", name="alice", password="correct horse")
+        self.assertEqual(reply["error"], "too many attempts, wait a minute")
 
-    async def listed_rooms(self, player: Player) -> list[int]:
-        """The numbers of the room list's slots that hold a room."""
-        await player.channel.send(pack("Channel_GetRoomListToS", game_id=b"TET4"))
-        reply = await player.until(player.channel, "Channel_GetRoomListToC")
-        self.assertEqual(reply["room_count"], len(reply["rooms"]))
-        return [room["room"] for room in reply["rooms"] if room["state"]]
+    async def test_a_ticket_and_a_nickname(self):
+        ticket = (await self.account(op="register", name="alice", password="test-pass-1"))["ticket"]
+        socket = await Socket.connect(self, SOCKETS[0])
+        socket.say("AuthToS", key=dict(member="alice"), ticket="A" * 32)
+        self.assertEqual((await socket.hear("AuthToC")).login_result, 1)
+        self.assertTrue(await socket.is_closed())
 
-    async def test_directory_announces_the_bound_channel_port(self):
-        tpack = await self.plain_request(self.ports.tpack, pack(
-            "TPack_AuthSessionToS", method=b"TPACK::Connector::Impl::Connector::AuthSession",
-            context=1).body)
-        self.assertEqual(codec.unpack("TPack_AuthSessionToC", tpack)["context"], 1)
-        reply = codec.unpack("CDS_AnsSelect", await self.plain_request(self.ports.cds,
-                                                                       SELECT_COMMON))
-        self.assertEqual(reply["rows"][0][3:5], [b"127.0.0.1", str(self.ports.channel).encode()])
+        await self.player("bobby", "Bobby")
+        socket = await Socket.connect(self, SOCKETS[0])
+        socket.say("AuthToS", key=dict(member="alice"), ticket=ticket)
+        await socket.hear("AuthToC")
+        socket.say("Channel_GetUserIdByMemberIdToS", member="alice")
+        self.assertEqual((await socket.hear("Channel_GetUserIdToC")).login_result, 20005)
+        socket.say("Channel_EnterChannelByUserIdToS", member="alice")       # not without one
+        results = []
+        for name in ("Bobby", "a-b-c", "abc", "가나다라마바사", "테트"):
+            socket.say("Channel_CheckUserIdToS", member=name)
+            results.append((await socket.hear("Channel_CheckUserIdToC")).result)
+        self.assertEqual(results, [1, 1, 1, 1, 0])
+        for name, result in (("Bobby", 1), ("테트zed", 0)):
+            socket.say("Channel_MakeUserIdToS", member=name)
+            self.assertEqual((await socket.hear("Channel_MakeUserIdToC")).result, result)
+        socket.say("Channel_EnterChannelByUserIdToS", member="테트zed")
+        self.assertEqual((await socket.hear("Channel_GetMemberInfoToC")).member, "테트zed")
 
-    async def test_login_and_single_mode_room(self):
-        player = Player(self, MEMBER, self.ports)
-        await player.enter_channel()
-        channel = player.channel
-        await channel.send(pack("Channel_GetMemberListToS", game_id=b"TET4", channel_id=b"1"))
-        members = await player.until(channel, "Channel_GetMemberListToC")
-        self.assertEqual([m["member"] for m in members["members"]], [MEMBER])
-        self.assertEqual(await self.listed_rooms(player), [])
-        await channel.send(pack("Item_GetItemStateToS", member=MEMBER))
-        await player.message(channel, "Item_GetItemStateToC")
-        await player.message(channel, "Shop_GetShopInfoToC")    # for the lobby's own sales
-
-        # A message without a reply leaves the connection usable.
-        await channel.send(pack("Channel_TicketReissueToS", ticket=b"ticket"))
-
-        # The Single Mode button: AutoEnter (layer 3), then the client creates the room.
-        await channel.send(pack("Room_OrderTypeAutoEnterSingleModeRoomTetrisToS", member=MEMBER,
-                                options=b"N000S", game_id=b"TET4", channel_id=b"1"))
-        reply = await player.until(channel, "Room_OrderTypeAutoEnterSingleModeRoomTetrisToC")
-        self.assertEqual((reply["options"], reply["room"], reply["result"]), (b"N000S", 0, b""))
-        self.assertEqual((reply["game_host"], reply["game_port"]), (b"127.0.0.1", self.ports.game))
-
-        await channel.send(Message(0, CREATE_ROOM_CAPTURED))
-        created = await player.until(channel, "Channel_CreateRoomToC")
-        # Room 1 with the options from AutoEnter and one seat; the game socket.
-        self.assertEqual((created["room"], created["title"], created["options"], created["limit"],
-                          created["k200e"]), (1, TITLE, b"N000S", 1, b"G"))
-        self.assertEqual((created["game_host"], created["game_port"]),
-                         (b"127.0.0.1", self.ports.game))
-        info = await player.until(channel, "Channel_RoomInfoToC")
-        self.assertEqual(info["info"]["room"], 1)
-        # A Single Mode room is the player's own: it stays out of the room list.
-        self.assertEqual(await self.listed_rooms(player), [])
-
-        await player.enter_game(1)
-        game = player.game
-        seated = await player.until(game, "Room_AddMemberToC")
-        self.assertEqual((seated["host"], seated["seat"], seated["member"]), (MEMBER, 0, MEMBER))
-        await game.send(pack("Room_AlterRoomToS"))                 # sent before every game
-        await game.send(pack("Room_StartNewGameToS", k59e=b"v6e"))
-        start = await player.message(game, "Room_StartNewGameToC")
-        # HgCom3's message at layer 0, then (past two empty slots) Tet4.exe's items.
-        generic = pack("Room_StartNewGameToC").body
-        self.assertEqual(start.body[:len(generic) + 8],
-                         generic + codec.pack("LayerAlignment").body * 2)
-        items = codec.unpack("Room_OrderTypeStartNewGameTetrisToC", start.body[len(generic) + 8:])
-        self.assertEqual(items["items"], [dict(member=MEMBER, hold=0, next=0, f3=0, f4=0)])
-
-        # Game over: the reply carries the mode's records, now with this score.
-        await game.send(pack("Room_OrderTypeSingleModeGameReportTetrisToS", member=MEMBER,
-                             mode=0, value=246, completed=1))
-        report = await player.until(game, "Room_OrderTypeSingleModeGameReportTetrisToC")
-        standing = report["standing"]
-        self.assertEqual((report["result"], report["report"]["member"]), (0, MEMBER))
-        self.assertEqual((standing["mode"], standing["rank"], standing["ranked"],
-                          standing["values"], standing["result"], standing["plays"]),
-                         (0, 1, 1, [246, 0, 0, 0, 0], 246, 1))
-        self.assertRegex(standing["dates"][0], rb"^\d{4}\.\d\d\.\d\d$")
-
-        # The exit button: the client leaves once its player is deleted, and the room's
-        # slot is empty again in the player's own room list, the only one it was in.
-        await game.send(Message(0, EXIT_ROOM_CAPTURED))
-        gone = await player.until(game, "Room_DeleteMemberToC")
-        self.assertEqual(gone["member"], MEMBER)
-        freed = (await player.until(channel, "Channel_RoomInfoToC"))["info"]
-        self.assertEqual((freed["room"], freed["state"], freed["title"]), (1, 0, b""))
-
-        await game.close()
-        for _ in range(100):
-            if not self.services.lobby.rooms:
-                break
-            await asyncio.sleep(0.01)
-        self.assertEqual(await self.listed_rooms(player), [])
-
-        records = [json.loads(line) for line in self.trace.read_text().splitlines()]
-        self.assertIn({"service": "channel", "dir": "in", "layer": 3,
-                       "name": "Room_OrderTypeAutoEnterSingleModeRoomTetrisToS"},
-                      [{k: rec[k] for k in ("service", "dir", "layer", "name")} for rec in records])
-
-    async def test_plain_frames_before_the_key_exchange_are_ignored(self):
-        # As captured: EnterRoomToS in the clear, then the share, then the same
-        # EnterRoomToS encrypted. Only the encrypted one may be answered, or the reply
-        # would be taken as part of the server's share. (There is no room 1: the reply
-        # refuses, but it is the reply to the encrypted request.)
-        reader, writer = await asyncio.open_connection("127.0.0.1", self.ports.game)
-        enter = pack("Room_EnterRoomToS", room=1, options=b"N000S", member=MEMBER)
-        writer.write(frame(MAGIC + enter.body))
-        share = cipher.seal_share(cipher.new_share())
-        writer.write(share)
-        server_share = await asyncio.wait_for(reader.readexactly(cipher.SHARE_SIZE), TIMEOUT)
-        game = SecureClient(reader, writer, cipher.master_key(share, server_share))
-        await game.send(enter)
-        reply = await game.receive()
-        self.assertEqual(reply.id, codec.message_id("Room_EnterRoomToC"))
-        await game.close()
-
-    async def test_a_bad_frame_closes_only_that_connection(self):
-        broken = await SecureClient.connect(self.ports.channel)
-        broken.write_frame(b"XXXX" + pack("AuthToS").body)
-        self.assertTrue(await broken.closed())
-        await broken.close()
-        channel = await SecureClient.connect(self.ports.channel)
-        await channel.send(pack("AuthToS"))                       # a short one is fine too
-        self.assertEqual((await channel.receive()).id, codec.message_id("AuthToC"))
-        await channel.close()
+    async def test_logging_in_again_ends_the_older_login(self):
+        older = await self.player("alice")
+        reply = await self.account(op="login", name="alice", password="test-pass-1")
+        newer = type(older)(self, "alice", "alice")
+        await newer.enter_lobby(reply["ticket"])
+        self.assertTrue(await older.lobby.is_closed())
+        newer.lobby.say("Channel_GetMemberListToS")
+        members = (await newer.lobby.hear("Channel_GetMemberListToC")).members
+        self.assertEqual([member.member for member in members], ["alice"])
 
 
-class ChannelProcessTest(unittest.IsolatedAsyncioTestCase):
-    async def test_channels_in_their_own_processes(self):
-        # Two channels, each a process of its own: the directory lists both with the
-        # ports they bound, and counts the players in each.
-        with tempfile.TemporaryDirectory() as tmp:
-            services = await Services(ports=Ports(0, 0, 0, 0, 0), db=Path(tmp) / "tet4.db",
-                                      channels=2).start()
-            self.addAsyncCleanup(services.close)
-            reader, writer = await asyncio.open_connection("127.0.0.1", services.ports.cds)
-            self.addCleanup(writer.close)
-            writer.write(frame(SELECT_COMMON))
-            rows = codec.unpack("CDS_AnsSelect",
-                                await asyncio.wait_for(read_frame(reader), TIMEOUT))["rows"]
-            self.assertEqual([row[2] for row in rows], [b"TET40015A001", b"TET40015A002"])
-            second = int(rows[1][4])
-            self.assertNotEqual(second, int(rows[0][4]))
-            # A secure session with channel 2's process (not logged in: refused, but the
-            # key exchange proves the process serves it).
-            client = await SecureClient.connect(second)
-            self.addAsyncCleanup(client.close)
-            await client.send(pack("AuthToS", key=dict(member=b"x"), ticket=b"no ticket"))
-            self.assertEqual((await client.receive()).id, codec.message_id("AuthToC"))
+class LobbyTest(ServerTest):
+    async def test_players_and_chat(self):
+        alice, bob = await self.player("alice", gender="F"), await self.player("bobby")
+        came = await alice.lobby.hear("Channel_AddMemberToC")
+        self.assertEqual((came.member, came.gender, came.grade_name), ("bobby", "M", "초보"))
+        self.assertEqual((await alice.lobby.hear("Channel_OrderTypeAddMemberTetrisToC"))
+                         .profile.member, "bobby")
+        bob.lobby.say("Channel_GetMemberListToS")
+        listed = await bob.lobby.hear("Channel_GetMemberListToC")
+        self.assertEqual([(each.member, each.gender, each.room) for each in listed.members],
+                         [("alice", "F", 0), ("bobby", "M", 0)])
+        profiles = (await bob.lobby.hear("Channel_OrderTypeGetMemberListTetrisToC")).profiles
+        self.assertEqual([each.member for each in profiles], ["alice", "bobby"])
+
+        alice.lobby.say("Chatting_HanChatStringToS", chat=dict(
+            member="mallory", text=dict(message="안녕")))
+        for player in (alice, bob):
+            heard = (await player.lobby.hear("Chatting_HanChatStringToC")).chat
+            self.assertEqual((heard.member, heard.text.message), ("alice", "안녕"))
+
+        bob.lobby.close()
+        self.assertEqual((await alice.lobby.hear("Channel_DeleteMemberToC")).member, "bobby")
+
+    async def test_who_is_no_longer_here(self):
+        with mock.patch.object(channel, "SILENCE", 0.4):
+            alice, bob, _ = [await self.player(name) for name in ("alice", "bobby", "carol")]
+            self.lobby.database.arrive("carol", 2)              # has logged in to channel 2
+            for _ in range(5):                                  # and bob has hung up
+                channel.call_the_roll(self.lobby)
+                await alice.lobby.hear("Channel_DetectGhostToC")
+                alice.lobby.say("Channel_DetectGhostToS", value=59)
+                await asyncio.sleep(0.15)
+        self.assertEqual(list(self.lobby.players), ["alice"])
+        self.assertTrue(await bob.lobby.is_closed())
+        self.assertEqual(self.lobby.database.counts(), {1: 1, 2: 1})
+
+    async def test_the_lobby_opens(self):
+        alice = await self.player("alice")
+        alice.lobby.say("Item_GetItemStateToS", member="alice")
+        await alice.lobby.hear("Item_GetItemStateToC")
+        goods = await alice.lobby.hear("Shop_GetShopInfoToC")       # a second later
+        self.assertEqual([board.code for board in goods.boards], ["BDT001", "BDT002", "BDT003"])
+
+    async def test_a_report_is_kept_for_the_operators(self):
+        alice = await self.player("alice")
+        for reason in ("abuse", "again"):           # two in ten seconds: only the first
+            alice.lobby.say("Channel_ComplaintSvcKorToS", reported="bobby", reason=reason,
+                            chat=[dict(member="bobby", time="12:00", text="욕")])
+        alice.lobby.say("Channel_GetRoomListToS")
+        await alice.lobby.hear("Channel_GetRoomListToC")
+        kept, = self.lobby.database.db.execute("SELECT * FROM reports").fetchall()
+        self.assertEqual(kept[1:5], (1, "alice", "bobby", "abuse"))
+        self.assertIn("12:00", kept[5])
+
+    async def test_a_broken_message_hurts_nobody_else(self):
+        alice, bob = await self.player("alice"), await self.player("bobby")
+        with self.assertLogs("tet4", "ERROR"):
+            alice.lobby.send(Message(0, pack("Channel_GameJoinRoomToS", member="x").body[:-6]))
+            alice.lobby.say("Channel_GetRoomListToS")
+            await alice.lobby.hear("Channel_GetRoomListToC")
+        alice.lobby.writer.write(b"garbage" * 10)
+        self.assertTrue(await alice.lobby.is_closed())
+        self.assertEqual((await bob.lobby.hear("Channel_DeleteMemberToC")).member, "alice")
+
+
+class RoomTest(ServerTest):
+    async def test_create_join_and_leave(self):
+        alice, bob = await self.player("alice"), await self.player("bobby")
+        await alice.create_room("versus", password="pw")
+        info = (await bob.lobby.hear("Channel_RoomInfoToC")).info
+        self.assertEqual((info.room, info.title, info.private, info.creator, info.limit),
+                         (1, "versus", 1, "alice", 2))
+        seat = await alice.room.hear("Room_AddMemberToC")
+        self.assertEqual((seat.member, seat.seat, seat.host, seat.role),
+                         ("alice", 0, "alice", "v4e"))
+
+        for room, password, error in ((7, "", ""), (1, "no", "비밀번호가 틀렸습니다.")):
+            bob.lobby.say("Channel_GameJoinRoomToS", room=room, password=password)
+            refused = await bob.lobby.hear("Channel_GameJoinRoomToC")
+            self.assertEqual((refused.result, refused.error), (FAILED, error))
+        await bob.join_room(1, "pw")
+        self.assertEqual([(await bob.room.hear("Room_AddMemberToC")).member for _ in range(2)],
+                         ["alice", "bobby"])
+        self.assertEqual((await alice.room.hear("Room_AddMemberToC")).member, "bobby")
+        bob.lobby.say("Channel_GetRoomListToS")
+        listed = await bob.lobby.hear("Channel_GetRoomListToC")
+        self.assertEqual((listed.room_count, len(listed.rooms), listed.rooms[0].state,
+                          listed.rooms[1].state), (100, 100, 5, 0))         # full, free
+        self.assertEqual([(each.member, each.seat) for each in listed.rooms[0].players],
+                         [("alice", 0), ("bobby", 1)])
+
+        carol = await self.player("carol")
+        carol.lobby.say("Channel_GameJoinRoomToS", room=1, password="pw")
+        self.assertEqual((await carol.lobby.hear("Channel_GameJoinRoomToC")).result, FAILED)
+
+        alice.room.say("Chatting_ChatStringToS", role="v4e", member="alice", k41e="hello")
+        self.assertEqual((await bob.room.hear("Chatting_ChatStringToC")).k41e, "hello")
+        alice.room.say("Room_AlterRoomToS", title="other", options="N000MNN00000")
+        changed = (await bob.room.hear("Room_GetRoomInfoToC")).info
+        self.assertEqual((changed.title, changed.options), ("other", "N000MNN00000"))
+
+        alice.room.say("Room_ExitRoomToS")                      # bob is the host then
+        for player in (alice, bob):
+            gone = await player.room.hear("Room_DeleteMemberToC")
+            self.assertEqual((gone.member, gone.host), ("alice", "bobby"))
+        bob.room.close()
+        while (await carol.lobby.hear("Channel_RoomInfoToC")).info.state:
+            pass                                                # until the room is gone
+        self.assertEqual(self.lobby.rooms, {})
+
+    async def test_nobody_gets_in_by_the_game_socket_alone(self):
+        alice, _ = await self.player("alice"), await self.player("bobby")
+        await alice.create_room()
+        for name in ("bobby", "nobody", "alice"):
+            socket = await Socket.connect(self, SOCKETS[1])
+            socket.say("Room_EnterRoomToS", room=1, member=name)
+            self.assertEqual((await socket.hear("Room_EnterRoomToC")).result, FAILED)
+            self.assertTrue(await socket.is_closed())
+
+    async def test_an_older_connections_message_before_the_shares(self):
+        alice = await self.player("alice")
+        reader, writer = await asyncio.open_connection(self.host, SOCKETS[1])
+        body = b"XLBP" + pack("Room_EnterRoomToS", room=1, member="alice").body
+        writer.write(U32.pack(len(body)) + body + bytes(48))
+        self.assertEqual(len(await asyncio.wait_for(reader.readexactly(48), TIMEOUT)), 48)
+        writer.close()
+        self.assertEqual(alice.name, "alice")
+
+    async def test_rooms_a_day(self):
+        alice = await self.player("alice")
+        for _ in range(DAILY_ROOMS):
+            await alice.create_room()
+            alice.room.say("Room_ExitRoomToS")
+            await alice.room.hear("Room_DeleteMemberToC")
+        alice.lobby.say("Channel_AutoEnterRoomToS", room=0xFFFFFFFF, title="one more",
+                        options="Y000MNN", limit=2)
+        self.assertEqual((await alice.lobby.hear("Channel_CreateRoomToC")).result, "v2e")
+        self.change(alice, items={"T10014": Item(end=9e9)})
+        await alice.create_room()                               # with a room host item
+
+    async def test_a_room_that_its_creator_never_enters(self):
+        alice = await self.player("alice")
+        for name, number in (("Channel_AutoEnterRoomToS", 0xFFFFFFFF),
+                             ("Channel_CreateRoomToS", 5)):     # in a place of its choice
+            alice.lobby.say(name, room=number, title="gone", options="Y000MNN", limit=2)
+            created = await alice.lobby.hear("Channel_CreateRoomToC")
+        self.assertEqual((created.room, list(self.lobby.rooms)), (5, [5]))
+        alice.lobby.close()
+        bob = await self.player("bobby")
+        bob.lobby.say("Channel_GetRoomListToS")
+        listed = await bob.lobby.hear("Channel_GetRoomListToC")
+        self.assertEqual([room.room for room in listed.rooms if room.state], [])
+
+    async def test_invitations(self):
+        alice, bob = await self.player("alice"), await self.player("bobby")
+        await alice.create_room("come", password="1234")
+        alice.lobby.say("Channel_InviteGameToMemberToS", target="bobby", message="play?")
+        asked = await bob.lobby.hear("Channel_InviteGameToMemberToC")
+        self.assertEqual((asked.member, asked.room, asked.message, asked.password),
+                         ("alice", 1, "play?", "1234"))
+        bob.lobby.say("Channel_ResponseInviteGameToS", member="bobby", inviter="alice")
+        alice.lobby.say("Channel_InviteGameToMemberToS", target="nobody")
+        for name, answer in (("bobby", 0), ("nobody", 1)):
+            reply = await alice.lobby.hear("Channel_ResponseInviteGameToC")
+            self.assertEqual((reply.member, reply.answer), (name, answer))
+
+    async def test_the_host_sends_a_member_away(self):
+        alice, bob = await self.in_room("alice", "bobby")
+        bob.room.say("Room_ReqBanishMemberToS", member="alice")         # not the host
+        alice.room.say("Room_ReqBanishMemberToS", member="bobby")
+        self.assertEqual((await bob.room.hear("Room_ReqBanishMemberToC")).member, "bobby")
+        for player in (alice, bob):
+            self.assertEqual((await player.room.hear("Room_DeleteMemberToC")).member, "bobby")
+        bob.lobby.say("Channel_GameJoinRoomToS", room=1)                # and keeps it out
+        self.assertEqual((await bob.lobby.hear("Channel_GameJoinRoomToC")).result, FAILED)
+
+    async def test_a_map(self):
+        alice, bob = await self.in_room("alice", "bobby")
+        bob.room.say("Room_OrderTypeMapSetTetrisToS", place=5)          # not the host
+        for place, random in ((4, 0), (0, 1)):
+            alice.room.say("Room_OrderTypeMapSetTetrisToS", place=place, random=random)
+        chosen = [await bob.room.hear("Room_OrderTypeMapSetTetrisToC") for _ in range(2)]
+        self.assertEqual([(each.name, each.random) for each in chosen], [("거북이", 0), ("노맵", 1)])
+        while (await bob.lobby.hear("Channel_RoomInfoToC")).info.options != "Y000MNN00400":
+            pass                                                # the lobby is told as well
+
+
+class SingleModeTest(ServerTest):
+    async def test_a_game(self):
+        alice, bob = await self.player("alice"), await self.player("bobby")
+        alice.lobby.say("Room_OrderTypeAutoEnterSingleModeRoomTetrisToS", member="alice",
+                        options="N000S", game_id="TET4", sub_id="0015A")
+        reply = await alice.lobby.hear("Room_OrderTypeAutoEnterSingleModeRoomTetrisToC")
+        self.assertEqual((reply.member, reply.options, reply.game_host, reply.game_port),
+                         ("", "N000S", self.host, SOCKETS[1]))
+        alice.lobby.say("Channel_CreateRoomToS", title="alone")
+        created = await alice.lobby.hear("Channel_CreateRoomToC")
+        self.assertEqual((created.room, created.options, created.limit), (0, "N000S", 1))
+        await alice.enter_room(created)
+        bob.lobby.say("Channel_GetRoomListToS")
+        rooms = (await bob.lobby.hear("Channel_GetRoomListToC")).rooms
+        self.assertEqual([room.room for room in rooms if room.state], [])   # nobody's business
+
+        self.change(alice, items={"T10004": Item(end=9e9)})
+        alice.room.say("Room_AlterRoomToS")
+        alice.room.say("Room_StartNewGameToS", k59e="v6e")
+        items, = (await alice.room.hear("Room_OrderTypeStartNewGameTetrisToC")).items
+        self.assertEqual((items.member, items.hold, items.next), ("alice", 1, 0))
+        for value, completed, expected in ((9000, 1, (9000, 1, [9000, 0, 0, 0, 0])),
+                                           (5000, 0, (0, 2, [9000, 0, 0, 0, 0])),
+                                           (7000, 1, (7000, 3, [7000, 9000, 0, 0, 0]))):
+            alice.room.say("Room_OrderTypeSingleModeGameReportTetrisToS", member="alice", mode=1,
+                           value=value, completed=completed)
+            records = (await alice.room.hear(
+                "Room_OrderTypeSingleModeGameReportTetrisToC")).records
+            self.assertEqual((records.result, records.plays, records.values), expected)
+            self.assertEqual((records.mode, records.rank, records.ranked), (1, 1, 1))
+        self.assertRegex(records.dates[0], r"^\d{4}\.\d\d\.\d\d$")
+        alice.room.say("Room_ExitRoomToS")
+        await alice.room.hear("Room_DeleteMemberToC")
+
+
+@mock.patch.object(match, "SHORTEST_GAME", 0)
+class GameTest(ServerTest):
+    async def start(self, players: list, teams: list[int] = [0] * 6) -> None:
+        names = [player.name for player in players] + [""] * (6 - len(players))
+        players[0].room.say("Room_OrderTypeLetsGameStartTetris", map="거북이", place=4,
+                            players=names, teams=teams)
+        for player in players:
+            started = await player.room.hear("Room_OrderTypeLetsGameStartOkTetris")
+            self.assertEqual((started.map, started.place, started.players, started.teams),
+                             ("거북이", 4, names, teams))
+            items = (await player.room.hear("Room_OrderTypeStartNewGameTetrisToC")).items
+            self.assertEqual([item.member for item in items], [each.name for each in players])
+
+    async def test_a_game_of_two(self):
+        alice, bob = players = await self.in_room("alice", "bobby")
+        bob.room.say("Room_OrderTypeLetsGameStartTetris", players=["alice", "bobby"] + [""] * 4,
+                     teams=[0] * 6)                             # not the host: nothing happens
+        await self.start(players)
+        for player in players:                                  # the sender hears itself
+            bob.room.say("Room_OrderTypeComboTetris", seat=1)
+            self.assertEqual((await player.room.hear("Room_OrderTypeComboTetris")).seat, 1)
+
+        await alice.die(speed=12.5)
+        await bob.die(lines=9, speed=43.5, max_combo=10, attack_lines=3, attack_speed=14.5)
+        done = await bob.room.hear("Room_OrderTypeMissionCompleteTetrisToC")
+        self.assertEqual((done.mission, done.text), (1, "최다 콤보 10 이상 달성하기"))
+        for player in players:
+            records = (await player.room.hear("Room_GameReportToC")).members
+            self.assertEqual([(each.member, each.wins, each.losses, each.rating)
+                              for each in records], [("alice", 0, 1, 22), ("bobby", 1, 0, 44)])
+            days = await player.room.hear("Room_OrderTypeGameReportTetrisToC")
+            self.assertEqual((days.room, [(each.tp, each.tp_goal, each.rooms)
+                                          for each in days.reports]),
+                             (1, [(10, DAILY_POINTS, 1), (20, DAILY_POINTS, 0)]))
+            rows = (await player.room.hear("Room_OrderTypeLetsGameEndTetrisToC")).reports
+            self.assertEqual(
+                [(row.member, row.rank, row.rating, row.rating_after, row.tp, row.speed,
+                  row.attack_lines, row.attack_speed, row.max_combo, row.void) for row in rows],
+                [("bobby", 1, 0, 44, 20, 43.5, 3, 14.5, 10, 0),
+                 ("alice", 2, 0, 22, 10, 12.5, 0, 0, 0, 0)])
+        self.assertEqual((await bob.lobby.hear("Shop_ChangePointInfoToC")).amount,
+                         START_POINTS + 20)
+        news = [await alice.lobby.hear("Channel_OrderTypeRefreshMemberToC") for _ in range(2)]
+        self.assertEqual({each.member: (each.plays, each.wins, each.rating) for each in news},
+                         {"alice": (1, 0, 22), "bobby": (1, 1, 44)})
+
+    async def test_a_player_out_early_sees_its_rating(self):
+        alice, bob, carol = players = await self.in_room("alice", "bobby", "carol")
+        await self.start(players)
+        await carol.die()
+        report = await carol.room.hear("Room_OrderTypeMiniGameReportTetrisToC")
+        self.assertEqual((report.member, report.room, report.rating, report.day.tp),
+                         ("carol", 1, 22, 10))
+        carol.room.say("Room_ExitRoomToS")                      # she need not wait for the end
+        self.assertEqual((await carol.lobby.hear("Shop_ChangePointInfoToC")).amount,
+                         START_POINTS + 10)
+        self.assertEqual((await carol.lobby.hear("Channel_OrderTypeRefreshMemberToC")).rating, 22)
+        alice.room.say("Room_ExitRoomToS")                      # this one leaves the game
+        self.assertEqual((await alice.lobby.hear("Channel_OrderTypeRefreshMemberToC")).losses, 1)
+        await bob.die()
+        rows = (await bob.room.hear("Room_OrderTypeLetsGameEndTetrisToC")).reports
+        self.assertEqual([(row.member, row.rank, row.left, row.tp, row.rating_after)
+                          for row in rows],
+                         [("bobby", 1, 0, 30, 66), ("alice", 2, 1, 0, 0), ("carol", 3, 0, 10, 22)])
+        self.assertEqual(self.lobby.players["alice"].profile.record.rating, 0)
+
+    async def test_leaving_costs(self):
+        alice, bob = players = await self.in_room("alice", "bobby")
+        for player in players:
+            self.change(player, record=Record(rating=100))
+        await self.start(players)
+        alice.room.say("Room_ExitRoomToS")
+        await bob.room.hear("Room_DeleteMemberToC")
+        await bob.die()
+        records = [self.lobby.players[name].profile.record for name in ("alice", "bobby")]
+        self.assertEqual([(each.wins, each.losses, each.rating) for each in records],
+                         [(0, 1, 100 - LEAVE_LOSS), (1, 0, 144)])
+
+    async def test_a_short_game_is_void(self):
+        with mock.patch.object(match, "SHORTEST_GAME", 999):
+            alice, bob = players = await self.in_room("alice", "bobby")
+            await self.start(players)
+            for player in players:
+                await player.die()
+            for player in players:
+                judged = await player.room.hear("Room_OrderTypeGameInfoToC")
+                self.assertEqual((judged.judged, judged.counts), (1, 0))
+                rows = (await player.room.hear("Room_OrderTypeLetsGameEndTetrisToC")).reports
+                self.assertEqual([(row.member, row.void, row.tp, row.rating_after)
+                                  for row in rows], [("bobby", 1, 0, 0), ("alice", 1, 0, 0)])
+        self.assertEqual(self.lobby.players["bobby"].profile.record, Record())
+
+    async def test_three_teams_of_two(self):
+        names = ["alice", "bobby", "carol", "dave", "erin", "frank"]
+        players = await self.in_room(*names)
+        await self.start(players, [1, 2, 3, 1, 2, 3])
+        for player in (players[1], *players[3:], players[2], players[0]):
+            await player.die()
+        for player in players:
+            rows = (await player.room.hear("Room_OrderTypeLetsGameEndTetrisToC")).reports
+            self.assertEqual([(row.member, row.rank, row.team, row.rating_after, row.tp)
+                              for row in rows],
+                             [("alice", 1, 1, 110, 50), ("dave", 1, 1, 110, 50),
+                              ("carol", 2, 3, 66, 30), ("frank", 2, 3, 66, 30),
+                              ("erin", 3, 2, 22, 10), ("bobby", 3, 2, 22, 10)])
+
+    async def test_a_happy_cube(self):
+        alice, bob = players = await self.in_room("alice", "bobby")
+        await self.start(players)
+        for _ in range(2):                                      # one a game
+            alice.room.say("Room_GaeaGameValueSvcKorToS", values=[dict(name="HappyCubeEvent")])
+        won = await alice.lobby.hear("Channel_GaeaPrizeDataSvcKorToC")
+        self.assertEqual((won.event, won.value), (0xDA, 1))
+        await alice.die()
+        self.assertEqual(self.lobby.players["alice"].profile.cubes, 1)
+
+    async def test_the_watch_mode(self):
+        alice, bob, carol = players = await self.in_room("alice", "bobby", "carol")
+        name = "Room_OrderTypeSetSpeedLevelTetris"
+
+        async def news(player, count: int) -> list[tuple[int, int, int]]:
+            heard = [await player.room.hear(name) for _ in range(count)]
+            return [(each.kind, each.seat, each.value) for each in heard]
+
+        for player in players:
+            self.assertEqual(await news(player, 1), [(7, 0, 0)])
+        carol.room.say(name, seat=2, value=1, sequence=9, kind=8)
+        self.assertEqual(await news(carol, 4), [(9, 0, 0), (2, 0, 1), (6, 4, 0), (4, 0, 0)])
+        self.assertEqual(await news(alice, 2), [(6, 4, 0), (4, 0, 0)])
+
+        # The game goes on without her, and she sees a field from its first piece on.
+        await_start = dict(players=["alice", "bobby", "carol", "", "", ""], teams=[0] * 6)
+        alice.room.say("Room_OrderTypeLetsGameStartTetris", **await_start)
+        started = await carol.room.hear("Room_OrderTypeLetsGameStartOkTetris")
+        self.assertEqual(started.players, ["alice", "bobby", "", "", "", ""])
+        for _ in range(2):
+            alice.room.say("Room_OrderTypePolyMinoPutTetris")
+            await carol.room.hear("Room_OrderTypePolyMinoPutTetris")
+        self.assertEqual(await news(alice, 1), [(3, 0, 2)])
+        carol.room.say(name, seat=2, value=0, sequence=10, kind=8)
+        self.assertEqual(await news(alice, 2), [(6, 0, 0), (4, 4, 1)])      # she waits
+        await bob.die()
+        await alice.die()
+        rows = (await carol.room.hear("Room_OrderTypeLetsGameEndTetrisToC")).reports
+        self.assertEqual([row.member for row in rows], ["alice", "bobby"])
+        self.assertEqual(await news(alice, 2), [(6, 0, 0), (4, 0, 0)])
+
+        # With nobody to play against, the host may press start again.
+        for player in (bob, carol):
+            player.room.say(name, value=1, sequence=11, kind=8)
+        await news(alice, 4)
+        alice.room.say("Room_OrderTypeLetsGameStartTetris", **await_start)
+        self.assertEqual(await news(alice, 1), [(5, 0, 0)])
+        alice.room.say(name, seat=0, value=3)                   # a speed level is for everyone
+        self.assertEqual(await news(alice, 1), [(0, 0, 3)])
+
+
+class ShopTest(ServerTest):
+    async def buy(self, player, code: str, quantity: int = 1, **gift):
+        player.lobby.say("Shop_ReqBuyProductToS", code=code, quantity=quantity, **gift)
+        return (await player.lobby.hear("Shop_ResBuyProductToC")).result
+
+    async def test_buying(self):
+        alice = await self.player("alice")
+        alice.lobby.say("Shop_GetShopInfoToS")
+        goods = await alice.lobby.hear("Shop_GetShopInfoToC")
+        prices = {product.code: product.price for product in goods.products}
+        self.assertEqual({code for group in goods.groups for code in group.products}, set(prices))
+        self.assertEqual(await self.buy(alice, "PF0HT10004D007"), 0)
+        self.assertEqual((await alice.lobby.hear("Shop_ChangePointInfoToC")).amount,
+                         START_POINTS - prices["PF0HT10004D007"])
+        inventory = await alice.lobby.hear("Shop_GetInventoryInfoToC")
+        self.assertEqual([(item.code, item.kind, len(item.end)) for item in inventory.items.items],
+                         [("T10004", "T", 14)])
+        day = await alice.lobby.hear("Channel_OrderTypeDayCntInfoTetrisToC")
+        self.assertEqual((day.hold, day.plus, day.rooms_allowed, day.tp_goal),
+                         (1, 0, DAILY_ROOMS, DAILY_POINTS))
+        for code, quantity in (("PP0HT10006D030", 1), ("no such", 1), ("PF0HT10005D003", 99)):
+            self.assertEqual(await self.buy(alice, code, quantity), 1)
+        alice.lobby.say("Shop_GetPointInfoToS", kind="TP")
+        self.assertEqual((await alice.lobby.hear("Shop_GetPointInfoToC")).amount,
+                         START_POINTS - prices["PF0HT10004D007"])
+
+    async def test_an_item_that_brings_a_new_grade(self):
+        alice = await self.player("alice")
+        self.change(alice, points=10_000)
+        self.assertEqual(await self.buy(alice, "PF0HT10017C001"), 0)        # 내공 +1000
+        self.assertEqual((await alice.lobby.hear("Channel_OrderTypeRefreshMemberToC")).rating, 1000)
+        self.assertEqual((await alice.lobby.hear("Channel_LevelUpRewardToC")).tp, 100)
+
+    async def test_a_gift(self):
+        alice, bob = await self.player("alice"), await self.player("bobby")
+        for name, result in (("nobody", 1), ("bobby", 0)):
+            alice.lobby.say("Channel_CheckCharacterIdExistToS", member=name)
+            self.assertEqual((await alice.lobby.hear("Channel_CheckCharacterIdExistToC")).result,
+                             result)
+            self.assertEqual(await self.buy(alice, "PF0HT10005D003", gift=1, receiver=name,
+                                            message="선물"), result)
+        gift, = (await bob.lobby.hear("Shop_GetInventoryInfoToC")).gifts.items
+        self.assertEqual((gift.code, gift.sender, gift.message), ("PF0HT10005D003", "alice", "선물"))
+        for result in (0, 1):                                   # once
+            bob.lobby.say("Shop_RequestUseGiftToS", id=gift.id, code=gift.code)
+            used = await bob.lobby.hear("Shop_ResponseUseGiftToC")
+            self.assertEqual((used.id, used.result), (gift.id, result))
+        self.assertEqual(list(self.lobby.players["bobby"].profile.items), ["T10005"])
+
+    async def test_a_hammer_and_a_cube(self):
+        alice = await self.player("alice")
+        self.change(alice, items={"T10015": Item(count=2)}, cubes=1)
+        for result in (0, 1):
+            alice.lobby.say("Shop_RequestUseHappyCubeHammerToS")
+            opened = await alice.lobby.hear("Shop_ResponseUseHappyCubeHammerToC")
+            self.assertEqual(opened.result, result)
+        profile = self.lobby.players["alice"].profile
+        self.assertEqual((len(profile.gifts), profile.cubes, profile.items["T10015"].count),
+                         (1, 0, 1))
+
+    async def test_emblems_and_titles(self):
+        alice, bob = await self.player("alice"), await self.player("bobby")
+        self.change(alice, points=50_000)
+        for code in ("PD0TT20062D000", "PD0TT30077D000", "PI0TT90003U000"):
+            self.assertEqual(await self.buy(alice, code), 0)
+        bob.lobby.say("Channel_OrderTypeGetDisplayMemberInfoTetrisToS", member="alice", kind=4)
+        shown = await bob.lobby.hear("Channel_OrderTypeGetDisplayMemberInfoTetrisToC")
+        emblem, = shown.emblems.items
+        self.assertEqual((shown.kind, emblem.code, emblem.name, emblem.mission,
+                          shown.emblems.slots, shown.titles.slots, len(shown.profile.single_modes)),
+                         (4, "T20062", "골목대장", 0xFFFFFFFF, 4, 8, 3))
+        alice.lobby.say("Channel_OrderTypeChangeDisplayMemberInfoToS", emblem="T20062",
+                        title="T30077")
+        alice.lobby.say("Channel_RequestDeleteEmblemToS", code="T20062")
+        for emblem in ("T20062", ""):
+            change = await bob.lobby.hear("Channel_OrderTypeChangeDisplayMemberInfoToC")
+            self.assertEqual((change.member, change.emblem, change.title),
+                             ("alice", emblem, "T30077"))
+        self.assertEqual((await alice.lobby.hear("Channel_ResponseDeleteEmblemToC")).done, 1)
+        alice.lobby.say("Channel_RequestDeleteAliasToS", code="T30001")     # not hers
+        self.assertEqual((await alice.lobby.hear("Channel_ResponseDeleteAliasToC")).done, 0)
+
+    async def test_another_nickname(self):
+        alice, bob = await self.player("alice"), await self.player("bobby")
+        for count, result in ((0, 1), (1, 0)):                  # without the item, and with it
+            self.change(alice, items={"T10020": Item(count=count)})
+            for _ in range(2):                                  # the client asks twice
+                alice.lobby.say("Channel_OrderTypeChangeUserIdTetrisToS", member="Zed1")
+            for _ in range(1 + result):
+                changed = await alice.lobby.hear("Channel_OrderTypeChangeUserIdTetrisToC")
+                self.assertEqual((changed.old, changed.member, changed.result),
+                                 ("alice", "Zed1", result))
+        self.assertEqual((await alice.lobby.hear("Channel_GetMemberInfoToC")).member, "Zed1")
+        self.assertEqual((await bob.lobby.hear("Channel_DeleteMemberToC")).member, "alice")
+        self.assertEqual((await bob.lobby.hear("Channel_AddMemberToC")).member, "Zed1")
+        self.assertEqual(self.lobby.players["alice"].profile.items, {})
 
 
 if __name__ == "__main__":

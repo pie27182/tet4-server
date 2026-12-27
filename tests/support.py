@@ -1,112 +1,160 @@
-"""Scripted clients for the tests: the client's side of the secure socket, and a player
-who logs in and walks the lobby and rooms the way the real client does."""
+"""Players who speak the client's side of the protocol, and a server of its own for each test."""
 import asyncio
+import json
+import random
+import secrets
+import sys
 import unittest
+from unittest import mock
 
-from tet4server.protocol import cipher, codec
-from tet4server.protocol.codec import Message, pack
-from tet4server.protocol.session import MAGIC, decode_batch, encode_batch
-from tet4server.protocol.wire import U32
+from tet4server import database, server
+from tet4server.client import game
+from tet4server.client.cipher import SHARE, streams
+from tet4server.client.codec import MESSAGES, Message, pack
+from tet4server.client.connection import EMPTY_SLOT, Connection
+from tet4server.client.players import ports
+from tet4server.settings import ACCOUNTS_PORT
 
 TIMEOUT = 5
+SOCKETS = ports(1)
 
 
-class SecureClient:
-    """The client's side of the secure socket."""
+class PlayersTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.host = "127.0.0.1"         # the only one a Mac has
+        if sys.platform != "darwin":
+            self.host = "127." + ".".join(str(random.randint(1, 254)) for _ in range(3))
 
-    @classmethod
-    async def connect(cls, port: int) -> "SecureClient":
-        reader, writer = await asyncio.open_connection("127.0.0.1", port)
-        share = cipher.seal_share(cipher.new_share())
-        writer.write(share)
-        server_share = await asyncio.wait_for(reader.readexactly(cipher.SHARE_SIZE), TIMEOUT)
-        return cls(reader, writer, cipher.master_key(share, server_share))
+    async def account(self, **request) -> dict:
+        reader, writer = await asyncio.open_connection(self.host, ACCOUNTS_PORT)
+        writer.write(json.dumps(request).encode() + b"\n")
+        reply = json.loads(await asyncio.wait_for(reader.readline(), TIMEOUT))
+        writer.close()
+        return reply
 
-    def __init__(self, reader, writer, master):
-        self.reader, self.writer = reader, writer
-        self.tx = cipher.upstream_cipher(master)
-        self.rx = cipher.downstream_cipher(master)
+    async def player(self, account: str, nickname: str = "", gender: str = "M",
+                     channel: int = 1) -> "Player":
+        """A new player in the lobby."""
+        reply = await self.account(op="register", name=account, password="test-pass-1",
+                                   gender=gender)
+        player = Player(self, account, nickname or account)
+        await player.enter_lobby(reply["ticket"], channel)
+        return player
 
-    async def send(self, *messages: Message) -> None:
-        """One batch of these messages, each in its layer's slot."""
-        self.write_frame(MAGIC + encode_batch(messages))
-        await self.writer.drain()
-
-    def write_frame(self, payload: bytes) -> None:
-        self.writer.write(self.tx.encrypt(U32.pack(len(payload)) + payload))
-
-    async def receive(self) -> Message:
-        header = self.rx.decrypt(await asyncio.wait_for(self.reader.readexactly(4), TIMEOUT))
-        length = U32.unpack(header)[0]
-        payload = self.rx.decrypt(await asyncio.wait_for(self.reader.readexactly(length), TIMEOUT))
-        assert payload[:4] == MAGIC
-        return decode_batch(payload[4:])
-
-    async def closed(self) -> bool:
-        """Whether the server closes the connection (reading whatever comes first)."""
-        return await asyncio.wait_for(self.reader.read(), TIMEOUT) == b""
-
-    async def close(self) -> None:
-        self.writer.close()
-        await self.writer.wait_closed()
+    async def in_room(self, *names: str, options: str = "Y000MNN") -> list["Player"]:
+        """New players in a room of theirs, the first of them its host."""
+        players = [await self.player(name) for name in names]
+        await players[0].create_room(options=options, limit=6)
+        for player in players[1:]:
+            await player.join_room(1)
+        return players
 
 
-def slot(name: str) -> tuple[int, int]:
-    """The (layer, ID) a message arrives under."""
-    layout = codec.MESSAGES[name]
-    return layout.layer, layout.id
+class ServerTest(PlayersTest):
+    async def asyncSetUp(self):
+        for patch in (mock.patch.object(database, "SCRYPT", dict(n=2, r=1, p=1)),
+                      mock.patch.object(game, "SHARE_DELAY", 0)):       # no need to be slow
+            patch.start()
+            self.addCleanup(patch.stop)
+        listening = server.listening(1, server.parse(["--host", self.host]))
+        self.lobby = await listening.__aenter__()
+        self.addAsyncCleanup(listening.__aexit__, None, None, None)
+
+    def change(self, player: "Player", **values) -> None:
+        """Give a player's profile other values."""
+        with self.lobby.changing(player.account) as [profile]:
+            vars(profile).update(values)
 
 
 class Player:
-    """A scripted client with a channel connection and, in a room, a game connection. It
-    logs in as `login` and goes by the nickname the server gives it."""
+    def __init__(self, test: PlayersTest, account: str, name: str):
+        self.test, self.account, self.name = test, account, name
 
-    def __init__(self, test: unittest.IsolatedAsyncioTestCase, login: bytes, ports):
-        self.test, self.login, self.name, self.ports = test, login, login, ports
-        self.channel: SecureClient | None = None
-        self.game: SecureClient | None = None
+    async def enter_lobby(self, ticket: str, channel: int = 1) -> None:
+        lobby_port, self.game_port = ports(channel)
+        self.lobby = lobby = await Socket.connect(self.test, lobby_port)
+        lobby.say("AuthToS", key=dict(member=self.account, game_id="TET4"), ticket=ticket,
+                  method="TicketAuthByMemberId")
+        self.test.assertEqual((await lobby.hear("AuthToC")).login_result, 0)
+        lobby.say("Channel_GetUserIdByMemberIdToS", member=self.account)
+        known = await lobby.hear("Channel_GetUserIdToC")
+        if known.login_result == 20005:
+            lobby.say("Channel_MakeUserIdToS", member=self.name)
+            self.test.assertEqual((await lobby.hear("Channel_MakeUserIdToC")).result, 0)
+        lobby.say("Channel_EnterChannelByUserIdToS", member=self.name, game_id="TET4")
+        self.test.assertEqual((await lobby.hear("Channel_EnterChannelToC")).result, "")
+        await lobby.hear("Channel_OrderTypeDayCntInfoTetrisToC")
 
-    async def message(self, client: SecureClient, name: str) -> Message:
-        """The next message `name`, skipping others (news for everyone)."""
-        for _ in range(50):
-            message = await client.receive()
-            if (message.layer, message.id) == slot(name):
-                return message
-        self.test.fail(f"no {name} for {self.name!r}")
+    async def create_room(self, title: str = "room", password: str = "", options: str = "Y000MNN",
+                          limit: int = 2) -> int:
+        """Its number."""
+        self.lobby.say("Channel_AutoEnterRoomToS", member=self.name, room=0xFFFFFFFF, title=title,
+                       password=password, options=options, limit=limit, k200e="G")
+        entrance = await self.lobby.hear("Channel_CreateRoomToC")
+        await self.enter_room(entrance)
+        return entrance.room
 
-    async def until(self, client: SecureClient, name: str) -> dict:
-        """The fields of the next message `name`."""
-        return codec.unpack(name, (await self.message(client, name)).body)
+    async def join_room(self, room: int, password: str = "") -> None:
+        self.lobby.say("Channel_GameJoinRoomToS", member=self.name, room=room, password=password)
+        await self.enter_room(await self.lobby.hear("Channel_GameJoinRoomToC"))
 
-    async def enter_channel(self, ticket: bytes = b"") -> None:
-        """Into the lobby. The client asks for its nickname once, in its first channel."""
-        first = self.channel is None
-        self.channel = await SecureClient.connect(self.ports.channel)
-        self.test.addAsyncCleanup(self.channel.close)
-        await self.channel.send(pack("AuthToS", key=dict(member=self.login, game_id=b"TET4"),
-                                     ticket=ticket, method=b"TicketAuthByMemberId"))
-        await self.message(self.channel, "AuthToC")
-        if first:
-            await self.channel.send(pack("Channel_GetUserIdByMemberIdToS", member=self.login))
-            self.name = (await self.until(self.channel, "Channel_GetUserIdToC"))["member"]
-        await self.channel.send(pack("Channel_EnterChannelByUserIdToS", member=self.name,
-                                     game_id=b"TET4", channel_id=b"1"))
-        await self.message(self.channel, "Channel_EnterChannelToC")
-        await self.message(self.channel, "Channel_OrderTypeDayCntInfoTetrisToC")
+    async def enter_room(self, entrance) -> None:
+        self.test.assertEqual((entrance.result, entrance.game_host, entrance.game_port),
+                              ("", self.test.host, self.game_port))
+        self.room = await Socket.connect(self.test, self.game_port)
+        self.room.say("Room_EnterRoomToS", room=entrance.room, member=self.name, role="v4e")
+        self.test.assertEqual((await self.room.hear("Room_EnterRoomToC")).result, "")
 
-    async def create_room(self, title: bytes = b"room", options: bytes = b"Y000MNN",
-                          limit: int = 2, password: bytes = b"") -> dict:
-        """A room from the create dialog, in any slot: the CreateRoomToC that follows."""
-        await self.channel.send(pack("Channel_AutoEnterRoomToS", member=self.name,
-                                     room=0xFFFFFFFF, title=title, options=options,
-                                     limit=limit, password=password, k200e=b"G",
-                                     game_id=b"TET4", channel_id=b"1"))
-        await self.message(self.channel, "Channel_AutoEnterRoomToC")
-        return await self.until(self.channel, "Channel_CreateRoomToC")
+    async def die(self, **figures) -> None:
+        """Out of the game; returns once everyone has heard it."""
+        self.room.say("Room_OrderTypeIWillDieTetris", out=1, **figures)
+        await self.room.hear("Room_OrderTypeIWillDieTetris")
 
-    async def enter_game(self, room: int) -> None:
-        self.game = await SecureClient.connect(self.ports.game)
-        self.test.addAsyncCleanup(self.game.close)
-        await self.game.send(pack("Room_EnterRoomToS", room=room, member=self.name))
-        reply = await self.until(self.game, "Room_EnterRoomToC")
-        self.test.assertEqual(reply["failcode"], 0)
+
+class Socket(Connection):
+    """The client's end of a channel socket or a game socket."""
+
+    @classmethod
+    async def connect(cls, test: PlayersTest, port: int) -> "Socket":
+        socket = cls(*await asyncio.open_connection(test.host, port))
+        test.addCleanup(socket.close)
+        share = secrets.token_bytes(SHARE)
+        socket.writer.write(share)
+        reply = await asyncio.wait_for(socket.reader.readexactly(SHARE), TIMEOUT)
+        socket.sent, socket.received = streams(share, reply)
+        socket.heard = []           # messages of a batch not asked for yet
+        return socket
+
+    def say(self, name: str, /, **fields) -> None:
+        self.send(pack(name, **fields))
+
+    async def hear(self, name: str):
+        """The fields of the next message with this name. Others before it are passed over, as
+        the client takes each for itself."""
+        while True:
+            while self.heard:
+                message = self.heard.pop(0)
+                if message.name == name:
+                    return message.fields()
+            message = await asyncio.wait_for(self.receive(), TIMEOUT)
+            if message is None:
+                raise EOFError(f"closed before {name}")
+            self.heard = batch(message)
+
+    async def is_closed(self) -> bool:
+        """Whether the server closes the connection, after what it still has to say."""
+        while await asyncio.wait_for(self.receive(), TIMEOUT):
+            pass
+        return True
+
+
+def batch(message: Message) -> list[Message]:
+    """The messages of a batch: a Connection leaves those behind the first in its body."""
+    messages, layer, data = [], message.layer, message.body
+    while data:
+        end = 4
+        if data[:4] != EMPTY_SLOT:
+            _, end = MESSAGES[layer, data[:4]].unpack(data, 4)
+            messages.append(Message(layer, data[:end]))
+        data, layer = data[end:], layer + 1
+    return messages

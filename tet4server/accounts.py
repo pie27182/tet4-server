@@ -1,0 +1,68 @@
+"""The account service, which the launcher uses: a line of JSON each way.
+
+    {"op": "register", "name": "alice", "password": "...", "gender": "F"}
+    {"op": "login", "name": "alice", "password": "..."}
+    {"ok": true, "ticket": "..."}   or   {"ok": false, "error": "..."}
+
+The launcher starts the client with the ticket, and the client shows it when it enters a channel.
+Whoever listens on the network can read it there, as the client's cipher has no secret: so it
+expires, and passwords go nowhere but here, through TLS on a public server.
+"""
+import asyncio
+import hmac
+import json
+import logging
+import re
+import secrets
+import time
+from collections import defaultdict, deque
+
+from .database import Database, hash_password
+from .settings import ACCOUNT_NAME, FAILED_LOGINS, PASSWORD_LENGTH
+
+log = logging.getLogger("tet4")
+
+
+class Accounts:
+    def __init__(self, database: Database):
+        self.database = database
+        self.failures: dict[str, deque] = defaultdict(deque)    # when, by address
+
+    async def serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        address = writer.get_extra_info("peername")[0]
+        failures = self.failures[address]
+        while failures and failures[0] < time.monotonic() - 60:
+            failures.popleft()
+        try:
+            request = json.loads(await asyncio.wait_for(reader.readline(), 30))
+            operation = {"register": self.register, "login": self.log_in}[request.pop("op")]
+            error = ("too many attempts, wait a minute" if len(failures) >= FAILED_LOGINS
+                     else await operation(**request))
+        except (ValueError, LookupError, TypeError, AttributeError):
+            error = "bad request"
+        if error:
+            failures.append(time.monotonic())
+            log.info("%s: %s", address, error)
+            reply = dict(ok=False, error=error)
+        else:
+            reply = dict(ok=True, ticket=self.database.new_ticket(request["name"]))
+        writer.write(json.dumps(reply).encode() + b"\n")
+
+    async def register(self, name: str, password: str, gender: str = "M") -> str | None:
+        """What is wrong, if anything."""
+        least, most = PASSWORD_LENGTH
+        if not re.fullmatch(ACCOUNT_NAME, name):
+            return "name: 3 to 12 of a-z, 0-9 and _"
+        if not least <= len(password) <= most:
+            return f"password: {least} to {most} characters"
+        if gender not in ("M", "F"):
+            return "gender: M or F"
+        salt = secrets.token_bytes(16)
+        hash = await asyncio.to_thread(hash_password, password, salt)
+        return None if self.database.add_account(name, salt, hash, gender) else "name taken"
+
+    async def log_in(self, name: str, password: str) -> str | None:
+        """What is wrong, if anything. It takes as long for a name that does not exist."""
+        salt, hash = self.database.password(name)
+        tried = await asyncio.to_thread(hash_password, password, salt or bytes(16))
+        return None if hmac.compare_digest(tried, hash or b"") else "wrong name or password"

@@ -1,21 +1,8 @@
 #!/usr/bin/env python3
-"""Tet4 launcher: logs in to a Tet4 server and starts your copy of the original game.
+"""Tet4 Launcher: logs in to a Tet4 server and starts your copy of the original game.
 
-Run it with no arguments for the launcher window (or `--console` for questions in the
-terminal). Releases ship it for Windows as Tet4Launcher.exe. It needs the original
-Hangame Tetris 1.3.4 game folder, which it never changes: the first time it plays on
-a server it makes a copy of the game that connects there, in the launcher's data
-folder, and uses that copy from then on.
-
-Developer commands:
-    client.py check DIR                  verify a game folder
-    client.py patch SRC DST --server HOST
-                                         write a copy that connects to HOST
-    client.py play --server HOST [--name NAME] [--register] [--game DIR]
-                                         log in (or register) in the terminal and play
-    client.py run DIR                    start a copy with the test account (no login)
-    client.py bootstrap                  print the test account's bootstrap string
-`--insecure` logs in without TLS, for a test server without a certificate.
+It needs the folder of the original Hangame Tetris 1.3.4, in which it writes only the file with
+your keys. Its settings are in %LOCALAPPDATA%\\Tet4 on Windows and ~/.local/share/tet4 elsewhere.
 """
 import argparse
 import getpass
@@ -34,119 +21,94 @@ from pathlib import Path
 
 try:
     import keyring
-except ImportError:
+except ImportError:             # passwords are not remembered then
     keyring = None
 
 DEFAULT_SERVER = "tet4server.duckdns.org"
-ACCOUNTS_PORT = 10455        # the server's account service (TLS)
-DIRECTORY_PORT = 15000       # the server's channel directory, named in the bootstrap
-TPACK_PORT = 10454           # the server's TPack service, named in the bootstrap
+ACCOUNTS_PORT, DIRECTORY_PORT = 10455, 15000        # of every server
 
-# The original Tet4.exe 1.3.4, and the three TPack host names in it (file offsets).
-# The game connects to these names, so a server's copy has them replaced.
-CLEAN_SHA256 = "722d91223ae28d89c4740420544fc4f372bf13b41e3bce5a139c793054407b8f"
-TPACK_HOSTS = ((0x1F9520, b"dev-tpacksvr.tp.casual.hangame.com"),
-               (0x1F9544, b"alpha-tpacksvr.tp.casual.hangame.com"),
-               (0x1F956C, b"tpacksvr.tp.casual.hangame.com"))
-MAX_HOST = min(len(name) for _, name in TPACK_HOSTS)
-
-# The bootstrap string the game is started with: the directory's address, then
-# key:length=value fields. The account (k3e) and ticket (k8e, k300e) are filled in; the
-# rest are the values the game was started with (docs/PROTOCOL.md section 1). Three pick
-# the game's behavior: k140e is the arena it enters, which the server's directory must
-# have (ARENA in tet4server/config.py); p189 is its environment, 0 the live game (in the
-# developers' test builds, 1 to 4, every O piece is a Happy Cube and F2 logs out); and
-# p139 lets another copy of the game run at the same time.
-BOOTSTRAP_FIELDS = (
-    ("k22e", "TET4"), ("k37e", "999999"), ("k87e", "hgc"), ("k93e", "HANGAME"),
-    ("k126e", "urlhgc"), ("k89e", "sess"), ("k88e", "sess2"),
-    ("k95e", "http://www.hangame.com"), ("k96e", "x"), ("k60e", "Dummy"), ("nors", "Y"),
-    ("k90e", "2.94"), ("k91e", "1.33"), ("k92e", "18"), ("scvr", "1"), ("k98e", "0"),
-    ("fcvr", "1"), ("fciv", "16"), ("k125e", "20"), ("lang", "KOREAN"), ("k140e", "0015A"),
-    ("k10e", "31"), ("k11e", "M"), ("k111e", "x"), ("k3e", "test"), ("k8e", "a" * 32),
-    ("k150e", "3"), ("k13e", "1000000"), ("k31e", "1360"), ("p189", "0"), ("p139", "1"),
-    ("k46e", "01"), ("k602e", str(TPACK_PORT)), ("k300e", "A" * 32),
-)
+WINDOWS = os.name == "nt"
+if WINDOWS:
+    FOLDER = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "Tet4"
+else:
+    FOLDER = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "tet4"
 
 
 class LaunchError(Exception):
-    """Something the player has to fix; the message says what."""
+    """Something that the player has to put right; the message says what."""
 
 
-# --- where the launcher keeps its things ---------------------------------------------
-
-def data_dir() -> Path:
-    """The launcher's settings, the game copies and the game's log."""
-    if os.name == "nt":
-        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
-        return base / "Tet4"
-    return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "tet4"
+class WrongPassword(LaunchError):
+    pass
 
 
-def load_settings() -> dict:
-    settings = {"server": DEFAULT_SERVER, "game": "", "name": ""}
+# ---- The game ---------------------------------------------------------------------------
+
+ORIGINAL = "722d91223ae28d89c4740420544fc4f372bf13b41e3bce5a139c793054407b8f"  # Tet4.exe 1.3.4
+
+
+def check_game(folder: str) -> Path:
+    game = Path(folder).expanduser().resolve()
     try:
-        saved = json.loads((data_dir() / "launcher.json").read_text(encoding="utf-8"))
-        settings.update({k: str(v) for k, v in saved.items() if k in settings})
-    except (OSError, ValueError):
-        pass
-    return settings
-
-
-def save_settings(settings: dict) -> None:
-    try:
-        data_dir().mkdir(parents=True, exist_ok=True)
-        (data_dir() / "launcher.json").write_text(json.dumps(settings, indent=2), "utf-8")
+        exe = (game / "Tet4.exe").read_bytes()
     except OSError:
-        pass                    # only a convenience: the next start asks again
+        raise LaunchError(f"There is no Tet4.exe in {game}. Choose the game's folder.") from None
+    if hashlib.sha256(exe).hexdigest() != ORIGINAL:
+        raise LaunchError(f"The Tet4.exe in {game} is not the one of Hangame Tetris 1.3.4.")
+    return game
 
 
-def get_saved_password(server: str, name: str) -> str | None:
-    if keyring is None or not server or not name:
-        return None
-    try:
-        return keyring.get_password(
-            "Tet4Launcher", f"{server.strip().casefold()}:{name.strip().casefold()}")
-    except Exception:
-        return None
+def start_string(server: str, account: str, ticket: str) -> str:
+    """What the game is started with (docs/PROTOCOL.md, section 1)."""
+    fields = {"k22e": "TET4", "k140e": "0015A", "k60e": "Tetris", "k3e": account, "k300e": ticket,
+              "k10e": "31", "k11e": "M", "k31e": "0", "k87e": "hgc", "k126e": "urlhgc",
+              "p139": "1"}
+    return f"metp://{server}:{DIRECTORY_PORT}//go/go;" + "&".join(
+        f"{key}:{len(value)}={value}" for key, value in fields.items())
 
 
-def save_password(server: str, name: str, password: str) -> bool:
-    if keyring is None or not server or not name or not password:
-        return False
-    try:
-        keyring.set_password(
-            "Tet4Launcher", f"{server.strip().casefold()}:{name.strip().casefold()}", password)
-        return True
-    except Exception:
-        return False
+def start_game(game: Path, argument: str) -> None:
+    """Start the game, under Wine outside Windows. Fails if it ends at once."""
+    if WINDOWS:
+        command = [str(game / "Tet4.exe"), argument]
+        options = dict(creationflags=subprocess.DETACHED_PROCESS
+                       | subprocess.CREATE_NEW_PROCESS_GROUP)
+    elif shutil.which("wine"):
+        command = ["wine", "Tet4.exe", argument]
+        options = dict(start_new_session=True, env={
+            "WINEDEBUG": "-all", **os.environ, "LANG": "ko_KR.UTF-8", "LC_ALL": "ko_KR.UTF-8"})
+    else:
+        raise LaunchError("The game needs Wine here: install it first.")
+    with open(FOLDER / "game.log", "ab") as log:
+        process = subprocess.Popen(command, cwd=game, stdin=subprocess.DEVNULL, stdout=log,
+                                   stderr=log, **options)
+    time.sleep(2)
+    if process.poll():
+        raise LaunchError(f"The game stopped at once. Its log is {log.name}.")
 
 
-# --- keys and speed ----------------------------------------------------------------
+# ---- Keys and speed -----------------------------------------------------------------------
 #
-# The game reads .\controls.runtime.bin when it starts: "HTC2", version 1, DAS, ARR,
-# a 256-byte table from DirectInput scan code to action, and SDF (all u32 little-
-# endian but the table). It first sets its own keys, then applies every table entry
-# below 22: an action, or 0 to switch the key off. Without the file the game keeps
-# its own key presets and speeds (DAS 145 ms, ARR 33 ms, SDF 33 ms).
+# The game reads controls.runtime.bin when it starts: "HTC2", version 1, DAS, ARR, an action
+# for each of the 256 DirectInput scan codes, SDF. 0 switches a key off, and 0xFF leaves it to
+# the game, whose own keys these are.
 
-KEYS = {   # key name -> DirectInput scan code
-    **{chr(65 + i): code for i, code in enumerate((
+KEYS = {        # name: scan code
+    **dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", (
         0x1E, 0x30, 0x2E, 0x20, 0x12, 0x21, 0x22, 0x23, 0x17, 0x24, 0x25, 0x26, 0x32,
-        0x31, 0x18, 0x19, 0x10, 0x13, 0x1F, 0x14, 0x16, 0x2F, 0x11, 0x2D, 0x15, 0x2C))},
-    **{str(n): 0x01 + n for n in range(1, 10)}, "0": 0x0B,
+        0x31, 0x18, 0x19, 0x10, 0x13, 0x1F, 0x14, 0x16, 0x2F, 0x11, 0x2D, 0x15, 0x2C))),
+    **dict(zip("1234567890", range(0x02, 0x0C))),
     "Left": 0xCB, "Right": 0xCD, "Up": 0xC8, "Down": 0xD0, "Space": 0x39,
     "LShift": 0x2A, "RShift": 0x36, "LControl": 0x1D, "RControl": 0x9D,
     "Home": 0xC7, "End": 0xCF, "PageUp": 0xC9, "PageDown": 0xD1, "Insert": 0xD2,
     "Delete": 0xD3, "CapsLock": 0x3A, "Backspace": 0x0E, "Grave": 0x29, "Minus": 0x0C,
     "Equals": 0x0D, "LeftBracket": 0x1A, "RightBracket": 0x1B, "Backslash": 0x2B,
     "Semicolon": 0x27, "Quote": 0x28, "Comma": 0x33, "Period": 0x34, "Slash": 0x35,
-    **{f"NumPad{n}": code for n, code in enumerate(
+    **{f"NumPad{number}": code for number, code in enumerate(
         (0x52, 0x4F, 0x50, 0x51, 0x4B, 0x4C, 0x4D, 0x47, 0x48, 0x49))},
     "Decimal": 0x53, "Add": 0x4E, "Subtract": 0x4A, "Multiply": 0x37, "Divide": 0xB5,
 }
-# action -> (label, the game's action number, the game's own keys for it)
-ACTIONS = {
+ACTIONS = {     # name: label, the game's number for it, the game's own keys
     "left": ("Move left", 1, ("Left",)),
     "right": ("Move right", 2, ("Right",)),
     "soft_drop": ("Soft drop", 4, ("Down",)),
@@ -155,256 +117,261 @@ ACTIONS = {
     "rotate_ccw": ("Rotate counterclockwise", 8,
                    ("Z", "LControl", "RControl", "Home", "PageDown")),
     "hold": ("Hold", 6, ("LShift", "RShift", "C", "Insert")),
-    **{f"item_target_{n}": (f"Item target {n}", 8 + n, (str(n), "QWEASD"[n - 1]))
-       for n in range(1, 7)},
+    **{f"item_target_{number}": (f"Item target {number}", 8 + number, (str(number), key))
+       for number, key in enumerate("QWEASD", 1)},
     "use_item": ("Use item", 15, ("Grave", "V")),
     "discard_item": ("Discard item", 16, ("T", "R")),
 }
-REQUIRED = ("left", "right", "soft_drop", "hard_drop", "rotate_cw", "rotate_ccw", "hold")
-ORIGINAL_SPEED = {"das_ms": 145, "arr_ms": 33, "soft_drop_arr_ms": 33}
-SPEED_LIMITS = {"das_ms": 1000, "arr_ms": 500, "soft_drop_arr_ms": 500}
-SPEED_NAMES = {"das_ms": "DAS", "arr_ms": "ARR", "soft_drop_arr_ms": "SDF"}
+SPEEDS = {      # name: label, the most, the game's own; in ms
+    "das_ms": ("DAS", 1000, 145), "arr_ms": ("ARR", 500, 33), "soft_drop_arr_ms": ("SDF", 500, 33)}
 DEFAULT_CONTROLS = {
-    "enabled": True, **ORIGINAL_SPEED,
-    "keys": {"left": ["Left"], "right": ["Right"], "soft_drop": ["Down"],
-             "hard_drop": ["Space"], "rotate_cw": ["Up", "X"],
-             "rotate_ccw": ["Z", "LControl", "RControl"], "hold": ["LShift", "RShift", "C"]},
-}
+    "enabled": True, **{name: own for name, (_, _, own) in SPEEDS.items()},
+    "keys": {"left": ["Left"], "right": ["Right"], "soft_drop": ["Down"], "hard_drop": ["Space"],
+             "rotate_cw": ["Up", "X"], "rotate_ccw": ["Z", "LControl", "RControl"],
+             "hold": ["LShift", "RShift", "C"]}}
 
 
 def check_controls(controls: dict) -> dict:
-    """Controls as the launcher keeps them (the format of h-tetra's controls.json),
-    checked; raises LaunchError saying what is wrong."""
-    try:
-        out = {"enabled": bool(controls.get("enabled", True))}
-        for field, limit in SPEED_LIMITS.items():
-            value = str(controls.get(field, ORIGINAL_SPEED[field])).strip()
-            if not value.isdigit() or int(value) > limit:
-                raise LaunchError(f"{SPEED_NAMES[field]} must be a whole number from 0 to "
-                                  f"{limit} (ms).")
-            out[field] = int(value)
-        keys, seen = {}, set()
-        for action, names in dict(controls.get("keys") or {}).items():
-            if action not in ACTIONS:
-                raise LaunchError(f"Unknown action: {action}")
-            for name in names:
-                if name not in KEYS:
-                    raise LaunchError(f"Unsupported key: {name}")
-                if name in seen:
-                    raise LaunchError(f"{name} is set for two actions.")
-                seen.add(name)
-            if names:
-                keys[action] = list(names)
-    except (TypeError, ValueError, AttributeError):
-        raise LaunchError("The key settings are not valid.") from None
-    missing = [ACTIONS[a][0] for a in REQUIRED if a not in keys]
-    if missing:
-        raise LaunchError("Set a key for: " + ", ".join(missing) + ".")
-    out["keys"] = keys
-    return out
+    """The settings in the format of h-tetra's controls.json, if nothing is wrong with them."""
+    controls = {**DEFAULT_CONTROLS, **controls}
+    checked = {"enabled": bool(controls["enabled"]), "keys": {}}
+    for name, (label, most, _) in SPEEDS.items():
+        value = str(controls[name]).strip()
+        if not value.isdecimal() or int(value) > most:
+            raise LaunchError(f"{label} must be a whole number from 0 to {most}.")
+        checked[name] = int(value)
+    used = [key for keys in controls["keys"].values() for key in keys]
+    if not KEYS.keys() >= set(used) or len(used) > len(set(used)):
+        raise LaunchError("A key is set for two actions, or cannot be used.")
+    for action, (label, _, _) in ACTIONS.items():
+        if keys := controls["keys"].get(action):
+            checked["keys"][action] = list(keys)
+        elif action in DEFAULT_CONTROLS["keys"]:
+            raise LaunchError(f"Set a key for: {label}.")
+    return checked
 
 
-def load_controls(game: Path | None = None) -> dict:
-    """The saved controls; at first those of the game folder's own controls.json, if it
-    has a valid one, else the defaults."""
-    for path in (data_dir() / "controls.json", game and game / "controls.json"):
+def load_controls(game: Path) -> dict:
+    """The saved settings; before there are any, those of h-tetra in the game's folder."""
+    for folder in FOLDER, game:
         try:
-            return check_controls(json.loads(path.read_text(encoding="utf-8")))
+            return check_controls(json.loads((folder / "controls.json").read_text("utf-8")))
         except (OSError, ValueError, TypeError, AttributeError, LaunchError):
-            continue
-    return json.loads(json.dumps(DEFAULT_CONTROLS))
+            pass
+    return DEFAULT_CONTROLS
 
 
-def save_controls(controls: dict) -> None:
-    data_dir().mkdir(parents=True, exist_ok=True)
-    (data_dir() / "controls.json").write_text(
-        json.dumps({"version": 2, **check_controls(controls)}, indent=2), "utf-8")
+def write_controls(game: Path, controls: dict) -> None:
+    file = game / "controls.runtime.bin"
+    if not controls["enabled"]:
+        file.unlink(missing_ok=True)
+        return
+    table = bytearray(b"\xFF" * 256)
+    for action in controls["keys"]:
+        for key in ACTIONS[action][2]:
+            table[KEYS[key]] = 0
+    for action, keys in controls["keys"].items():
+        for key in keys:
+            table[KEYS[key]] = ACTIONS[action][1]
+    file.write_bytes(struct.pack("<4s3I256sI", b"HTC2", 1, controls["das_ms"], controls["arr_ms"],
+                                 bytes(table), controls["soft_drop_arr_ms"]))
 
 
-def controls_runtime(controls: dict) -> bytes:
-    """controls.runtime.bin for these controls. An action given keys loses the game's
-    own keys for it; an item action left empty keeps them (unless a key is taken)."""
-    table = bytearray([0xFF] * 256)
-    for action, names in controls["keys"].items():
-        for name in ACTIONS[action][2]:
-            table[KEYS[name]] = 0
-    for action, names in controls["keys"].items():
-        for name in names:
-            table[KEYS[name]] = ACTIONS[action][1]
-    return (struct.pack("<4I", 0x32435448, 1, controls["das_ms"], controls["arr_ms"])
-            + bytes(table) + struct.pack("<I", controls["soft_drop_arr_ms"]))
+# ---- The account --------------------------------------------------------------------------
 
-
-def apply_controls(copy: Path, game: Path) -> None:
-    """Write (or, when switched off, remove) the controls file in a game copy."""
-    controls = load_controls(game)
-    runtime = copy / "controls.runtime.bin"
-    if controls["enabled"]:
-        runtime.write_bytes(controls_runtime(controls))
-    elif runtime.exists():
-        runtime.unlink()
-
-
-# --- the game ----------------------------------------------------------------------
-
-def check_game(folder: Path) -> list[str]:
-    """Why a game folder cannot be used (empty when it can). Tet4.exe must be the
-    original; other files are checked against the game's own files.sha256.json."""
-    exe = folder / "Tet4.exe"
-    if not exe.is_file():
-        return [f"There is no Tet4.exe in {folder}. Choose the folder the game is installed in."]
-    if hashlib.sha256(exe.read_bytes()).hexdigest() != CLEAN_SHA256:
-        return [f"{exe} is not the original Hangame Tetris 1.3.4 file. "
-                "Choose the original game folder (not a copy made for a server)."]
+def request_ticket(server: str, secure: bool, **request) -> str:
+    """Log in or register at the server's account service (tet4server/accounts.py)."""
     try:
-        manifest = json.loads((folder / "files.sha256.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return []
-    problems = []
-    for name, digest in manifest.items():
-        path = folder / name
-        if not path.is_file():
-            problems.append(f"missing: {name}")
-        elif hashlib.sha256(path.read_bytes()).hexdigest() != digest:
-            problems.append(f"changed: {name}")
-    return problems
+        connection = socket.create_connection((server, ACCOUNTS_PORT), timeout=15)
+        if secure:
+            context = ssl.create_default_context()
+            connection = context.wrap_socket(connection, server_hostname=server)
+        with connection, connection.makefile("rb") as replies:
+            connection.sendall(json.dumps(request).encode() + b"\n")
+            reply = json.loads(replies.readline())
+    except (OSError, ValueError) as error:
+        raise LaunchError(f"Could not reach the server {server}: check the address, or try again "
+                          f"later.\n({error})") from None
+    if reply["ok"]:
+        return reply["ticket"]
+    kind = WrongPassword if reply["error"] == "wrong name or password" else LaunchError
+    raise kind(f"The server says: {reply['error']}.")
 
 
-def check_server(server: str) -> str:
-    server = server.strip()
-    if not server or not server.isascii() or " " in server:
-        raise LaunchError("Enter the server's address, such as tet4server.example.org.")
-    if len(server) > MAX_HOST:
-        raise LaunchError(f"The server address can have at most {MAX_HOST} characters "
-                          "(the game has no room for more). Use a shorter name or the IP.")
-    return server
-
-
-def patched_exe(original: bytes, server: str) -> bytes:
-    """Tet4.exe with its TPack host names replaced by the server's address."""
-    exe = bytearray(original)
-    for offset, name in TPACK_HOSTS:
-        exe[offset:offset + len(name)] = server.encode("ascii").ljust(len(name), b"\0")
-    return bytes(exe)
-
-
-def make_copy(game: Path, copy: Path, server: str) -> None:
-    """Copy the game folder to `copy`, its Tet4.exe connecting to `server`."""
-    exe = patched_exe((game / "Tet4.exe").read_bytes(), server)
-    partial = copy.with_name(copy.name + ".partial")
-    shutil.rmtree(partial, ignore_errors=True)
+def saved_password(server: str, name: str) -> str:
     try:
-        shutil.copytree(game, partial)
-        (partial / "Tet4.exe").write_bytes(exe)
-        shutil.rmtree(copy, ignore_errors=True)
-        partial.rename(copy)
-    except OSError as exc:
-        shutil.rmtree(partial, ignore_errors=True)
-        raise LaunchError(f"Could not copy the game to {copy}: {exc}") from None
+        return keyring.get_password("Tet4Launcher", f"{server}:{name}".casefold()) or ""
+    except Exception:           # there is no keyring, or it is locked
+        return ""
 
 
-def game_copy(game: Path, server: str, report=print) -> Path:
-    """The copy of the game for `server`, made the first time (and again if it no
-    longer matches the original)."""
-    copy = data_dir() / "games" / server
-    expected = patched_exe((game / "Tet4.exe").read_bytes(), server)
-    exe = copy / "Tet4.exe"
-    if exe.is_file() and exe.read_bytes() == expected:
-        return copy
-    report(f"Preparing the game for {server} (only the first time)...")
-    copy.parent.mkdir(parents=True, exist_ok=True)
-    make_copy(game, copy, server)
-    return copy
+def save_password(server: str, name: str, password: str) -> bool:
+    try:
+        keyring.set_password("Tet4Launcher", f"{server}:{name}".casefold(), password)
+        return True
+    except Exception:
+        return False
 
 
-def bootstrap(server: str, name: str, ticket: str) -> str:
-    """The string the game is started with, for this account and ticket."""
-    values = {"k3e": name, "k8e": ticket, "k300e": ticket}
-    fields = [(key, values.get(key, value)) for key, value in BOOTSTRAP_FIELDS]
-    return (f"metp://{server}:{DIRECTORY_PORT}//go/go;"
-            + "&".join(f"{key}:{len(value)}={value}" for key, value in fields))
+# ---- The start ----------------------------------------------------------------------------
+
+def load_settings() -> dict[str, str]:
+    settings = {"server": DEFAULT_SERVER, "game": "", "name": ""}
+    try:
+        saved = json.loads((FOLDER / "launcher.json").read_text("utf-8"))
+        return {key: str(saved.get(key, value)) for key, value in settings.items()}
+    except (OSError, ValueError, AttributeError):
+        return settings
 
 
-def start_game(copy: Path, boot: str) -> Path:
-    """Start the game (under Wine outside Windows); the log file. Raises if the game
-    exits at once."""
-    log_path = data_dir() / "game.log"
-    log_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(log_path, "ab") as log:
-        if os.name == "nt":
-            command, options = [str(copy / "Tet4.exe"), boot], {
-                "creationflags": subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP}
-        else:
-            if not shutil.which("wine"):
-                raise LaunchError("Wine is needed to run the game here: install it first.")
-            if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
-                raise LaunchError("The game needs a graphical session: start the launcher "
-                                  "from your desktop.")
-            command = ["wine", "Tet4.exe", boot]
-            options = {"start_new_session": True, "env": {
-                **os.environ, "LANG": "ko_KR.UTF-8", "LC_ALL": "ko_KR.UTF-8",
-                "WINEDEBUG": os.environ.get("WINEDEBUG", "-all")}}
+def save(file: str, settings: dict) -> None:
+    FOLDER.mkdir(parents=True, exist_ok=True)
+    (FOLDER / file).write_text(json.dumps(settings, indent=2), "utf-8")
+
+
+def play(settings: dict, password: str, secure: bool, gender: str = "", report=print) -> None:
+    """Log in, or with a gender create the account, and start the game."""
+    game, server, name = check_game(settings["game"]), settings["server"], settings["name"]
+    save("launcher.json", settings)
+    try:
+        write_controls(game, load_controls(game))
+    except OSError as error:
+        raise LaunchError("Your keys cannot be written into the game's folder. Move it to a place "
+                          f"where you may write, such as your documents.\n({error})") from None
+    report("Creating the account..." if gender else "Logging in...")
+    request = dict(op="register", gender=gender) if gender else dict(op="login")
+    ticket = request_ticket(server, secure, name=name, password=password, **request)
+    saved = save_password(server, name, password)
+    report("Starting the game..." + ("" if saved else " (No keyring: the password is not saved.)"))
+    start_game(game, start_string(server, name, ticket))
+
+
+def console(settings: dict, given: dict, secure: bool) -> None:
+    """Everything asked in the terminal, but what the command line gives."""
+    def ask(question: str, default: str) -> str:
+        return input(f"{question} [{default}]: ").strip() or default
+
+    for key, question in (("server", "Server"), ("game", "Game folder"), ("name", "Account name")):
+        settings[key] = given[key] or ask(question, settings[key])
+    saved = saved_password(settings["server"], settings["name"])
+    password = getpass.getpass("Password [saved]: " if saved else "Password: ") or saved
+    try:
+        play(settings, password, secure)
+    except WrongPassword as error:
+        if ask(f"{error} Create this account? y/n", "n") != "y":
+            raise
+        if getpass.getpass("Password again: ") != password:
+            raise LaunchError("The passwords are not the same.") from None
+        play(settings, password, secure, ask("Gender, M or F", "M").upper())
+    print("Have fun!")
+
+
+# ---- The window ---------------------------------------------------------------------------
+
+def window(settings: dict, secure: bool) -> None:
+    import tkinter as tk
+    from tkinter import filedialog, messagebox, simpledialog, ttk
+
+    root = tk.Tk()
+    root.title("Tet4 Launcher")
+    root.resizable(False, False)
+    frame = ttk.Frame(root, padding=16)
+    frame.grid()
+    fields = {key: tk.StringVar(value=value) for key, value in settings.items()}
+    fields["password"] = tk.StringVar(value=saved_password(settings["server"], settings["name"]))
+    status = tk.StringVar(value="Choose your game folder, then log in or create an account.")
+
+    def browse() -> None:
+        if folder := filedialog.askdirectory(title="The folder that contains Tet4.exe"):
+            fields["game"].set(str(Path(folder)))
+
+    for row, (key, label) in enumerate((("server", "Server"), ("game", "Game folder"),
+                                        ("name", "Account name"), ("password", "Password"))):
+        ttk.Label(frame, text=label).grid(row=row, column=0, sticky="w", pady=3)
+        entry = ttk.Entry(frame, textvariable=fields[key], width=42,
+                          show="•" if key == "password" else "")
+        entry.grid(row=row, column=1, pady=3)
+        if key in ("server", "name"):       # the password is that of another account then
+            fields[key].trace_add("write", lambda *_: fields["password"].set(""))
+        if key == ("password" if settings["name"] else "name"):
+            entry.focus()
+    ttk.Button(frame, text="Browse...", command=browse).grid(row=1, column=2, padx=(6, 0))
+    buttons = ttk.Frame(frame)
+    buttons.grid(row=4, column=0, columnspan=3, pady=(12, 6))
+    ttk.Label(frame, textvariable=status, wraplength=420).grid(row=5, column=0, columnspan=3,
+                                                               sticky="w")
+
+    def enable(yes: bool) -> None:
+        for button in buttons.winfo_children():
+            button.state(["!disabled" if yes else "disabled"])
+        root.bind("<Return>", lambda _: start() if yes else None)
+
+    def start(gender: str = "") -> None:
+        if not fields["game"].get():
+            browse()
+        chosen = {key: variable.get().strip() for key, variable in fields.items()
+                  if key != "password"}
+        password = fields["password"].get()
+        if not chosen["name"] or not password:
+            status.set("Enter your account name and password.")
+        elif chosen["game"]:
+            enable(False)
+            threading.Thread(target=work, args=(chosen, password, gender), daemon=True).start()
+
+    def work(chosen: dict, password: str, gender: str) -> None:
+        """In a thread. Only `after` may be called from there."""
         try:
-            game = subprocess.Popen(command, cwd=copy, stdin=subprocess.DEVNULL, stdout=log,
-                                    stderr=log, **options)
-        except OSError as exc:
-            raise LaunchError(f"Could not start the game: {exc}") from None
-    time.sleep(2)
-    if game.poll() not in (None, 0):
-        raise LaunchError(f"The game stopped at once (code {game.returncode}). "
-                          f"Its log is {log_path}.")
-    return log_path
+            play(chosen, password, secure, gender, lambda text: root.after(0, status.set, text))
+        except WrongPassword:
+            root.after(0, offer_account, chosen["name"], password)
+        except (LaunchError, OSError) as error:
+            root.after(0, fail, str(error))
+        else:
+            root.after(0, status.set, "The game is starting. Have fun!")
+            root.after(3000, root.destroy)
+
+    def fail(error: str) -> None:
+        status.set("Not started.")
+        messagebox.showerror("Tet4 Launcher", error, parent=root)
+        enable(True)
+
+    def offer_account(name: str, password: str) -> None:
+        enable(True)
+        status.set("Wrong name or password.")
+        account = NewAccount(root, "Create an account?").result
+        if account:
+            again, gender = account
+            if again == password:
+                start(gender)
+            else:
+                status.set("The passwords are not the same. Try again.")
+
+    class NewAccount(simpledialog.Dialog):
+        def body(self, frame):
+            ttk.Label(frame, wraplength=340, text=(
+                "Wrong name or password. If you have no account yet, type the password again to "
+                "create one with this name.")).grid(columnspan=2, sticky="w", pady=(0, 8))
+            self.again, self.gender = tk.StringVar(), tk.StringVar(value="M")
+            entry = ttk.Entry(frame, textvariable=self.again, show="•", width=42)
+            entry.grid(columnspan=2, sticky="w")
+            ttk.Label(frame, text="Play as (the shop has emblems only for one or the other):").grid(
+                columnspan=2, sticky="w", pady=(8, 0))
+            for column, (value, label) in enumerate((("M", "a man"), ("F", "a woman"))):
+                ttk.Radiobutton(frame, text=label, value=value, variable=self.gender).grid(
+                    row=3, column=column, sticky="w")
+            return entry
+
+        def apply(self) -> None:
+            self.result = self.again.get(), self.gender.get()
+
+    ttk.Button(buttons, text="Play", command=start).grid(row=0, column=0, padx=4)
+    ttk.Button(buttons, text="Keys and speed...", command=lambda: controls_window(
+        root, load_controls(Path(fields["game"].get())))).grid(row=0, column=1, padx=4)
+    enable(True)
+    root.mainloop()
 
 
-# --- the account -------------------------------------------------------------------
-
-def request_ticket(server: str, op: str, name: str, password: str,
-                   secure: bool = True, port: int = ACCOUNTS_PORT) -> str:
-    """Log in (op "login") or create an account ("register"); the ticket the game
-    starts with."""
-    request = json.dumps({"op": op, "name": name, "password": password}).encode() + b"\n"
-    try:
-        with socket.create_connection((server, port), timeout=15) as raw:
-            conn = (ssl.create_default_context().wrap_socket(raw, server_hostname=server)
-                    if secure else raw)
-            conn.sendall(request)
-            reply = json.loads(conn.makefile("rb").readline() or b"{}")
-    except ssl.SSLError as exc:
-        raise LaunchError(f"The server's secure connection failed ({exc.reason}). "
-                          "Check the address.") from None
-    except socket.gaierror:
-        raise LaunchError(f"The address {server} was not found. Check it.") from None
-    except (OSError, ValueError):
-        raise LaunchError(f"Could not reach the server {server}. It may be offline, or a "
-                          "firewall blocks it.") from None
-    if not reply.get("ok"):
-        error = str(reply.get("error") or "the server refused the request")
-        raise LaunchError(f"{error[:1].upper()}{error[1:]}.")
-    return reply["ticket"]
-
-
-def play(game: Path, server: str, op: str, name: str, password: str, secure: bool = True,
-         report=print) -> Path:
-    """Everything between the play button and the game: check the folder, prepare the
-    server's copy, log in, start. The game's log file."""
-    server = check_server(server)
-    problems = check_game(game)
-    if problems:
-        raise LaunchError("\n".join(problems[:8]))
-    copy = game_copy(game, server, report)
-    apply_controls(copy, game)
-    report("Logging in..." if op == "login" else "Creating the account...")
-    ticket = request_ticket(server, op, name.strip(), password, secure)
-    stored = save_password(server, name.strip(), password)
-    report("Starting the game..." if stored else
-           "Starting the game... (system keyring unavailable; password not saved)")
-    return start_game(copy, bootstrap(server, name.strip(), ticket))
-
-
-# --- the launcher window -----------------------------------------------------------
-
-# Tk's names for keys, where they differ from the game's.
-TK_KEYS = {
+TK_KEYS = {     # Tk's names for keys, where they differ
     "space": "Space", "Shift_L": "LShift", "Shift_R": "RShift", "Control_L": "LControl",
     "Control_R": "RControl", "Prior": "PageUp", "Next": "PageDown", "Caps_Lock": "CapsLock",
     "BackSpace": "Backspace", "grave": "Grave", "minus": "Minus", "equal": "Equals",
@@ -412,363 +379,150 @@ TK_KEYS = {
     "semicolon": "Semicolon", "apostrophe": "Quote", "comma": "Comma", "period": "Period",
     "slash": "Slash", "KP_Decimal": "Decimal", "KP_Delete": "Decimal", "KP_Add": "Add",
     "KP_Subtract": "Subtract", "KP_Multiply": "Multiply", "KP_Divide": "Divide",
-    **{f"KP_{n}": f"NumPad{n}" for n in range(10)},
-    **dict(zip(("KP_Insert", "KP_End", "KP_Down", "KP_Next", "KP_Left", "KP_Begin",
-                "KP_Right", "KP_Home", "KP_Up", "KP_Prior"),
-               (f"NumPad{n}" for n in range(10)))),
+    **{f"KP_{number}": f"NumPad{number}" for number in range(10)},
+    **{f"KP_{name}": f"NumPad{number}" for number, name in enumerate(
+        ("Insert", "End", "Down", "Next", "Left", "Begin", "Right", "Home", "Up", "Prior"))},
 }
-# Windows' virtual-key codes of the number pad, which Tk names like the other keys.
-WINDOWS_NUMPAD = {**{0x60 + n: f"NumPad{n}" for n in range(10)}, 0x6A: "Multiply",
-                  0x6B: "Add", 0x6D: "Subtract", 0x6E: "Decimal", 0x6F: "Divide"}
+WINDOWS_NUMPAD = {      # there Tk does not tell the number pad from other keys, but the code does
+    **{0x60 + number: f"NumPad{number}" for number in range(10)},
+    0x6A: "Multiply", 0x6B: "Add", 0x6D: "Subtract", 0x6E: "Decimal", 0x6F: "Divide"}
 
 
 def key_name(keysym: str, keycode: int) -> str | None:
-    """The game's name for a key Tk reports, or None for a key the game cannot use."""
-    if os.name == "nt" and keycode in WINDOWS_NUMPAD:
+    """The name in KEYS of a key that Tk reports, None if the game cannot use it."""
+    if WINDOWS and keycode in WINDOWS_NUMPAD:
         return WINDOWS_NUMPAD[keycode]
     name = TK_KEYS.get(keysym, keysym.upper() if len(keysym) == 1 else keysym)
     return name if name in KEYS else None
 
 
-def controls_window(parent, game: str) -> None:
+def controls_window(parent, controls: dict) -> None:
     """The keys and speed settings, as h-tetra's launcher has them."""
     import tkinter as tk
     from tkinter import messagebox, ttk
 
-    controls = load_controls(Path(game) if game else None)
-    win = tk.Toplevel(parent)
-    win.title("Keys and speed")
-    win.resizable(False, False)
-    win.transient(parent)
-    frame = ttk.Frame(win, padding=14)
+    window = tk.Toplevel(parent)
+    window.title("Keys and speed")
+    window.resizable(False, False)
+    window.transient(parent)
+    frame = ttk.Frame(window, padding=14)
     frame.grid()
-    ttk.Label(frame, text="Click a box and press a key. Right-click a box to clear it."
-              ).grid(row=0, column=0, columnspan=4, sticky="w", pady=(0, 8))
-    for column, title in enumerate(("Action", "Key", "Second key", "Third key")):
-        ttk.Label(frame, text=title).grid(row=1, column=column, sticky="w")
+    speeds = {name: tk.StringVar() for name in SPEEDS}
+    enabled = tk.BooleanVar(value=controls["enabled"])
+    boxes = {(action, column): tk.StringVar() for action in ACTIONS for column in range(3)}
+    waiting = None              # the box that the next key goes into
 
-    cells: dict[tuple[str, int], tk.StringVar] = {}
-    buttons: dict[tuple[str, int], ttk.Button] = {}
-    waiting: list = [None]           # the box waiting for a key
+    def text(words: str, **grid) -> None:
+        ttk.Label(frame, text=words, wraplength=540).grid(
+            columnspan=4, sticky="w", **{"pady": 4, **grid})
 
     def show(keys: dict) -> None:
-        for (action, column), var in cells.items():
-            names = keys.get(action, [])
-            var.set(names[column] if column < len(names) else "—")
+        nonlocal waiting
+        waiting = None
+        for (action, column), box in boxes.items():
+            box.set((keys.get(action, []) + ["—"] * 3)[column])
 
-    def current() -> dict:
-        keys = {}
-        for (action, column), var in sorted(cells.items(), key=lambda kv: kv[0][1]):
-            if var.get() in KEYS:
-                keys.setdefault(action, []).append(var.get())
-        return keys
+    def shown() -> dict:
+        return {action: [boxes[action, column].get() for column in range(3)
+                         if boxes[action, column].get() in KEYS] for action in ACTIONS}
 
-    def pick(cell) -> None:
-        if waiting[0]:
-            show(current())
-        waiting[0] = cell
-        cells[cell].set("press a key")
-        win.focus_set()            # keys go to the window, not to the box's button
+    def pick(box: tuple) -> None:
+        nonlocal waiting
+        show(shown())
+        waiting = box
+        boxes[box].set("press a key")
+        window.focus_set()      # the key is for the window, not for the button
 
-    def clear(cell) -> None:
-        cells[cell].set("—")
-        waiting[0] = None
-        show(current())
+    def clear(box: tuple) -> None:
+        boxes[box].set("—")
+        show(shown())
 
-    def pressed(event) -> str:
-        cell = waiting[0]
-        if cell is None:
-            return ""
-        name = key_name(event.keysym, event.keycode)
-        if name is None:
-            return "break"               # not a key the game can use: keep waiting
-        for other, var in cells.items():
-            if var.get() == name:        # one key, one action
-                var.set("—")
-        cells[cell].set(name)
-        waiting[0] = None
-        show(current())
-        return "break"
+    def press(event) -> str | None:
+        key = key_name(event.keysym, event.keycode)
+        if waiting and key:
+            for box in boxes.values():      # one key, one action
+                if box.get() == key:
+                    box.set("—")
+            boxes[waiting].set(key)
+            show(shown())
+        return "break" if waiting or key else None
 
-    for row, (action, (label, _, _)) in enumerate(ACTIONS.items(), 2):
-        ttk.Label(frame, text=label).grid(row=row, column=0, sticky="w", padx=(0, 10))
-        for column in range(3):
-            cell = (action, column)
-            cells[cell] = tk.StringVar()
-            button = ttk.Button(frame, textvariable=cells[cell], width=14, takefocus=False,
-                                command=lambda c=cell: pick(c))
-            button.grid(row=row, column=column + 1, padx=2, pady=1)
-            button.bind("<Button-3>", lambda event, c=cell: clear(c))
-            buttons[cell] = button
-    show(controls["keys"])
-    win.bind("<KeyPress>", pressed)
-
-    row = len(ACTIONS) + 2
-    ttk.Label(frame, text="Item rows left empty keep the game's own item keys (1-6 and "
-              "Q W E A S D, ` or V to use, T or R to discard), except keys used above.",
-              wraplength=520, justify="left").grid(row=row, column=0, columnspan=4,
-                                                   sticky="w", pady=(8, 6))
-    speeds = ttk.Frame(frame)
-    speeds.grid(row=row + 1, column=0, columnspan=4, sticky="w")
-    speed = {}
-    for column, (field, label) in enumerate((("das_ms", "DAS (ms)"), ("arr_ms", "ARR (ms)"),
-                                            ("soft_drop_arr_ms", "SDF (ms)"))):
-        ttk.Label(speeds, text=label).grid(row=0, column=2 * column, padx=(0 if column == 0
-                                                                          else 14, 4))
-        speed[field] = tk.StringVar(value=str(controls[field]))
-        ttk.Spinbox(speeds, from_=0, to=SPEED_LIMITS[field], width=6,
-                    textvariable=speed[field]).grid(row=0, column=2 * column + 1)
-    ttk.Label(frame, text="DAS: the wait before a held key repeats. ARR: the time between "
-              "repeated moves (0: straight to the wall).\nSDF: the time between soft drop "
-              "steps (0: straight down; the lock delay stays the same).",
-              justify="left").grid(row=row + 2, column=0, columnspan=4, sticky="w", pady=6)
-    enabled = tk.BooleanVar(value=controls["enabled"])
-    ttk.Checkbutton(frame, text="Use these keys and speeds (off: the game's own presets)",
-                    variable=enabled).grid(row=row + 3, column=0, columnspan=4, sticky="w")
-    ttk.Label(frame, text="Changes apply from the next game start.", foreground="#b03030"
-              ).grid(row=row + 4, column=0, columnspan=4, sticky="w", pady=(4, 8))
+    def original_speed() -> None:
+        for name, (_, _, own) in SPEEDS.items():
+            speeds[name].set(str(own))
 
     def reset() -> None:
         show(DEFAULT_CONTROLS["keys"])
         original_speed()
         enabled.set(True)
 
-    def original_speed() -> None:
-        for field, value in ORIGINAL_SPEED.items():
-            speed[field].set(str(value))
-
-    def save() -> None:
+    def keep() -> None:
         try:
-            save_controls({"enabled": enabled.get(), "keys": current(),
-                           **{field: var.get().strip() for field, var in speed.items()}})
-        except LaunchError as exc:
-            messagebox.showerror("Keys and speed", str(exc), parent=win)
-            return
-        except OSError as exc:
-            messagebox.showerror("Keys and speed", f"Could not save: {exc}", parent=win)
-            return
-        win.destroy()
-
-    actions = ttk.Frame(frame)
-    actions.grid(row=row + 5, column=0, columnspan=4)
-    for column, (text, command) in enumerate((
-            ("Reset to defaults", reset), ("Original speed", original_speed),
-            ("Save", save), ("Cancel", win.destroy))):
-        ttk.Button(actions, text=text, command=command).grid(row=0, column=column, padx=4)
-    win.grab_set()
-    win.focus_set()
-
-
-def window(secure: bool) -> int:
-    import tkinter as tk
-    from tkinter import filedialog, messagebox, simpledialog, ttk
-
-    settings = load_settings()
-    root = tk.Tk()
-    root.title("Tet4 Launcher")
-    root.resizable(False, False)
-    frame = ttk.Frame(root, padding=16)
-    frame.grid()
-    fields = {key: tk.StringVar(value=settings[key]) for key in ("server", "game", "name")}
-    password = tk.StringVar(value=get_saved_password(settings["server"], settings["name"]) or "")
-    for field in ("server", "name"):
-        fields[field].trace_add("write", lambda *_: password.set(""))
-    status = tk.StringVar(value="Choose your game folder, then log in or create an account to play.")
-
-    def row(number: int, label: str, variable, **options):
-        ttk.Label(frame, text=label).grid(row=number, column=0, sticky="w", pady=3)
-        entry = ttk.Entry(frame, textvariable=variable, width=42, **options)
-        entry.grid(row=number, column=1, sticky="we", pady=3)
-        return entry
-
-    def browse():
-        folder = filedialog.askdirectory(title="The folder that contains Tet4.exe",
-                                         initialdir=fields["game"].get() or None)
-        if folder:
-            fields["game"].set(str(Path(folder)))
-
-    row(0, "Server", fields["server"])
-    row(1, "Game folder", fields["game"])
-    ttk.Button(frame, text="Browse...", command=browse).grid(row=1, column=2, padx=(6, 0))
-    name_entry = row(2, "Account name", fields["name"])
-    password_entry = row(3, "Password", password, show="•")
-    buttons = ttk.Frame(frame)
-    buttons.grid(row=4, column=0, columnspan=3, pady=(12, 6))
-    ttk.Label(frame, textvariable=status, wraplength=420, justify="left").grid(
-        row=5, column=0, columnspan=3, sticky="w")
-
-    def enable_buttons():
-        for button in buttons.winfo_children():
-            button.state(["!disabled"])
-
-    def go(op: str, previous=None):
-        values = previous[0] if previous else {
-            key: variable.get().strip() for key, variable in fields.items()}
-
-        if not values["game"]:
-            browse()
-            values["game"] = fields["game"].get().strip()
-            if not values["game"]:
-                return
-        password_value = (previous[1] if previous else password.get() or
-                          get_saved_password(values["server"], values["name"]))
-        if not values["name"] or not password_value:
-            status.set("Enter your account name and password.")
-            (name_entry if not values["name"] else password_entry).focus()
-            return
-        if op == "register" and simpledialog.askstring(
-                "Create account", "Type the password again:", show="•",
-                parent=root) != password_value:
-            status.set("The passwords did not match. Try again.")
-            enable_buttons()
-            return
-        save_settings(values)
-        for button in buttons.winfo_children():
-            button.state(["disabled"])
-
-        def work():
-            try:
-                play(Path(values["game"]), values["server"], op, values["name"], password_value,
-                     secure, report=lambda text: root.after(0, status.set, text))
-            except LaunchError as exc:
-                if op == "login" and str(exc) == "Wrong name or password.":
-                    root.after(0, offer_register, values, password_value)
-                else:
-                    root.after(0, failed, str(exc))
-            except Exception as exc:          # a bug: say so instead of vanishing
-                root.after(0, failed, f"Unexpected error: {exc!r}")
-            else:
-                message = "The game is starting. Have fun!"
-                if not get_saved_password(values["server"], values["name"]):
-                    message += " Password was not saved; check your system keyring."
-                root.after(0, status.set, message)
-                root.after(3000, root.destroy)
-
-        threading.Thread(target=work, daemon=True).start()
-
-    def failed(message: str):
-        status.set("Not started.")
-        messagebox.showerror("Tet4 Launcher", message, parent=root)
-        enable_buttons()
-
-    def offer_register(values, password_value):
-        if messagebox.askyesno(
-                "Create account",
-                "Login failed (wrong name or password). Try creating an account?\n"
-                "The name must be available.", parent=root):
-            go("register", (values, password_value))
+            save("controls.json", check_controls({
+                "enabled": enabled.get(), "keys": shown(),
+                **{name: speed.get() for name, speed in speeds.items()}}))
+        except (LaunchError, OSError) as error:
+            messagebox.showerror("Keys and speed", str(error), parent=window)
         else:
-            status.set("Login cancelled.")
-            enable_buttons()
+            window.destroy()
 
-    ttk.Button(buttons, text="Play", command=lambda: go("login")).grid(
-        row=0, column=0, padx=4)
-    ttk.Button(buttons, text="Keys and speed...",
-               command=lambda: controls_window(root, fields["game"].get().strip())).grid(
-        row=0, column=1, padx=4)
-    root.bind("<Return>", lambda event: go("login"))
-    (password_entry if fields["name"].get() else name_entry).focus()
-    root.mainloop()
-    return 0
+    text("Click a box and press a key. Right-click a box to clear it.")
+    for row, (action, (label, _, _)) in enumerate(ACTIONS.items(), 1):
+        ttk.Label(frame, text=label).grid(row=row, column=0, sticky="w", padx=(0, 10))
+        for column in range(3):
+            button = ttk.Button(frame, textvariable=boxes[action, column], width=14,
+                                takefocus=False, command=lambda box=(action, column): pick(box))
+            button.grid(row=row, column=column + 1, padx=2, pady=1)
+            button.bind("<Button-3>", lambda _, box=(action, column): clear(box))
+    text("Item rows left empty keep the game's own item keys (1-6 and Q W E A S D, ` or V to use, "
+         "T or R to discard), except keys used above.")
+    line = ttk.Frame(frame)
+    line.grid(columnspan=4, sticky="w")
+    for name, (label, most, _) in SPEEDS.items():
+        speeds[name].set(str(controls[name]))
+        ttk.Label(line, text=f"{label} (ms)").pack(side="left", padx=(0, 4))
+        ttk.Spinbox(line, from_=0, to=most, width=6, textvariable=speeds[name]).pack(
+            side="left", padx=(0, 14))
+    text("DAS: the wait before a held key repeats. ARR: the time between repeated moves (0: "
+         "straight to the wall). SDF: the time between soft drop steps (0: straight down; the "
+         "lock delay stays the same).")
+    ttk.Checkbutton(frame, text="Use these keys and speeds (off: the game's own)",
+                    variable=enabled).grid(columnspan=4, sticky="w")
+    text("Changes apply from the next game start.")
+    line = ttk.Frame(frame)
+    line.grid(columnspan=4)
+    for label, command in (("Reset to defaults", reset), ("Original speed", original_speed),
+                           ("Save", keep), ("Cancel", window.destroy)):
+        ttk.Button(line, text=label, command=command).pack(side="left", padx=4)
+    show(controls["keys"])
+    window.bind("<KeyPress>", press)
+    window.grab_set()
+    window.focus_set()
 
 
-def console(secure: bool) -> int:
-    """The same, asking in the terminal."""
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Logs in to a Tet4 server and starts your copy of "
+                                     "the original game.")
+    parser.add_argument("--console", action="store_true", help="ask in the terminal, no window")
+    parser.add_argument("--insecure", action="store_true",
+                        help="do without TLS, for a server that has no certificate")
+    parser.add_argument("--server", help="its address")
+    parser.add_argument("--game", metavar="FOLDER", help="the original game")
+    parser.add_argument("--name", help="your account")
+    options = parser.parse_args()
+    given = {key: getattr(options, key) for key in ("server", "game", "name")}
     settings = load_settings()
-
-    def ask(label: str, default: str) -> str:
-        answer = input(f"{label} [{default}]: " if default else f"{label}: ").strip()
-        return answer or default
-
-    print("Tet4 Launcher. Press Enter to keep a value in brackets.")
-    settings["server"] = ask("Server", settings["server"])
-    settings["game"] = ask("Game folder (the one with Tet4.exe)", settings["game"])
-    register = ask("Do you have an account? (y/n)", "y").lower().startswith("n")
-    settings["name"] = ask("Account name", settings["name"])
-    password = get_saved_password(settings["server"], settings["name"]) or getpass.getpass("Password: ")
-    if register and getpass.getpass("Password again: ") != password:
-        print("The passwords did not match.")
-        return 1
-    save_settings(settings)
-    try:
-        log = play(Path(settings["game"]), settings["server"],
-                   "register" if register else "login", settings["name"], password, secure)
-    except LaunchError as exc:
-        print(f"\n{exc}")
-        return 1
-    print(f"The game is starting. Its log is {log}.")
-    return 0
-
-
-# --- developer commands ------------------------------------------------------------
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="client.py", description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--console", action="store_true", help="ask in the terminal")
-    parser.add_argument("--insecure", action="store_true", help="log in without TLS")
-    commands = parser.add_subparsers(dest="command")
-    p = commands.add_parser("check", help="verify a game folder")
-    p.add_argument("dir", type=Path)
-    p = commands.add_parser("patch", help="write a copy that connects to a server")
-    p.add_argument("src", type=Path)
-    p.add_argument("dst", type=Path)
-    p.add_argument("--server", default="127.0.0.1")
-    p = commands.add_parser("play", help="log in and play from the terminal")
-    p.add_argument("--server", default=DEFAULT_SERVER)
-    p.add_argument("--game", type=Path, help="the original game folder")
-    p.add_argument("--name")
-    p.add_argument("--register", action="store_true", help="create the account first")
-    p = commands.add_parser("run", help="start a copy with the test account")
-    p.add_argument("dir", type=Path)
-    p.add_argument("--server", default="127.0.0.1")
-    commands.add_parser("bootstrap", help="print the test account's bootstrap string")
-    args = parser.parse_args(argv)
-    secure = not args.insecure
-
-    try:
-        if args.command is None:
-            if not args.console and (os.name == "nt" or os.environ.get("DISPLAY")):
-                try:
-                    return window(secure)
-                except ImportError:
-                    print("(No Tk in this Python: asking here instead.)")
-            return console(secure)
-        if args.command == "check":
-            problems = check_game(args.dir)
-            print("\n".join(problems) or f"{args.dir}: OK")
-            return 1 if problems else 0
-        if args.command == "patch":
-            if args.dst.exists():
-                raise LaunchError(f"{args.dst} already exists")
-            problems = check_game(args.src)
-            if problems:
-                raise LaunchError("\n".join(problems))
-            make_copy(args.src, args.dst, check_server(args.server))
-            print(f"{args.dst}: connects to {args.server}")
-            return 0
-        if args.command == "bootstrap":
-            print(bootstrap("127.0.0.1", "test", "A" * 32))
-            return 0
-        if args.command == "run":
-            print(start_game(args.dir, bootstrap(args.server, "test", "A" * 32)))
-            return 0
-        settings = load_settings()
-        game = args.game or Path(settings["game"])
-        name = args.name or input("Account name: ")
-        password = get_saved_password(args.server, name) or getpass.getpass("Password: ")
-        if args.register and getpass.getpass("Password again: ") != password:
-            raise LaunchError("The passwords did not match.")
-        log = play(game, args.server, "register" if args.register else "login", name,
-                   password, secure)
-        print(log)
+    if not options.console:
+        window({key: given[key] or value for key, value in settings.items()}, not options.insecure)
         return 0
-    except LaunchError as exc:
-        print(exc, file=sys.stderr)
-        return 1
+    try:
+        console(settings, given, not options.insecure)
+        return 0
+    except (LaunchError, OSError) as error:
+        print(error, file=sys.stderr)
     except (EOFError, KeyboardInterrupt):
         print()
-        return 1
+    return 1
 
 
 if __name__ == "__main__":

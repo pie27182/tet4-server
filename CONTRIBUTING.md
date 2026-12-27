@@ -1,27 +1,21 @@
 # Contributing
 
-This server answers an existing client, so a protocol change needs evidence.
+The server answers a client that nobody can change, so every change of what it says needs evidence.
 
-- **No guessed replies.** Send a message only when its layout comes from the
-  client's serializer or from a capture. Requests without a known reply stay
-  unanswered.
-- **Label the evidence.** `docs/PROTOCOL.md` marks every fact as wire, live or
-  code. A layout test proves the bytes, not that the client accepts them: call a
-  reply live only after a run with the real client.
+- **No guessed replies.** Send a message only when its layout comes from the client's own code or from
+  a recording, and leave a request alone whose answer is not known.
+- **Label the evidence.** Give the address of the function in the client. Say *(code)* in
+  [`PROTOCOL.md`](docs/PROTOCOL.md) if you have not seen it work in the running client. In
+  [`RULES.md`](docs/RULES.md) say whose rule it is: the client's, a video's, or ours.
+- **Short and plain.** Names that say it instead of comments; nothing that is not needed now. What
+  only `Tet4.exe` needs goes into `client/`, never into `rules/`.
+- **Tests.** `python3 -m unittest discover -s tests -t .` must pass, and a change brings its own.
 
-`python3 -m unittest discover -s tests -t .` must pass. Protocol changes come with
-tests, from captured bytes where they exist.
+[`ARCHITECTURE.md`](docs/ARCHITECTURE.md) shows where things are, [`DEBUGGING.md`](docs/DEBUGGING.md)
+how to look at the client.
 
-Where things go: a setting or a fixed value of the client in `tet4server/config.py`;
-a message's layout and its field names in `tet4server/protocol/catalog.py`, after
-which `python3 tools/messages.py` rewrites `docs/MESSAGES.md`; client addresses and
-other evidence in `docs/PROTOCOL.md`, not in code comments.
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) explains the rest.
+The files of the game, what is made from them (code, pictures, recordings) and real passwords never go
+into this repository.
 
-GitHub Issues are for defects and unexplained client behavior: expected and
-actual behavior, steps, evidence, and what would show it fixed. Open protocol
-questions are the messages `docs/PROTOCOL.md` lists as received without a reply
-and the fields it describes as sent empty or unknown.
-
-Commits: a short imperative subject, then what changed and the evidence for it
-(function address, capture, test).
+An issue tells what you did, what you expected and what happened, with the lines of the server's log. A
+commit has a short subject in the imperative, then what changed and the evidence for it.

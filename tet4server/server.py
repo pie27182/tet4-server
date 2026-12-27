@@ -1,363 +1,143 @@
-"""Run the TPack, CDS, account, channel and game services: python3 -m tet4server.
+"""The server's start: options, processes and sockets.
 
-The front (TPack, the CDS channel directory and the account service) leads players to
-the channels. A channel is one lobby with its rooms, on its own channel and game
-sockets; with --channels N, each channel runs in a process of its own, so that the
-channels share the machine's cores, and the database is what they share.
+Every channel is a process with two sockets, for its lobby and for its rooms. The first one also
+has the sockets that lead players there. All that the processes share is the database.
 """
 import argparse
 import asyncio
-import functools
 import logging
 import multiprocessing
 import signal
 import ssl
-from contextlib import suppress
-from dataclasses import dataclass, replace
+from contextlib import asynccontextmanager
+from functools import partial
 from pathlib import Path
-from typing import Callable
 
-from .config import (ACCOUNTS_PORT, CDS_PORT, CHANNEL_PORT, CHANNEL_START_TIMEOUT,
-                     GAME_HANDSHAKE_DELAY, GAME_PORT, HOST, MAX_CHANNELS, PRESENCE_CHECK,
-                     RECORDS_REFRESH, TPACK_PORT)
-from .domain.lobby import Lobby
-from .protocol.session import Session, Tracer
-from .protocol.wire import Endpoint, ProtocolError, frame, read_frame
-from .services import directory, tpack
-from .services.accounts import AccountService
-from .services.channel import ChannelConnection
-from .services.game import GameConnection
-from .storage import Database
+from .accounts import Accounts
+from .client import channel, front, game
+from .client.codec import ProtocolError
+from .client.players import ClientLobby, ports
+from .database import Database
+from .settings import ACCOUNTS_PORT, DIRECTORY_PORT, MAX_CHANNELS, ROLL_CALL
+from .upgrade import upgrade
 
-log = logging.getLogger("tet4.server")
-
-
-@dataclass(frozen=True)
-class Ports:
-    """The client's bootstrap string names the TPack and CDS ports; the directory and the
-    room replies announce the channel and game ports. Channel n listens on
-    channel + 2(n - 1) and game + 2(n - 1). Port 0 binds any free port."""
-    tpack: int = TPACK_PORT
-    cds: int = CDS_PORT
-    channel: int = CHANNEL_PORT
-    game: int = GAME_PORT
-    accounts: int = ACCOUNTS_PORT
-
-    def of_channel(self, number: int) -> "Ports":
-        step = 2 * (number - 1)
-        return replace(self, channel=self.channel and self.channel + step,
-                       game=self.game and self.game + step)
-
-
-class Listeners:
-    """Bound sockets and their connection tasks."""
-
-    def __init__(self, host: str, tracer: Tracer | None = None):
-        self.host = host
-        self._tracer = tracer
-        self._servers: list[asyncio.Server] = []
-        self._connections: set[asyncio.Task] = set()
-
-    async def listen(self, port: int, handler, tls: ssl.SSLContext | None = None) -> int:
-        """Serve `handler(reader, writer)` on `port` (0: any); the port bound."""
-        async def connection(reader, writer):
-            task = asyncio.current_task()
-            self._connections.add(task)
-            try:
-                await handler(reader, writer)
-            finally:
-                self._connections.discard(task)
-                writer.close()
-                with suppress(ConnectionError, asyncio.CancelledError):
-                    await writer.wait_closed()
-
-        server = await asyncio.start_server(connection, self.host, port, ssl=tls)
-        self._servers.append(server)
-        return server.sockets[0].getsockname()[1]
-
-    def secure(self, service: str, connection: Callable[[Session], object],
-               handshake_delay: float = 0.0):
-        """A handler for the secure socket, running one connection object per client."""
-        async def handler(reader, writer):
-            try:
-                session = Session(service, reader, writer, self._tracer, handshake_delay)
-                await connection(session).run()
-                log.debug("%s %s: closed by the client", service, session.peer)
-            except (ProtocolError, ConnectionError, asyncio.IncompleteReadError) as exc:
-                log.info("%s connection closed: %s", service, str(exc) or type(exc).__name__)
-            except Exception:
-                log.exception("%s connection failed", service)
-        return handler
-
-    async def close(self) -> None:
-        for server in self._servers:
-            server.close()
-        for task in self._connections:
-            task.cancel()
-        await asyncio.gather(*self._connections, return_exceptions=True)
-        for server in self._servers:
-            await server.wait_closed()
-        if self._tracer:
-            self._tracer.close()
-
-
-class Channel:
-    """One channel: a lobby with its rooms, on its own channel and game sockets."""
-
-    def __init__(self, number: int, host: str, public_host: str, ports: Ports,
-                 db: Path | None = None, trace: Path | None = None):
-        self.number = number
-        self.public_host = public_host
-        self.ports = ports
-        self.db = Database(db) if db else None
-        self.lobby = Lobby(self.db, number)
-        self._listeners = Listeners(host, Tracer(trace) if trace else None)
-        self._chores: list[asyncio.Task] = []
-        self.endpoint = self.game = Endpoint(public_host, 0)
-
-    async def start(self) -> "Channel":
-        listen, secure = self._listeners.listen, self._listeners.secure
-        try:
-            self.game = Endpoint(self.public_host, await listen(self.ports.game, secure(
-                "game", lambda session: GameConnection(session, self.lobby),
-                GAME_HANDSHAKE_DELAY)))
-            self.endpoint = Endpoint(self.public_host, await listen(
-                self.ports.channel, secure("channel", lambda session: ChannelConnection(
-                    session, self.lobby, self.game, self.db))))
-        except BaseException:
-            await self.close()
-            raise
-        if self.db:
-            # Other channels share the database: their games change the ranks, and their
-            # logins can replace a session here.
-            await asyncio.to_thread(self.db.clear_channel, self.number)
-            self._chores = [
-                asyncio.create_task(_every(RECORDS_REFRESH, self.lobby.records.refresh)),
-                asyncio.create_task(_every(PRESENCE_CHECK, self.lobby.end_replaced_logins))]
-        return self
-
-    @property
-    def members(self) -> int:
-        return len(self.lobby.players)
-
-    async def close(self) -> None:
-        for chore in self._chores:
-            chore.cancel()
-        await self._listeners.close()
-        await self.lobby.close()
-        if self.db:
-            self.db.close()
-
-
-class Services:
-    """The front and the channels. `host` is the address to bind, `public_host` the
-    one the replies announce to clients (a VPS binds 0.0.0.0 and announces its public
-    IP). A port of 0 binds any free port; the replies announce the ports bound.
-
-    With `db` the server requires accounts: the account service registers players
-    and hands out tickets, and the channels accept only valid tickets; records and
-    wallets are kept in it. Without it any account name is accepted and everything
-    lasts until the server stops; more than one channel needs it.
-    """
-
-    def __init__(self, host: str = HOST, ports: Ports = Ports(), trace: Path | None = None,
-                 db: Path | None = None, public_host: str | None = None,
-                 tls: ssl.SSLContext | None = None, channels: int = 1):
-        if channels > 1 and not db:
-            raise ValueError("more than one channel needs a database")
-        self.host = host
-        self.public_host = public_host or host
-        self.ports = ports
-        self._db_path, self._trace, self._tls, self._count = db, trace, tls, channels
-        self.db = Database(db) if db else None
-        self.channels: list[Channel] = []            # with one channel, in this process
-        self._processes: list[multiprocessing.Process] = []
-        self._members = None                          # their member counts, shared
-        self._listeners = Listeners(host)
-
-    @property
-    def lobby(self) -> Lobby:
-        """The lobby of a server with one channel."""
-        return self.channels[0].lobby
-
-    async def start(self) -> "Services":
-        try:
-            if self._count == 1:
-                self.channels = [await Channel(1, self.host, self.public_host, self.ports,
-                                               self._db_path, self._trace).start()]
-                endpoints = [self.channels[0].endpoint]
-                ports = replace(self.ports, channel=endpoints[0].port,
-                                game=self.channels[0].game.port)
-            else:
-                endpoints = await self._start_processes()
-                ports = replace(self.ports, channel=endpoints[0].port)
-            listen = self._listeners.listen
-            cds_port = await listen(self.ports.cds, _plain("CDS", functools.partial(
-                directory.answer, channels=endpoints, members=self._member_counts)))
-            tpack_port = await listen(self.ports.tpack, _plain("TPack", tpack.answer))
-            accounts_port = 0
-            if self.db:
-                accounts_port = await listen(
-                    self.ports.accounts, AccountService(self.db).handle, self._tls)
-        except BaseException:
-            await self.close()
-            raise
-        self.ports = replace(ports, tpack=tpack_port, cds=cds_port, accounts=accounts_port)
-        return self
-
-    def _member_counts(self) -> list[int]:
-        if self.channels:
-            return [channel.members for channel in self.channels]
-        return list(self._members)
-
-    async def _start_processes(self) -> list[Endpoint]:
-        """One process per channel; each reports its bound ports when it listens."""
-        context = multiprocessing.get_context("spawn")
-        self._members = context.Array("i", self._count, lock=False)
-        ready = context.Queue()
-        for number in range(1, self._count + 1):
-            trace = self._trace and self._trace.with_suffix(f".{number}{self._trace.suffix}")
-            process = context.Process(
-                target=_channel_process, name=f"channel {number}", daemon=True,
-                args=(number, self.host, self.public_host, self.ports.of_channel(number),
-                      self._db_path, trace, logging.getLogger().level, self._members, ready))
-            process.start()
-            self._processes.append(process)
-        endpoints: dict[int, Endpoint] = {}
-        while len(endpoints) < self._count:
-            number, port = await asyncio.to_thread(ready.get, timeout=CHANNEL_START_TIMEOUT)
-            if port is None:
-                raise OSError(f"channel {number} could not start")
-            endpoints[number] = Endpoint(self.public_host, port)
-        return [endpoints[n] for n in sorted(endpoints)]
-
-    async def close(self) -> None:
-        await self._listeners.close()
-        for channel in self.channels:
-            await channel.close()
-        for process in self._processes:
-            process.terminate()
-        for process in self._processes:
-            await asyncio.to_thread(process.join, 5)
-        if self.db:
-            self.db.close()
-
-    async def __aenter__(self) -> "Services":
-        return await self.start()
-
-    async def __aexit__(self, *exc_info) -> None:
-        await self.close()
-
-
-async def _every(seconds: float, chore) -> None:
-    """Run `chore` every `seconds` until cancelled; a failure is logged, not fatal."""
-    while True:
-        await asyncio.sleep(seconds)
-        try:
-            await chore()
-        except Exception:
-            log.exception("%s failed", chore.__qualname__)
-
-
-def _channel_process(number: int, host: str, public_host: str, ports: Ports, db: Path,
-                     trace: Path | None, log_level: int, members, ready) -> None:
-    """A channel's own process: serve it until terminated, keeping its member count
-    in the shared array for the directory."""
-    logging.basicConfig(level=log_level, format=f"%(asctime)s %(levelname)s channel {number} "
-                                                "%(name)s: %(message)s")
-
-    async def serve() -> None:
-        try:
-            channel = await Channel(number, host, public_host, ports, db, trace).start()
-        except OSError as exc:
-            log.error("cannot start: %s", exc)
-            ready.put((number, None))
-            return
-        ready.put((number, channel.endpoint.port))
-        log.info("channel %d on ports %d and %d", number, channel.endpoint.port,
-                 channel.game.port)
-        while True:
-            members[number - 1] = channel.members
-            await asyncio.sleep(1)
-
-    with suppress(KeyboardInterrupt):
-        asyncio.run(serve())
-
-
-def _plain(name: str, answer: Callable[[bytes], bytes | None]):
-    async def handler(reader, writer):
-        try:
-            while (body := await read_frame(reader)) is not None:
-                try:
-                    reply = answer(body)
-                except ProtocolError as exc:
-                    log.warning("%s: malformed request: %s", name, exc)
-                    continue
-                if reply is not None:
-                    writer.write(frame(reply))
-                    await writer.drain()
-        except (ProtocolError, ConnectionError) as exc:
-            log.info("%s connection closed: %s", name, str(exc) or type(exc).__name__)
-    return handler
-
-
-async def _run(args: argparse.Namespace) -> None:
-    tls = None
-    if args.tls_cert:
-        tls = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
-        tls.load_cert_chain(args.tls_cert, args.tls_key)
-    async with Services(args.host, trace=args.trace, db=args.db, public_host=args.public_host,
-                        tls=tls, channels=args.channels) as services:
-        p = services.ports
-        log.info("listening on %s (announced as %s): TPack %d, CDS %d, %d channel%s from "
-                 "port %d", services.host, services.public_host, p.tpack, p.cds,
-                 args.channels, "s" if args.channels > 1 else "", p.channel)
-        if services.db:
-            log.info("accounts required; account service on port %d%s", p.accounts,
-                     " with TLS" if tls else " WITHOUT TLS: passwords travel in the clear")
-        if args.trace:
-            log.info("tracing decrypted messages to %s", args.trace)
-        stop = asyncio.Event()
-        asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, stop.set)
-        await stop.wait()
-        log.info("stopping")
+log = logging.getLogger("tet4")
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="python3 -m tet4server", description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--host", default=HOST,
-                        help="address to listen on (default %(default)s; 0.0.0.0 for all)")
-    parser.add_argument("--public-host", metavar="ADDRESS",
-                        help="address announced to clients (default: --host)")
-    parser.add_argument("--db", type=Path, metavar="FILE",
-                        help="SQLite database: require accounts, keep records and wallets")
-    parser.add_argument("--channels", type=int, default=1, metavar="N",
-                        help="channels, each in its own process with more than one "
-                             "(default %(default)s; needs --db above 1)")
-    parser.add_argument("--tls-cert", type=Path, metavar="PEM",
-                        help="certificate chain for the account service")
-    parser.add_argument("--tls-key", type=Path, metavar="PEM",
-                        help="private key for --tls-cert")
-    parser.add_argument("--trace", type=Path, metavar="FILE",
-                        help="append every decrypted channel/game message to FILE (JSON lines)")
-    parser.add_argument("--log-level", default="INFO", choices=("DEBUG", "INFO", "WARNING"))
-    args = parser.parse_args(argv)
-    if args.host == "0.0.0.0" and not args.public_host:
-        parser.error("--host 0.0.0.0 needs --public-host, the address clients connect to")
-    if bool(args.tls_cert) != bool(args.tls_key):
+    options = parse(argv)
+    if options.db:
+        upgrade(options.db)
+    for number in range(2, options.channels + 1):
+        multiprocessing.get_context("spawn").Process(target=run, args=(number, options),
+                                                     daemon=True).start()
+    return run(1, options)
+
+
+def parse(argv: list[str] | None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="python3 -m tet4server",
+                                     description="A server for Hangame's Tetris client Tet4.exe.")
+    add = parser.add_argument
+    add("--host", default="127.0.0.1", metavar="ADDRESS",
+        help="listen here (default: %(default)s, for this computer only; 0.0.0.0: everywhere)")
+    add("--public-host", metavar="ADDRESS",
+        help="the address that players connect to (default: that of --host)")
+    add("--db", type=Path, metavar="FILE",
+        help="keep accounts and records in this file (default: forget them in the end)")
+    add("--channels", type=int, default=1, metavar="N",
+        help="channels, each with a lobby and a process of its own (default: 1; more need --db)")
+    add("--tls-cert", type=Path, metavar="PEM", help="certificate for the account service")
+    add("--tls-key", type=Path, metavar="PEM", help="and its private key")
+    add("--log-level", default="INFO", choices=["DEBUG", "INFO", "WARNING"],
+        help="DEBUG shows every message (default: %(default)s)")
+    options = parser.parse_args(argv)
+    if options.host == "0.0.0.0" and not options.public_host:
+        parser.error("--host 0.0.0.0 needs --public-host")
+    if bool(options.tls_cert) != bool(options.tls_key):
         parser.error("--tls-cert and --tls-key go together")
-    if not 1 <= args.channels <= MAX_CHANNELS:
+    if not 1 <= options.channels <= MAX_CHANNELS:
         parser.error(f"--channels: 1 to {MAX_CHANNELS}")
-    if args.channels > 1 and not args.db:
-        parser.error("--channels above 1 needs --db, which the channels share")
-    logging.basicConfig(level=args.log_level,
-                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    if options.channels > 1 and not options.db:
+        parser.error("--channels above 1 needs --db")
+    options.public_host = options.public_host or options.host
+    return options
+
+
+def run(number: int, options: argparse.Namespace) -> int:
+    """A channel's process, until it is stopped."""
+    logging.basicConfig(format=f"%(asctime)s %(levelname)s channel {number}: %(message)s")
+    log.setLevel(options.log_level)
     try:
-        asyncio.run(_run(args))
-    except KeyboardInterrupt:
+        asyncio.run(serve(number, options))
+    except asyncio.CancelledError:
         log.info("stopped")
-    except OSError as exc:
-        log.error("cannot start: %s", exc)
-        return 1
-    return 0
+        return 0
+    except OSError as error:
+        log.error("%s", error)
+    return 1
+
+
+async def serve(number: int, options: argparse.Namespace) -> None:
+    loop, stop = asyncio.get_running_loop(), asyncio.current_task().cancel
+    for each in signal.SIGINT, signal.SIGTERM:
+        signal.signal(each, lambda *_: loop.call_soon_threadsafe(stop))
+    async with listening(number, options) as lobby:
+        log.info("ready on %s", options.host)
+        while True:
+            await asyncio.sleep(ROLL_CALL)
+            channel.call_the_roll(lobby)
+            if number == 1 and len(multiprocessing.active_children()) < options.channels - 1:
+                raise ChildProcessError("another channel has stopped")
+            if number > 1 and not multiprocessing.parent_process().is_alive():
+                return
+
+
+@asynccontextmanager
+async def listening(number: int, options: argparse.Namespace):
+    """A channel's sockets are open; gives its lobby."""
+    database = Database(options.db)
+    database.clear(number)
+    lobby = ClientLobby(number, database, options.public_host)
+    channel_port, game_port = ports(number)
+    services = {channel_port: partial(channel.serve, lobby), game_port: partial(game.serve, lobby)}
+    if number == 1:
+        services[DIRECTORY_PORT] = partial(front.serve, options.public_host, options.channels,
+                                           database.counts)
+        services[ACCOUNTS_PORT] = Accounts(database).serve
+    servers = [await asyncio.start_server(
+        partial(guard, service), options.host, port,
+        ssl=certificate(options) if port == ACCOUNTS_PORT else None)
+        for port, service in services.items()]
+    try:
+        yield lobby
+    finally:
+        for server in servers:
+            server.close()
+        for room in lobby.rooms.values():
+            room.match = None                   # nobody loses a game that the server ends
+        lobby.players.clear()
+        database.clear(number)
+        database.db.close()
+
+
+def certificate(options: argparse.Namespace) -> ssl.SSLContext | None:
+    if options.tls_cert is None:
+        return None
+    context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    context.load_cert_chain(options.tls_cert, options.tls_key)
+    return context
+
+
+async def guard(service, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+    """One connection, whatever comes through it."""
+    address = writer.get_extra_info("peername")[0]
+    try:
+        await service(reader, writer)
+    except (EOFError, OSError, asyncio.TimeoutError):
+        pass                                    # it has gone
+    except ProtocolError as error:
+        log.info("%s: %s", address, error)
+    except Exception:
+        log.exception("%s", address)
+    finally:
+        writer.close()

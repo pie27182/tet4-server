@@ -1,0 +1,399 @@
+"""The channel socket: login, the lobby with its players and rooms, profiles, the shop."""
+import asyncio
+import logging
+import re
+
+from ..rules.goods import EMBLEM, NICKNAME_CHANGE, PRODUCTS, TITLE
+from ..rules.lobby import SEATS, Room
+from ..rules.profile import Profile, Refused
+from ..rules.rating import GRADES
+from ..settings import GRADE_REWARD, MAX_PLAYERS, SILENCE
+from . import game, views
+from .codec import Message, pack
+from .connection import Connection, Handlers, broadcast
+from .players import FAILED, Client, ClientLobby, report
+
+BAD_TICKET, NO_NICKNAME = 1, 20005          # results of a login
+WRONG_PASSWORD = "비밀번호가 틀렸습니다."
+NO_PLACE = "게임 중이거나 빈자리가 없는 방입니다."
+
+log = logging.getLogger("tet4")
+on = Handlers()
+
+
+async def serve(lobby: ClientLobby, reader, writer) -> None:
+    client = Connection(reader, writer)
+    await client.exchange_shares()
+    player = await log_in(client, lobby)
+    if player is None:
+        return
+    try:
+        while message := await asyncio.wait_for(client.receive(), SILENCE):
+            on.handle(player, message)
+    finally:
+        leave(player)
+
+
+async def log_in(client: Connection, lobby: ClientLobby) -> Client | None:
+    """The ticket, then the nickname, which a new player chooses here, then the channel."""
+    account, gender, nickname = "", None, None
+    while message := await client.receive():
+        if not message.layout:
+            continue
+        request = message.fields()
+        match message.name:
+            case "AuthToS":
+                account = request.key.member
+                gender, nickname = lobby.database.log_in(account, request.ticket)
+                client.send(pack("AuthToC", login_result=0 if gender else BAD_TICKET))
+                if not gender:
+                    log.info("%s: no login for %r", client.name, account)
+                    return None
+                client.name = account
+            case "Channel_GetUserIdByMemberIdToS":
+                client.send(pack("Channel_GetUserIdToC", member=nickname or "",
+                                 login_result=0 if nickname else NO_NICKNAME))
+            case "Channel_CheckUserIdToS":
+                client.send(check(lobby, request.member))
+            case "Channel_MakeUserIdToS" if gender and not nickname:
+                if valid(request.member) and lobby.database.rename(account, request.member):
+                    nickname = request.member
+                client.send(pack("Channel_MakeUserIdToC", member=request.member,
+                                 result=int(not nickname)))
+            case "Channel_EnterChannelByUserIdToS" if nickname:
+                if len(lobby.players) >= MAX_PLAYERS and account not in lobby.players:
+                    client.send(pack("Channel_EnterChannelToC", result=FAILED))
+                    return None
+                return enter(client, lobby, account, nickname, gender)
+    return None
+
+
+def enter(client: Connection, lobby: ClientLobby, account: str, name: str, gender: str) -> Client:
+    if account in lobby.players:
+        leave(lobby.players[account])           # the player has logged in again
+    client.name = name
+    player = Client(account, name, gender, lobby.database.profile(account), lobby=lobby,
+                    channel=client)
+    client.send(pack("Channel_EnterChannelToC", **views.channel(lobby), room_size=SEATS))
+    client.send(*views.own_record(player))
+    client.send(views.cubes(player))
+    client.send(views.day(player))
+    lobby.tell(*views.arrival(player))
+    lobby.players[account] = player
+    lobby.database.arrive(account, lobby.number)
+    log.info("%s has come: %d here", name, len(lobby.players))
+    return player
+
+
+def leave(player: Client) -> None:
+    lobby = player.lobby
+    if lobby.players.get(player.account) is not player:
+        return
+    if player.room:
+        player.game.close()
+        game.leave(player)
+    forget_room(player)
+    del lobby.players[player.account]
+    lobby.database.depart(player.account, lobby.number)
+    lobby.tell(views.departure(player))
+    player.channel.close()
+    log.info("%s has gone: %d here", player.name, len(lobby.players))
+
+
+def call_the_roll(lobby: ClientLobby) -> None:
+    """Who has logged in to another channel goes. The others are asked for a word: a client
+    that is there says one by itself."""
+    here = lobby.database.present(lobby.number)
+    for player in [each for each in lobby.players.values() if each.account not in here]:
+        leave(player)
+    lobby.tell(pack("Channel_DetectGhostToC"))
+
+
+# ---- The lobby
+
+@on("Channel_GetMemberListToS")
+def list_players(player: Client, _) -> None:
+    players = player.lobby.players.values()
+    player.channel.send(
+        pack("Channel_GetMemberListToC", **views.channel(player.lobby),
+             members=[views.member(each) for each in players]),
+        pack("Channel_OrderTypeGetMemberListTetrisToC",
+             profiles=[views.shown(each) for each in players]))
+
+
+@on("Channel_GetRoomListToS")
+def list_rooms(player: Client, _) -> None:
+    player.channel.send(views.rooms(player.lobby))
+
+
+@on("Item_GetItemStateToS")
+def lobby_opens(player: Client, _) -> None:
+    """The reply lets the client stay. The shop's goods follow, for the dialogs of the lobby
+    that sell some: the client itself asks for them only when the shop opens. The list is long,
+    so all who come within a second get it together."""
+    player.channel.send(pack("Item_GetItemStateToC"))
+    newcomers = player.lobby.newcomers
+    newcomers.append(player.channel)
+    if len(newcomers) == 1:
+        asyncio.get_running_loop().call_later(1, send_goods, newcomers)
+
+
+def send_goods(newcomers: list[Connection]) -> None:
+    broadcast(newcomers, views.goods())
+    newcomers.clear()
+
+
+@on("Chatting_HanChatStringToS")
+def chat(player: Client, request) -> None:
+    request.chat.member = player.name
+    player.lobby.tell(pack("Chatting_HanChatStringToC", chat=request.chat))
+
+
+on("Channel_ComplaintSvcKorToS")(report)
+
+
+# ---- Rooms
+
+def entrance(player: Client, room: Room) -> dict:
+    """What the client needs to enter a room."""
+    return dict(views.channel(player.lobby), **player.lobby.game_socket, room=room.number,
+                title=room.title, password=room.password, limit=room.limit, options=room.options,
+                k200e="G")
+
+
+def forget_room(player: Client) -> None:
+    """Close a room that the player created and never entered."""
+    room, player.admitted = player.admitted, None
+    if room and room.creator is player and not room.players:
+        player.lobby.close(room)
+
+
+@on("Channel_AutoEnterRoomToS", "Channel_CreateRoomToS")
+def create_room(player: Client, request) -> None:
+    """By the button of the lobby, or in a free place of the list. For Single Mode the options are
+    empty: they came with the request before."""
+    lobby, room = player.lobby, None
+    forget_room(player)
+    if not request.options:
+        room = player.admitted = Room(0, player, request.title, "", player.solo_options, 1)
+    elif player.profile.may_create_room:
+        room = lobby.create_room(player, request.room, request.title, request.password,
+                                 request.options, request.limit)
+    if room is None:
+        player.channel.send(pack("Channel_CreateRoomToC", result=FAILED))
+        return
+    if room.number:
+        with lobby.changing(player.account) as [profile]:
+            profile.count_room()
+        lobby.show(room)
+    player.channel.send(pack("Channel_CreateRoomToC", **entrance(player, room)))
+
+
+@on("Room_OrderTypeAutoEnterSingleModeRoomTetrisToS")
+def single_mode(player: Client, request) -> None:
+    player.solo_options = request.options
+    player.channel.send(pack("Room_OrderTypeAutoEnterSingleModeRoomTetrisToC", **{
+        **vars(request), **player.lobby.game_socket, "member": ""}))
+
+
+@on("Channel_GameJoinRoomToS")
+def join_room(player: Client, request) -> None:
+    room, error = player.lobby.rooms.get(request.room), None
+    if room is None or player.account in room.banished:
+        error = ""                          # the client has words of its own for that
+    elif room.password not in ("", request.password):
+        error = WRONG_PASSWORD
+    elif room.full or room.match:
+        error = NO_PLACE
+    if error is not None:
+        player.channel.send(pack("Channel_GameJoinRoomToC", result=FAILED, error=error))
+        return
+    forget_room(player)
+    player.admitted = room
+    player.channel.send(pack("Channel_GameJoinRoomToC", **entrance(player, room)))
+
+
+@on("Channel_InviteGameToMemberToS")
+def invite(player: Client, request) -> None:
+    room, target = player.room, player.lobby.find(request.target)
+    if room and target and not target.room:
+        target.channel.send(pack("Channel_InviteGameToMemberToC", member=player.name,
+                                 room=room.number, message=request.message,
+                                 password=room.password))
+    else:
+        player.channel.send(pack("Channel_ResponseInviteGameToC", member=request.target,
+                                 inviter=player.name, answer=1))
+
+
+@on("Channel_ResponseInviteGameToS")
+def answer_invitation(player: Client, request) -> None:
+    if inviter := player.lobby.find(request.inviter):
+        inviter.channel.send(pack("Channel_ResponseInviteGameToC", member=player.name,
+                                  inviter=inviter.name, answer=request.answer))
+
+
+# ---- Profiles, emblems and titles, nicknames
+
+@on("Channel_OrderTypeGetDisplayMemberInfoTetrisToS")
+def show_profile(player: Client, request) -> None:
+    player.channel.send(views.profile(player.lobby.database, request.member, request.kind))
+
+
+@on("Channel_OrderTypeChangeDisplayMemberInfoToS")
+def wear(player: Client, request) -> None:
+    with player.lobby.changing(player.account) as [profile]:
+        profile.wear(request.emblem, request.title)
+    player.lobby.tell(views.new_decorations(player))
+
+
+@on("Channel_RequestDeleteEmblemToS", "Channel_RequestDeleteAliasToS")
+def throw_away(player: Client, request) -> None:
+    old = player.profile
+    with player.lobby.changing(player.account) as [profile]:
+        done = profile.items.pop(request.code, None) is not None
+    replies = {EMBLEM: "Channel_ResponseDeleteEmblemToC", TITLE: "Channel_ResponseDeleteAliasToC"}
+    player.channel.send(pack(replies[request.code[:2]], code=request.code, done=done))
+    if (profile.emblem, profile.title) != (old.emblem, old.title):
+        player.lobby.tell(views.new_decorations(player))
+
+
+def valid(nickname: str) -> bool:
+    """As the client has it: letters, digits and Hangul, and 4 to 12 bytes."""
+    return (re.fullmatch("[a-zA-Z0-9가-힣]+", nickname) is not None
+            and 4 <= len(nickname.encode("cp949", "replace")) <= 12)
+
+
+def check(lobby: ClientLobby, nickname: str) -> Message:
+    free = valid(nickname) and not lobby.database.account_of(nickname)
+    return pack("Channel_CheckUserIdToC", member=nickname, result=int(not free))
+
+
+@on("Channel_CheckUserIdToS")
+def check_nickname(player: Client, request) -> None:
+    player.channel.send(check(player.lobby, request.member))
+
+
+@on("Channel_OrderTypeChangeUserIdTetrisToS")
+def rename(player: Client, request) -> None:
+    """The client asks twice. The player gets its record again, as its client keeps that by the
+    name; for the others somebody goes and somebody comes."""
+    lobby, old, new = player.lobby, player.name, request.member
+    if new == old:
+        return
+    try:
+        with lobby.changing(player.account) as [profile]:
+            profile.spend(NICKNAME_CHANGE)
+            if player.room or not valid(new) or not lobby.database.rename(player.account, new):
+                raise Refused
+    except Refused:
+        player.channel.send(pack("Channel_OrderTypeChangeUserIdTetrisToC", old=old, member=new,
+                                 result=1, message="위 닉네임은 사용하실 수 없습니다."))
+        return
+    log.info("%s is %s now", old, new)
+    lobby.tell(views.departure(player), but=player)
+    player.name = player.channel.name = new
+    lobby.tell(*views.arrival(player), but=player)
+    player.channel.send(pack("Channel_OrderTypeChangeUserIdTetrisToC", old=old, member=new))
+    player.channel.send(*views.own_record(player))
+    player.channel.send(views.inventory(player))
+
+
+# ---- The shop
+
+@on("Shop_GetShopInfoToS")
+def list_goods(player: Client, _) -> None:
+    player.channel.send(views.goods())
+
+
+@on("Shop_GetInventoryInfoToS")
+def list_inventory(player: Client, _) -> None:
+    player.profile = player.lobby.database.profile(player.account)      # a gift may have come
+    player.channel.send(views.inventory(player))
+
+
+@on("Shop_GetPointInfoToS")
+def show_points(player: Client, request) -> None:
+    player.channel.send(pack("Shop_GetPointInfoToC", kind=request.kind,
+                             amount=player.profile.points if request.kind == "TP" else 0))
+
+
+@on("Shop_RequestCanPurchaseToS")
+def open_purchase(player: Client, request) -> None:
+    player.channel.send(pack("Shop_ResponseCanPurchaseToC", code=request.code))
+
+
+@on("Channel_CheckCharacterIdExistToS")
+def find_receiver(player: Client, request) -> None:
+    account = player.lobby.database.account_of(request.member)
+    record = player.lobby.database.profile(account).record
+    player.channel.send(pack(
+        "Channel_CheckCharacterIdExistToC", member=request.member, result=int(not account),
+        rating=record.rating, grade=record.grade, grade_name=GRADES[record.grade][0]))
+
+
+@on("Shop_ReqBuyProductToS")
+def buy(player: Client, request) -> None:
+    lobby, old, done = player.lobby, player.profile, False
+    product, owner = PRODUCTS.get(request.code), player.account
+    if request.gift:
+        owner = lobby.database.account_of(request.receiver)
+    try:
+        if not product or not owner or request.gift and not product.gift:
+            raise Refused
+        with lobby.changing(player.account, owner) as [buyer, receiver]:
+            buyer.pay(product, request.quantity)
+            for _ in range(request.quantity):
+                if request.gift:
+                    receiver.give(product.code, player.name, request.message)
+                else:
+                    receiver.add(product)
+        done = True
+    except Refused:
+        pass
+    player.channel.send(pack(
+        "Shop_ResBuyProductToC", code=request.code, quantity=request.quantity, gift=request.gift,
+        receiver=request.receiver, result=int(not done), status="C" if done else ""))
+    show_changes(player, old)
+    if done and request.gift and owner in lobby.players:
+        lobby.players[owner].channel.send(views.inventory(lobby.players[owner]))
+
+
+@on("Shop_RequestUseGiftToS")
+def use_gift(player: Client, request) -> None:
+    old, done = player.profile, False
+    try:
+        with player.lobby.changing(player.account) as [profile]:
+            profile.use_gift(request.id)
+        done = True
+    except Refused:
+        pass
+    player.channel.send(pack("Shop_ResponseUseGiftToC", **vars(request), result=int(not done)))
+    show_changes(player, old)
+
+
+def show_changes(player: Client, old: Profile) -> None:
+    """What a product changed, now that the player has it."""
+    new = player.profile
+    if new is old:
+        return
+    player.channel.send(views.points(player))
+    player.channel.send(views.inventory(player))
+    player.channel.send(views.day(player))
+    if new.record != old.record:
+        player.lobby.tell(views.new_record(player))
+        if new.record.best_grade > old.record.best_grade:
+            player.channel.send(pack("Channel_LevelUpRewardToC", tp=GRADE_REWARD * (
+                new.record.best_grade - old.record.best_grade)))
+
+
+@on("Shop_RequestUseHappyCubeHammerToS")
+def open_cube(player: Client, _) -> None:
+    try:
+        with player.lobby.changing(player.account) as [profile]:
+            prize = profile.open_cube(player.name)
+    except Refused:
+        player.channel.send(pack("Shop_ResponseUseHappyCubeHammerToC", result=1))
+        return
+    player.channel.send(pack("Shop_ResponseUseHappyCubeHammerToC", code=prize))
+    player.channel.send(views.cubes(player))
+    player.channel.send(views.inventory(player))

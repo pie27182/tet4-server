@@ -1,0 +1,699 @@
+# The texts inside the programs: [file], and then a line for each text, with its address in the
+# running program (hexadecimal), or with its number in the program's string table (decimal, in the
+# sections named "strings of"). %s and %d are filled in by the game: they stay, in their order.
+# "\n" stands for a new line, "\s" for a space at the end.
+
+# An address before 5e0000 is not the text's own, but that of one place that uses it; the text in
+# its old place stays as it is, because the game also looks for it.
+
+[Tet4.exe]
+504b3c New
+504b5b Pick
+504b7a Hot
+5e21dc    +%d more
+5e21ec [Champion arena]
+5e21fc [Semi-pro arena]
+5e225c %3d left
+5e2278 *** Congratulations! ***
+5e2298 Level up: you got %s and %s.^^ See your gift box!
+5e22e8 Level up: you got %s.^^
+5e2324 %s is now %s
+5e3e40 [no title]
+5e5d78 Time over from the host\n
+5e5dfc Player %d is out
+5e6a0c No record yet.
+5e6a20 No. %d (%.2f%%)
+5e6c08 No record
+5e6c20 %d
+5e6e30 :\s
+5e7840 %-16s %-2s  %-10s  %-8d %5d W %5d L\n
+5e7868 M
+5e786c F
+5e7a68 You cannot enter this room.
+5e7a98 %d W %d L
+5e7aa4 %s invites you to a game.
+5e7abc Level %d
+5e7ac8 Normal
+5e7ad0 Plus
+5e7adc Super
+5e7ae4 Painting
+5e7af0 Survival
+5e7afc Race
+5e7b08 Items
+5e7b14 No items
+5e7d2c may enter this channel
+5e7e78 Choose at least one game mode.
+5e8174 4 to 12 letters or digits, no symbols or bad words
+5e81a4 Make a nickname of your very own!
+5e81f8 A nickname has 4 to 12 letters.
+5e8224 Please choose another nickname
+5e8240 Please choose another nickname.
+5e8260 This nickname cannot be used.
+5e8284 * Please check the name first.
+5e8470 Please check the name first.
+5e849c I will play Tetris under this nickname.
+5e84c8 This nickname is free.
+5e86f0 This player is offline or in another channel.
+5e8728 This player is in Single Mode.
+5e8748 This player is in the lobby.
+5e8768 --
+5e8770 No. %d
+5e89a8 %d in a row
+5e89cc %d games: %d W %d L
+5e89e4 No. %d
+5e89ec No school
+5e8a2c  (%d/%s)
+5e8a4c (Title)\s
+5e8d48 Delete this title? It cannot be brought back.
+5e8da0 This is your main title. Delete it? It cannot be brought back.
+5e8e38 [no main title]
+5e9000 (Emblem)\s
+5e9250 Delete this emblem? It cannot be brought back.
+5e92a0 This is your main emblem. Delete it? It cannot be brought back.
+5e932c Emblem
+5e9334 Grade
+5e9e10 %d
+5e9e24 Got %s
+5ea6f8 Super
+5ea700 Super pack
+5ea708 Plus
+5ea710 %d/%d
+5ea71c Normal
+5ecb58 By law, players under 16 cannot play from 00:00 to 06:00.
+5eccc8 Single
+5eccd0 Lobby
+5ed014 %d games: %d W %d L, %d%%
+5ed868 Empty
+5ef56c The vote on %s was called off
+5ef58c You voted for %s to stay.
+5ef5ac You voted for %s to go.
+5ef5e0 You cannot hold more than 3 votes on the same player.
+5ef624 Nobody can be sent away during a game.
+5ef648 The vote ended: %s stays.
+5f0068 DirectX 9 could not start. Please update the graphics driver, or install DirectX 9 again.
+5f04e4 %s
+5f04ec [%s] is on your friends list already.
+5f0514 Add a friend
+5f0524 You can have up to 200 friends.
+5f0b74 [%s] is now your friend.
+5f0b94 Please enter a nickname
+5f0bac You can block up to 200 players.
+5f0bdc You cannot add yourself.
+5f0bf8 [%s] is blocked already.
+5f0c28 A friend has to be removed before being blocked. Remove now?
+5f0c70 [%s] cannot be a nickname.
+5f0ca8 Block a player
+5f0cd8 [W]
+5f0ce0 %s cannot get whispers now.
+5f0d08 System error!
+5f0d18 A blocked player has to be unblocked before becoming a friend.
+5f0d50 Remove friend
+5f0d5c Remove [%s] from your friends?
+5f0d84 Join the game
+5f0d94 You are going to where [%s] is.
+5f0dbc [Tip] After /w, the arrow keys bring back recent nicknames
+5f0dfc Whispers from friends only: /f Enter
+5f0e1c No whispers: /r Enter
+5f0e38 All whispers: /a Enter
+5f0e54 Whisper: /w nickname text Enter
+5f0e78 Help on the chat (/?, /h)
+5f0e90 You get no whispers now.
+5f0eb8 You get whispers from friends only now.
+5f0ee0 You get all whispers now.
+5f0f58 [%s] wants to be your friend. Accept?
+5f0f94 Friends' requests (%d)
+5f0fc0 %s is blocked.
+5f0fec You cannot whisper to yourself.
+5f1010 Use: /w [nickname] [text]
+5f1054 /w %s [I am here] %s
+5f1074 This is a room for friends. You cannot enter.
+5f1134 [%s] is blocked now.
+5f115c System error!!
+5f1170 There is no such player. Please check the nickname.
+5f11b0 Friends
+5f11bc There is no such player.
+5f11e0 There is no such player. Please check the nickname.
+5f1224 You asked [%s] to be your friend.
+5f1244 Friends
+5f1250 Removed from your friends.
+5f1270 Blocked players
+5f1284 The player is not blocked any more.
+5f1648 (Title)
+5f187c Almighty
+5f1884 God 3
+5f188c God 2
+5f1894 God 1
+5f189c Demon
+5f18a4 Emperor
+5f18ac Overlord
+5f18b4 Titan 3
+5f18c0 Titan 2
+5f18cc Titan 1
+5f18d8 Master 3
+5f18e4 Master 2
+5f18f0 Master 1
+5f18fc Hero 3
+5f1908 Hero 2
+5f1914 Hero 1
+5f1920 Expert 3
+5f192c Expert 2
+5f1938 Expert 1
+5f1944 Skilled 3
+5f1950 Skilled 2
+5f195c Skilled 1
+5f1968 Citizen 3
+5f1974 Citizen 2
+5f1980 Citizen 1
+5f198c Novice
+5f1994 Practice
+5f19a4 Free
+5f19bc Heaven
+5f19cc Royal
+5f19dc Champion
+5f19ec Master
+5f19fc Pro
+5f1a0c Semi-pro
+5f1a20 Senior
+5f1a30 Amateur
+5f1a44 First steps
+5f1a5c Beginner
+5f23f0 In the practice arena you start as Citizen 1 (1400)!\nGames here do not change your record.\n
+5f2668  This invitation does not let you into the room.
+5f27f8 No open room fits your options for quick join
+5f2b20 The friends' room is open. Press Invite to make a link for your friends. Have fun!
+5f2c1c The Dice emblem brings 5% more Happy Cubes.
+5f2c54 The Golden Coin emblem brings 5% more TP.
+5f2dec None
+5f2df4 Hard
+5f2dfc Mid
+5f2e04 Easy
+5f2e14 %dd %dh %dm left
+5f2e2c %d days left
+5f2e48 No coupon
+5f301c %d
+5f3368 %d left
+5f3374 For ever
+5f3488 In use
+5f3490 Rating Time
+5f34a4 Rating Time_
+5f34bc Title
+5f36a8 Coupon ends
+5f3d68 Please wait a moment.
+5f4038 %s won
+5f4040 (%s of it prepaid)
+5f4874 Working. Please wait a moment.
+5f48ac @S:11,B:false,C:7D7D7D# can use it.
+5f48dc @S:11,B:false,C:DD0000#Only grades below Titan
+5f4904 @S:12,B:true,C:636363# cannot be used.\n
+5f493c @S:12,B:true,C:0DA5BF#Rating Time
+5f49a0 @S:12,B:false,C:0c3a64#You have @B:true,C:fff200#%d@B:false,C:0c3a64# items.
+5f4a10 @S:12,B:false,C:0c3a64#You have @B:true,C:fff200#%d@B:false,C:0c3a64# coupons.
+5f4a78 This is no longer sold.
+5f4aac Working.
+5f4af0 Loading the items.
+5f4b10 Loading the shop.
+5f4ba8 The shop has been updated.
+5f4d3c %s x %d
+5f4d54  won
+5f55c8 Happy Cubes cannot be opened in the practice arena. Please open them in another one!
+5f5668 No answer in time
+5f5678 #\nWe are sorry for the trouble.\nPlease try again later.
+5f56d8 #It did not work because of a temporary fault.\n
+5f5708 There is no free slot in your inventory. Please empty one, or buy more slots.
+5f576c Men cannot buy this.
+5f5790 Women cannot buy this.
+5f57b4 Only grades below Titan
+5f57cc Only players with 100 losses
+5f57e8 Only grades below God 1
+5f5808 Only the grade Almighty
+5f5838 You have 40 slots for titles.\nMore are not possible.
+5f5898 You have 40 slots for emblems.\nMore are not possible.
+5f58f8 Your items have not been loaded yet.
+5f5928 Only grades up to Demon
+5f5940  can buy this.
+5f5958  can use this.
+5f5a30  days longer.
+5f5a40 You have this emblem or title already.\nIf you buy it, you keep it\s
+5f5a70 You have this emblem or title already.\nYou cannot buy it twice.
+5f5ac8 Loading the item.
+5f5ae8 You cannot change the Club while it is being cancelled. Please stop the cancellation first.
+5f5b40 You cannot join <%s> while the <Super pack> runs. Please join when it has ended.
+5f5b94 You have <%s> already.
+5f5bb0 While you have <%s> you cannot join <%s>.
+5f5bdc You have <%s> now.\nChange to <%s>?
+5f5c18 Join <%s>?
+5f6374 Nothing to refund.
+5f638c You have %d coupons.
+5f6668 %s~%s (30 days)
+5f6aa0 You do not have enough TP.
+5f6ac8 There is no free slot in your inventory.\nPlease empty one, or buy more slots.
+5f6b2c You have not finished the mission for it yet.
+5f6b5c Missing TP: %s
+5f6b6c Missing Hancoin: %s
+5f6b80 Hancoin %s
+5f6b8c Coupon: %s%s
+5f6b9c Test coupon
+5f6ba8 Coupon: 0%s
+5f6bb8 No coupon chosen.
+5f6bd0  days longer: buy it?
+5f6bec You have it: "
+5f6d20 @S:11,B:false,C:7D7D7D#You can do that at @C:0DA5BF#Hangame > My info > Personal data@C:7D7D7D#.
+5f6d98  @S:12,B:true,C:636363#To pay with money you have to @C:0DA5BF#confirm your name@C:636363#.\n
+5f6e08 Paying. Please wait a moment.
+5f6e30 Sending the gift.
+5f6e48 Opening the payment page. Please wait a moment.
+5f715c Buy it?
+5f7170 Charge the missing Hancoin and buy it?
+5f7378 Hancoin has to be charged first.\nSend the gift?
+5f73b0 Send the gift?
+5f7688 Enter a nickname.\s
+5f76a0 Enter a message. (up to 60 letters)\s
+5f7988 .
+5f79a0 My items > Club
+5f79c4 You can stop this at\s
+5f79d4  stays yours.\n
+5f79e8  is the end; until then\s
+5f7a18 We will go on working\n for a better service.
+5f7a60 .\n
+5f7a80 Thank you for using\s
+5f7a88 Thank you for using the Tetris Club.
+5f7ab4  and all that it brings.\n
+5f7ad8 You keep\s
+5f86bc  is missing. Please enter it.
+5f86d0 The Tetris nickname
+5f86e0 .\nPlease check it and enter it again.
+5f8708 Wrong nickname
+5f8718  comes first:\nplease press that button.
+5f874c [Check nickname]
+5f875c Please enter a message.
+5f8774 Please agree to the automatic payment.
+5f8790 @S:11,B:false,C:7D7D7D#. The gift has to be used before the grade Titan.
+5f8804 @S:11,B:false,C:7D7D7D# has the grade\s
+5f8840 @S:11,B:false,C:7D7D7D#. This gift is not possible.
+5f8878 Items in use are listed on the tab <My items>.
+5f88b8  you will get twice the rating.
+5f88e4 For\s
+5f8904 : use it now?\n
+5f8920 If you use one more, it lasts longer.
+5f8964 For another\s
+5f8988  is in use already. Use one more?\n
+5f89c0  has ended, it can be used.
+5f89f4  cannot be used.\nWhen\s
+5f8a10  is in use, so\s
+5f8a24  in a game.
+5f8a38 Please win a\s
+5f8a44 .\n
+5f8a54 Happy Cube
+5f8a60 You have no\s
+5f8a6c . Buy one?
+5f8a90 hammer
+5f8a98 To open a Happy Cube you need a\s
+5f8ab4  will be used.
+5f8ac4 1 hammer
+5f8ad0 See your gift box!
+5f8ae8  for you.\n
+5f8b04  and\s
+5f8b08  for you.
+5f8b20 Level up: TP+
+5f8b30        * * * Congratulations! * * *\n\n
+5f9714  won
+5f9734  and up
+5f973c Monthly %s
+5f992c Shadow clear!\n
+5f99b4 1 second left.
+5f99c4 2 seconds left.
+5f99d4 3 seconds left.
+5f99e4 4 seconds left.
+5f99f4 5 seconds left.
+5f9a04 6 seconds left.
+5f9a14 7 seconds left.
+5f9a24 8 seconds left.
+5f9a34 9 seconds left.
+5f9a44 10 seconds left.
+5f9a58 30 seconds left.
+5f9a6c 2 minutes are over. (60 seconds left)
+5f9a90 1 minute is over. (120 seconds left)
+5f9ab4 (Time limit: 3 minutes)
+5f9e10 Notice
+5faae4 The speed is now %d.
+666a79 Watching: keys 1-6 choose a board
+66e4e6 %s is watching now.
+
+[strings of Tet4.exe]
+170 Last game, two hours ago|Beware, I swap boards|Tetris with style!!|One second decides|Lesson 4: combos|Bored of the lobby?|A combo for a combo!|The long bar is truth|While you hesitate|You are losing already.|Combo wins, no combo loses|One slip and it begins|The blocks like me today|Old foes meet in Tetris|Never Ending Tetris|Wrong drop? It was a T-spin!|Thank you, long bar|Cannot win? Enjoy it~ Tetris!|Mum, just one more game~|Stack, stack, stack it up~|Three years a Hero|Blocks fall like rain|Long bar, why there? T^T|A fierce battle: who survives?|Squares are fighting: you too?|Revolt of the squares~ Tetris!|Where is the long bar?|A long bar, please!|Step by step to back-to-back!|Tetris for all!
+171 The super pack of the PC room has ended.
+172 Welcome to the Tetris PC room. It pays for Tetris by the hour.
+173 The super pack of the PC room is on.\n
+178 Easy
+179 Mid
+180 Hard
+182 Item
+183 No items
+184 Race
+185 Survival
+186 M
+187 F
+188 [W] %s: %s
+190 Normal: win mission +1
+191 PC room: win mission +2
+192 Win mission: full
+193 Normal: combo mission +1
+194 PC room: combo mission +2
+195 Combo mission: full
+4900 Single
+4901 Double
+4902 Triple
+4903 Tetris
+4904 Back-to-back Tetris
+4905 (%d lines)
+4906 T-spin
+5101 %dP: %d combo (%d lines)
+5102 The game is over!
+5103 [ You are the host of this room ]
+5104 Press Start [ Ctrl+S ]
+5105 Press the start button.
+5106 %s: No. %d
+5111 The game begins!
+5112 The teams do not fit, the game cannot start.
+5113 %d seconds are over.
+5225 You will not leave after this game.
+5226 (sent back)
+5228 |Can you beat an old champion?|Go easy on me|Come in~ The fight is on~|Only the best of Tetris!|A room full of long bars|Come on, long bar!|Let us topple towers|A game of Tetris?|Tetris every day!|Our room is the best!|Tetris at every break~|Tetris cools the head~|After lunch~|Tetris against stress~
+5230 You were sent out of the room. See you next time~
+5231 T-spin Single
+5232 T-spin Double
+5233 T-spin Triple
+5234 Back-to-back T-spin Single
+5235 Back-to-back T-spin Double
+5236 Back-to-back T-spin Triple
+5237 Hot
+5238 Pick
+5239 New
+5240 No limit
+5241 Notice
+5242 Press a key within %d seconds, or you leave the room.
+5243 %d seconds left.
+5244 Host: press a key within 1 minute, or you leave the room.
+5245 In a PC room you have 5+5 holds a game.
+5246 You got %d T-stamps.
+5247 Double time! You got %d T-stamps.
+5248 Tetris T-time event!
+5249 Win prizes with your T-stamps\nToday's T-stamps: %d
+5250 [Tetris T-time event!]
+5251 A T-stamp for every 10 games: win prizes!
+5252 (2 between 8 and 10 pm)
+5260 [Lucky draw] You won 20 more games, until 06:00.
+5261 [Lucky draw] You won 10 more games, until 06:00.
+5262 [Lucky draw] You won nothing. Better luck next time.
+5300 Plus
+5301 Plus 2
+5302 Bomb
+5303 Speed up
+5304 Dark
+5305 Item delete
+5306 Twist
+5307 Change
+5308 Reverse
+5309 Blind
+5310 Minus
+5311 Minus 2
+5312 Mirror
+5313 Cut
+5314 10 tons
+5315 Drop
+5316 Power
+5317 Clear
+5318 Slow
+5319 Shield
+5320 Dispel
+5321 Boost
+5322 Triple
+5400 %s came in.
+5401 %s left.
+5402 %s lost the connection.
+5502  - Ghost on.
+5503  - Ghost off.
+5600 The practice is over!
+5601 The practice begins!
+5703 You will leave after this game.
+5704 You are leaving after this game already.
+5705 %d: %d lines to everyone
+5707 [: Keys :]\n- Items by themselves [ ~ ]\n- Hold [ C, Shift ]\n- Ghost [ G ]
+5708 The game was broken off and does not count.
+5716 Too few players: the game does not count.
+7000 Holds are sold in the shop
+7001 You have 6 holds a game.
+7002 You have 7 holds a game.
+
+[strings of HgKor3.dll]
+10001 %s
+10002 M
+10003 F
+10004 Minimize
+10005 Maximize
+10006 Restore
+10007 Screenshot
+10008 Sound
+10009 Close
+10010 Rating: %d
+10011 Help
+10012 Leave the game?
+10013 OK
+10014 Grade: %s(%2.1f%%)
+10015 Record: %d W %d L
+10016 Wins: %4.2f%%
+10017 Rank: %d
+10018 More fun: the jigsaw puzzle!
+10019 %d normal cubes
+10020 %d special cubes
+10021 The connection to the room was lost.
+10022 See your cube box for the jigsaw cubes
+10023 Report
+10024 Cancel
+10025 Record
+10026 Leave the game?
+10027 &Yes
+10028 &No
+10029 Players and manners
+10030 OK
+10031 Report
+10032 Items
+10033 Player
+10034 Normal
+10035 Laugh
+10036 Cry
+10037 Rage
+10038 Puzzled
+10039 Channels
+10040 The channel list cannot be reached.
+10041 Connecting to the channel list.
+10042 Loading the channels..
+10043 Lobby
+10044 The connection to the server was lost.
+10045 Connecting to the channel...
+10046 Loading the game...
+10047 Loading the players...
+10048 Loading the state of the game...
+10049 You have asked for a game and are waiting.
+10050 The other player is in a room already.
+10051 You entered room %d.
+10052 You left room %d.
+10053 You left the game: too little money.
+10054 Loading the items...
+10055 You need the item [Super host] to open a room in the super arena.
+10056 You need the item [Lock] to open a private room.
+10057 In the rooms: %d games, %d won, %d drawn, %d lost, money %s.
+10058 In the rooms: %d games, %d won, %d lost.
+10059 In all: %d won, %d lost, %4.2f%% wins, rank %d.
+10060 There is no chat to report.
+10061 All
+10062 All|Men|Women|
+10063 All|10-19|20-29|30-39|40 and up
+10064 Room title
+10065 Password
+10066 Please enter the password.
+10067 Ask for a game
+10068 Players to show
+10069 Conditions
+10070 Sex
+10071 Age
+10072 Invite
+10073 Temperature
+10074 No game was played for 3 minutes, so you left the room.
+10075 Notice
+10076 You were sent out of the room.
+10077 Notice
+10078 The server cannot be reached.
+10079 Money: %s
+10080 Grade: %s
+10081 Rating: %d
+10082 The screen was saved as %s.
+10083 The super host %s has left: this game is the last one here.
+10084 %s[%s] will use a chance item.
+10085 %s[%s] will not use the chance item.
+10086 The chance item works for %s[%s].
+10087 Chance for %s[%s]!
+10088 %s plays now and does not watch any more.
+10089 A normal cube!
+10090 Hurray! A special cube!
+10091 Your cube box is full.
+10092 See your cubes.
+10093 You cannot report more from this room.
+10095 Warning
+10096 There is no room to enter.\nPlease try again later.
+10097 Swearing
+10098 Advertising
+10099 Trading
+10100 Other
+10101 Reporter
+10102 Bad player
+10103 Reason
+10104 You get the answer as a message.\nFalse or repeated reports may be\nleft without an answer.
+10105 Please choose the ID to report.
+10106 This place is full.\nPlease use another arena.
+10107 This version of the game is too old.\nPlease get the new one from the web site.
+10108 Too many players at once.\nPlease try again later.
+10109 The connection to the server is bad.
+10110 Your ID is in use. If that is not you, please change your password.
+10111 The connection to the server is bad.
+10112 There is no such player.
+10113 The password is wrong.
+10114 Your rating is too low for this channel.
+10115 Your rating is too high for this channel.
+10116 Only men (women) may enter this channel
+10117 You are too young for this channel.
+10118 You are too old for this channel
+10119 You have too little money for this channel.
+10120 The ID is wrong.
+10121 Create a room
+10122 The connection to the server is bad.
+10123 The server stops soon for maintenance.\nWe are sorry for the trouble.
+10124 You cannot create or enter a room now
+10125 This channel has no free room.\nPlease use another one.\n\nWith the item Super host you can open a super room.
+10126 The room is not empty
+10127 You cannot enter the room
+10128 You need the item Lock to open a private room.
+10129 The channel cannot be reached.
+10130 This arena has no channel to enter.\nPlease choose another arena.
+10131 Lobby
+10132 The room could not be opened.\nPlease try again later.
+10133 The channels could not be loaded.
+10134 The items could not be loaded.
+10135 You could not enter the channel. Enter another one?
+10136 The player could not be loaded.
+10137 You cannot enter the channel.
+10138 The room cannot be opened.
+10139 You cannot enter the room.
+10140 Player
+10141 Room
+10142 Sex
+10143 Normal room
+10144 Super room
+10145 Grade
+10146 Private room
+10147 Friends online
+10148 Invitation
+10149 Allow all
+10150 Friends only
+10151 Refuse all
+10152 Notice
+10153 No notice
+10154 Options
+10155 Receive
+10156 Notices
+10157 - Messages
+10158 - Talks
+10159 - Games
+10160 - Friends online
+10161 - New messages
+10162 - My page
+10163 - Friends' pages
+10164 Loading the game.
+10165 Loading the room.
+10166 The host does not start the game.\nSend the host away?
+10167 Players in the lobby
+10168 A game you cannot win!|Who wants a thrill~~~|Cool game~|Come on, let us play|Shall we be friends?|You have great manners! ^^|A game?|Get rich!|I want to be your friend|A happy game|Have a happy day|Good manners only.|I am a beginner.(__)|Come on, all of you!.. please, T.T|
+10169 Have fun!!!|Experts welcome!|Skilled players welcome!|Beginners welcome!|Women welcome!|Men welcome!|One against one!|My first day~~~|Go easy on me...|Practice!!!|
+10170 Novice|Citizen|Skilled|Expert|Hero|Master|Titan|God|
+10173 ID: %s
+10174 Nickname: %s
+10175 You were sent out of this room and cannot come back.
+10176 The game is running already.
+10177 Error
+10178 Rating
+10179 Level
+10180  Join a Guild
+10181 You have no guild.
+10182 Guild
+10183 Invite
+10184 Record
+10185 %d W %d L
+10186 %s invites you to a game.
+10187 "Do you accept the challenge?"
+10188 %s
+10189 Money: %s
+10190 Time left:       s
+10191 %s/%s: %s / %d
+10192 Record: %d games, %d W %d L
+10193 Options of the room
+10194 Find a room
+10195 There is no channel.\nThe game closes.
+10196 An unknown error happened.
+10197 Never give your password or card number to anybody in the chat.\n
+10198 Your chance items are used up.
+10199 The chance item of %s[%s] does not work.\n
+10200 Chance for %s[%s]! %I64d ( %d chances left )
+10201 No invitations
+10202 In the rooms: %d games, %d won, %d drawn, %d lost, rating %s.\n
+10203 Money
+10204 %s was sent out.
+10205 Congratulations~ %s gets %s degrees!
+10206 Congratulations~~~
+10207  temperature\s
+10208  for you!
+10209 %d degrees
+10225 <Font_Popup_Text>- Your report has arrived.\n\n\n- You will get the answer as a <Font_Popup_Text_Blue>message<Font_Popup_Text>.
+10226 <Font_Popup_Text>- <Font_Popup_Text_Blue>False or repeated reports<Font_Popup_Text> may be left without an answer.\n\n\n- The answers are also at <Font_Popup_Text_Blue>[Help > Reports]<Font_Popup_Text>.
+10227 %d rolls of gimbap
+10228 %d biscuits
+10229 %d chicken legs from KFC
+10238 won
+10240 You cannot report yourself.
+10241 nyang
+10242 In the rooms: %d games, %d won, %d drawn, %d lost, %s.\n
+10243 Avatar
+10244 Commas: %d
+10245 In the rooms you got %d commas and %d gifts.
+10246 Bonus
+10247 Congratulations. A surprise gift fell down.
+10248 You got %d commas.
+10249 Find a PC room
+10250 Loading, please wait a moment.
+10251 %d%% done
+10252 Please write the reason here.
+10253 Indecent talk
+10254 Fake staff
+10255 Spam
+10256 Automatic report
+10257 You are in Single Mode. (No whispers arrive there)
+10258 %s is in Single Mode. (No whispers arrive there)
+10259 Online, but not in the same arena.
+10260 Not online.
+10261 There is no such ID.
+10262  room
+10263  h
+10264  min
+10265  games
+
+[HgCtr3.dll]
+6020cd7c To do
+
+[HgDlg3.dll]
+604246a8 Place:\s
+
+[HgModel3.dll]
+60926a00 The ID could not be made.
+60926a28 The ID could not be checked.
+
+[HgTool3.dll]
+607a78f4 Find a PC room

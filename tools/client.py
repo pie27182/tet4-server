@@ -2,13 +2,15 @@
 """Tet4 Launcher: logs in to a Tet4 server and starts your copy of the original game.
 
 It needs the folder of the original Hangame Tetris 1.3.4, in which it writes only the file with
-your keys. Its settings are in %LOCALAPPDATA%\\Tet4 on Windows and ~/.local/share/tet4 elsewhere.
+your keys; english.py makes an English copy of it. The settings are in %LOCALAPPDATA%\\Tet4 on
+Windows and in ~/.local/share/tet4 elsewhere.
 """
 import argparse
 import getpass
 import hashlib
 import json
 import os
+import queue
 import shutil
 import socket
 import ssl
@@ -53,7 +55,8 @@ def check_game(folder: str) -> Path:
         exe = (game / "Tet4.exe").read_bytes()
     except OSError:
         raise LaunchError(f"There is no Tet4.exe in {game}. Choose the game's folder.") from None
-    if hashlib.sha256(exe).hexdigest() != ORIGINAL:
+    english = b".english" in exe[:4096]         # a section that english.py adds
+    if hashlib.sha256(exe).hexdigest() != ORIGINAL and not english:
         raise LaunchError(f"The Tet4.exe in {game} is not the one of Hangame Tetris 1.3.4.")
     return game
 
@@ -280,6 +283,17 @@ def window(settings: dict, secure: bool) -> None:
     fields = {key: tk.StringVar(value=value) for key, value in settings.items()}
     fields["password"] = tk.StringVar(value=saved_password(settings["server"], settings["name"]))
     status = tk.StringVar(value="Choose your game folder, then log in or create an account.")
+    calls = queue.SimpleQueue()
+
+    def tell(*call) -> None:
+        """What a thread uses, as it may not touch the window: the function and its arguments."""
+        calls.put(call)
+
+    def listen() -> None:
+        while not calls.empty():
+            function, *arguments = calls.get()
+            function(*arguments)
+        root.after(100, listen)
 
     def browse() -> None:
         if folder := filedialog.askdirectory(title="The folder that contains Tet4.exe"):
@@ -319,19 +333,38 @@ def window(settings: dict, secure: bool) -> None:
             threading.Thread(target=work, args=(chosen, password, gender), daemon=True).start()
 
     def work(chosen: dict, password: str, gender: str) -> None:
-        """In a thread. Only `after` may be called from there."""
+        """In a thread."""
         try:
-            play(chosen, password, secure, gender, lambda text: root.after(0, status.set, text))
+            play(chosen, password, secure, gender, lambda text: tell(status.set, text))
         except WrongPassword:
-            root.after(0, offer_account, chosen["name"], password)
+            tell(offer_account, chosen["name"], password)
         except (LaunchError, OSError) as error:
-            root.after(0, fail, str(error))
+            tell(fail, str(error))
         else:
-            root.after(0, status.set, "The game is starting. Have fun!")
-            root.after(3000, root.destroy)
+            tell(status.set, "The game is starting. Have fun!")
+            tell(root.after, 3000, root.destroy)
+
+    def translate() -> None:
+        if not fields["game"].get():
+            browse()
+        if game := fields["game"].get():
+            enable(False)
+            status.set("Making an English copy of the game. This takes a minute...")
+            threading.Thread(target=make_english, args=(game,), daemon=True).start()
+
+    def make_english(game: str) -> None:
+        """In a thread."""
+        try:
+            from english import make_copy
+            tell(fields["game"].set, str(make_copy(Path(game))))
+        except Exception as error:          # no Pillow, no room, files that are not the game's
+            tell(fail, f"Could not make the English copy. {error}")
+        else:
+            tell(status.set, "The English copy is ready. Click Play.")
+            tell(enable, True)
 
     def fail(error: str) -> None:
-        status.set("Not started.")
+        status.set("Try again.")
         messagebox.showerror("Tet4 Launcher", error, parent=root)
         enable(True)
 
@@ -367,7 +400,9 @@ def window(settings: dict, secure: bool) -> None:
     ttk.Button(buttons, text="Play", command=start).grid(row=0, column=0, padx=4)
     ttk.Button(buttons, text="Keys and speed...", command=lambda: controls_window(
         root, load_controls(Path(fields["game"].get())))).grid(row=0, column=1, padx=4)
+    ttk.Button(buttons, text="Make it English", command=translate).grid(row=0, column=2, padx=4)
     enable(True)
+    listen()
     root.mainloop()
 
 

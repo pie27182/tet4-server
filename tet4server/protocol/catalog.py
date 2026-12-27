@@ -45,7 +45,7 @@ STRUCTS = {
         "grade_name:str=k32e grade:u32=k33e k102e:str k34e:u64 k37e:str k38e:str k35e:u32 "
         "room:u32=k151e k201e:str k153e:[u32]",
     "_MemberInfoChannelSvcKor": "u64",
-    "_MemberInfoRoom": "k57e:str seat:u32=k58e member:str=k3e k7e:str k8e:str k11e:str "
+    "_MemberInfoRoom": "role:str=k57e seat:u32=k58e member:str=k3e k7e:str k8e:str k11e:str "
         "k10e:u32 k12e:str k34e:u64 k13e:u64 plays:u32=k26e wins:u32=k27e losses:u32=k28e "
         "k29e:u32 k30e:u32 rating:u32=k31e grade_name:str=k32e grade:u32=k33e k102e:str "
         "k37e:str k38e:str k52e:str k53e:u32 k35e:u32 k153e:[u32]",
@@ -248,9 +248,9 @@ MESSAGES = {
         "str u32 str str str str u32 str str u32 u32 str str str u32 str"),
     "Channel_ViewRoomToS": (0x0414C26A, 0, "str u32 str"),
     "Chatting_ChatStringToC": (0x0791F29A, 0,
-        "k57e:str member:str=k3e k38e:str k40e:u32 k41e:str"),
+        "role:str=k57e member:str=k3e k38e:str k40e:u32 k41e:str"),
     "Chatting_ChatStringToS": (0x0D14CF4A, 0,
-        "k57e:str member:str=k3e k38e:str k40e:u32 k41e:str"),
+        "role:str=k57e member:str=k3e k38e:str k40e:u32 k41e:str"),
     "Chatting_HanChatStringToC": (0x035CFC1A, 0, "chat:{_HanchatFormat}"),
     "Chatting_HanChatStringToS": (0x08054C3A, 0, "chat:{_HanchatFormat}"),
     "Item_GetItemStateToC": (0x0C446ADA, 0, "u8 str [{_ItemState}]"),
@@ -267,7 +267,7 @@ MESSAGES = {
     "RoomOrderTypeShadowTimeoverTetris": (0x0711203A, 3, ""),
     "Room_AddMemberSvcKorToC": (0x02ED64DA, 1, "u8 u8 u8"),
     "Room_AddMemberToC": (0x0619233A, 0,
-        "host:str=k50e k57e:str seat:u32=k58e member:str=k3e k7e:str k8e:str k11e:str "
+        "host:str=k50e role:str=k57e seat:u32=k58e member:str=k3e k7e:str k8e:str k11e:str "
         "k10e:u32 k12e:str k34e:u64 k13e:u64 plays:u32=k26e wins:u32=k27e losses:u32=k28e "
         "k29e:u32 k30e:u32 rating:u32=k31e grade_name:str=k32e grade:u32=k33e k102e:str "
         "k37e:str k38e:str k52e:str k53e:u32 k35e:u32 k153e:[u32]"),
@@ -283,13 +283,13 @@ MESSAGES = {
         "game_id:str reporter:str u32 reason:str chat:[{_ChatInfo}] reported:str"),
     "Room_ConnectTypeErrorToC": (0x000CA58A, 0, "u32 str u32"),
     "Room_DeleteMemberToC": (0x0E50895A, 0,
-        "host:str=k50e k57e:str seat:u32=k58e member:str=k3e k8e:str"),
+        "host:str=k50e role:str=k57e seat:u32=k58e member:str=k3e k8e:str"),
     "Room_DetectGhostToC": (0x08FEB30A, 0, "u32"),
     "Room_DetectGhostToS": (0x090EB30A, 0, "u32"),
     "Room_EnterRoomToC": (0x0974DCEA, 0, "result:str=k1e failcode:u32 error:str=k2e"),
     "Room_EnterRoomToS": (0x09A5347A, 0,
         "room:u32=k42e title:str=k45e password:str=k67e k127e:u32 limit:u32=k66e "
-        "options:str=k46e k82e:str k57e:str k200e:str seat:u32=k58e member:str=k3e "
+        "options:str=k46e k82e:str role:str=k57e k200e:str seat:u32=k58e member:str=k3e "
         "k52e:str k53e:u32 u32"),
     "Room_ExitRoomToS": (0x0510821A, 0, "str u32 member:str str"),
     "Room_GaeaGameValueSvcKorToS": (0x09C5368A, 1, "values:[{_GaeaGameValue}]"),

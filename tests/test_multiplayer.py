@@ -6,9 +6,9 @@ import unittest
 from dataclasses import replace
 from unittest import mock
 
-from tet4server.config import (DAILY_POINTS, LEAVE_LOSS, SEND_BOARD, START_AGAIN, START_POINTS,
-                               WAITING_SEATS, WATCH_ACK, WATCH_REQUEST, WATCH_RESET, WATCHING,
-                               WATCHING_SEATS)
+from tet4server.config import (DAILY_POINTS, LEAVE_LOSS, PLAYER, SEND_BOARD, START_AGAIN,
+                               START_POINTS, WAITING_SEATS, WATCH_ACK, WATCH_REQUEST, WATCH_RESET,
+                               WATCHING, WATCHING_SEATS)
 from tet4server.domain.rating import Result
 from tet4server.protocol import codec
 from tet4server.protocol.codec import pack
@@ -53,8 +53,8 @@ class MultiplayerTest(Lobby):
 
         await alice.enter_game(1)
         seated = await alice.until(alice.game, "Room_AddMemberToC")
-        self.assertEqual((seated["member"], seated["seat"], seated["host"]),
-                         (b"alice", 0, b"alice"))
+        self.assertEqual((seated["member"], seated["seat"], seated["host"], seated["role"]),
+                         (b"alice", 0, b"alice", PLAYER))
 
         # bob joins from the room list and is seated next to alice in both games.
         await bob.channel.send(pack("Channel_GameJoinRoomToS", member=b"bob", room=1))

@@ -560,13 +560,13 @@ str · u32 · str
 
 `0x0791F29A` · server → client · layer 0 · **sent by `ChannelConnection.chat`, `GameConnection.chat`**
 
-`k57e` str · `member` str (k3e) · `k38e` str · `k40e` u32 · `k41e` str
+`role` str (k57e) · `member` str (k3e) · `k38e` str · `k40e` u32 · `k41e` str
 
 ### Chatting_ChatStringToS
 
 `0x0D14CF4A` · client → server · layer 0 · **handled by `GameConnection.chat`**
 
-`k57e` str · `member` str (k3e) · `k38e` str · `k40e` u32 · `k41e` str
+`role` str (k57e) · `member` str (k3e) · `k38e` str · `k40e` u32 · `k41e` str
 
 ### Chatting_HanChatStringToC
 
@@ -776,7 +776,7 @@ u8 · u8 · u8
 
 `0x0619233A` · server → client · layer 0 · **sent by `game.seated`**
 
-`host` str (k50e) · `k57e` str · `seat` u32 (k58e) · `member` str (k3e) · `k7e` str · `k8e` str · `k11e` str · `k10e` u32 · `k12e` str · `k34e` u64 · `k13e` u64 · `plays` u32 (k26e) · `wins` u32 (k27e) · `losses` u32 (k28e) · `k29e` u32 · `k30e` u32 · `rating` u32 (k31e) · `grade_name` str (k32e) · `grade` u32 (k33e) · `k102e` str · `k37e` str · `k38e` str · `k52e` str · `k53e` u32 · `k35e` u32 · `k153e` [u32]
+`host` str (k50e) · `role` str (k57e) · `seat` u32 (k58e) · `member` str (k3e) · `k7e` str · `k8e` str · `k11e` str · `k10e` u32 · `k12e` str · `k34e` u64 · `k13e` u64 · `plays` u32 (k26e) · `wins` u32 (k27e) · `losses` u32 (k28e) · `k29e` u32 · `k30e` u32 · `rating` u32 (k31e) · `grade_name` str (k32e) · `grade` u32 (k33e) · `k102e` str · `k37e` str · `k38e` str · `k52e` str · `k53e` u32 · `k35e` u32 · `k153e` [u32]
 
 ### Room_AlterRoomToS
 
@@ -830,7 +830,7 @@ u32 · str · u32
 
 `0x0E50895A` · server → client · layer 0 · **sent by `game.gone`**
 
-`host` str (k50e) · `k57e` str · `seat` u32 (k58e) · `member` str (k3e) · `k8e` str
+`host` str (k50e) · `role` str (k57e) · `seat` u32 (k58e) · `member` str (k3e) · `k8e` str
 
 ### Room_DetectGhostToC
 
@@ -854,7 +854,7 @@ u32
 
 `0x09A5347A` · client → server · layer 0 · **handled by `GameConnection.enter_room`**
 
-`room` u32 (k42e) · `title` str (k45e) · `password` str (k67e) · `k127e` u32 · `limit` u32 (k66e) · `options` str (k46e) · `k82e` str · `k57e` str · `k200e` str · `seat` u32 (k58e) · `member` str (k3e) · `k52e` str · `k53e` u32 · u32
+`room` u32 (k42e) · `title` str (k45e) · `password` str (k67e) · `k127e` u32 · `limit` u32 (k66e) · `options` str (k46e) · `k82e` str · `role` str (k57e) · `k200e` str · `seat` u32 (k58e) · `member` str (k3e) · `k52e` str · `k53e` u32 · u32
 
 ### Room_ExitRoomToS
 
@@ -1572,7 +1572,7 @@ u64
 
 ### _MemberInfoRoom
 
-`k57e` str · `seat` u32 (k58e) · `member` str (k3e) · `k7e` str · `k8e` str · `k11e` str · `k10e` u32 · `k12e` str · `k34e` u64 · `k13e` u64 · `plays` u32 (k26e) · `wins` u32 (k27e) · `losses` u32 (k28e) · `k29e` u32 · `k30e` u32 · `rating` u32 (k31e) · `grade_name` str (k32e) · `grade` u32 (k33e) · `k102e` str · `k37e` str · `k38e` str · `k52e` str · `k53e` u32 · `k35e` u32 · `k153e` [u32]
+`role` str (k57e) · `seat` u32 (k58e) · `member` str (k3e) · `k7e` str · `k8e` str · `k11e` str · `k10e` u32 · `k12e` str · `k34e` u64 · `k13e` u64 · `plays` u32 (k26e) · `wins` u32 (k27e) · `losses` u32 (k28e) · `k29e` u32 · `k30e` u32 · `rating` u32 (k31e) · `grade_name` str (k32e) · `grade` u32 (k33e) · `k102e` str · `k37e` str · `k38e` str · `k52e` str · `k53e` u32 · `k35e` u32 · `k153e` [u32]
 
 ### _MemberInfoRoomSvcKor
 
@@ -1729,7 +1729,7 @@ each; a key named after itself is one whose meaning is not known.
 | k52e | — | Room_AddMemberToC, Room_EnterRoomToS, _MemberInfoRoom |
 | k53e | `game_port` | Channel_CreateRoomToC, Channel_GameJoinRoomToC, Room_OrderTypeAutoEnterSingleModeRoomTetrisToC |
 | k53e | — | Room_AddMemberToC, Room_EnterRoomToS, _MemberInfoRoom |
-| k57e | — | Chatting_ChatStringToC, Chatting_ChatStringToS, Room_AddMemberToC and 3 more |
+| k57e | `role` | Chatting_ChatStringToC, Chatting_ChatStringToS, Room_AddMemberToC and 3 more |
 | k58e | `seat` | Room_AddMemberToC, Room_DeleteMemberToC, Room_EnterRoomToS and 1 more |
 | k59e | — | Room_StartNewGameToS |
 | k60e | — | Channel_EnterChannelToC |

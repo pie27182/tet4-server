@@ -120,6 +120,7 @@ FAILED = b"v2e"             # a reply's result string (k1e) for failure; empty i
 # A room's state in the room list (k47e). The client lets players join rooms in
 # WAITING and only watch rooms in PLAYING; quick join picks the fullest WAITING room.
 ROOM_EMPTY, ROOM_WAITING, ROOM_PLAYING = 0, 4, 5
+PLAYER = b"v4e"             # a member's role in its room (k57e): one who plays, no spectator
 
 # A room's options (k46e): the mode letter first (Y item battle, N no items, R race,
 # S survival, H painting, X a custom board), the map and flags after it, and

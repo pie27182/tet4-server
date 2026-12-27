@@ -9,9 +9,9 @@ import math
 from functools import partial
 
 from ..config import (CUBE_WON, FAILED, GAME_TP, GOLD_COIN, GOLD_COIN_BONUS, HOST_TP,
-                      MAP_PLACES, MIN_GAME_SECONDS, NEXT_PIECES, NO_SUCH_ROOM, PLUS_HOST,
-                      PLUS_HOST_BONUS, RATING_TIME, SEND_BOARD, START_AGAIN, SUPER_HOST,
-                      SUPER_HOST_BONUS, UNLIMITED_HOLD, WAITING_SEATS, WATCH_ACK,
+                      MAP_PLACES, MIN_GAME_SECONDS, NEXT_PIECES, NO_SUCH_ROOM, PLAYER,
+                      PLUS_HOST, PLUS_HOST_BONUS, RATING_TIME, SEND_BOARD, START_AGAIN,
+                      SUPER_HOST, SUPER_HOST_BONUS, UNLIMITED_HOLD, WAITING_SEATS, WATCH_ACK,
                       WATCH_REQUEST, WATCH_RESET, WATCHING, WATCHING_SEATS)
 from ..domain.game import Play
 from ..domain.lobby import Lobby
@@ -56,9 +56,10 @@ RELAYED = (
 
 def seated(lobby: Lobby, room: Room, member: Member) -> Message:
     """A member in its seat, for a member's game: the client seats the player with its
-    record and, for its own player, keeps the counts it reads on leaving the room."""
+    record and, for its own player, keeps the counts it reads on leaving the room. It
+    counts the room's players by their role, to vote on sending one away among others."""
     record = lobby.shop.wallet(member.member_id).record
-    return pack("Room_AddMemberToC", views.record_fields(record), host=room.host,
+    return pack("Room_AddMemberToC", views.record_fields(record), host=room.host, role=PLAYER,
                 seat=member.seat, member=member.member_id, k7e=member.member_id, k11e=b"M")
 
 

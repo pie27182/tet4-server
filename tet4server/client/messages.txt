@@ -1,0 +1,903 @@
+# Every message that Tet4.exe 1.3.4 knows. The server reads this table when it starts.
+#
+#   Name  ID  layer            the class name in the client, without its "Cmd_"
+#       field:type ...         in the order of the wire
+#
+# ToS goes to the server, ToC to the client; a "relay" goes from one client to everyone in
+# its room, unchanged. The layer is the message's slot in a batch ("-": no batches, a plain
+# frame). A name without an ID is a structure.
+#
+# Types: u8 u16 u32 u64 i32 i64 (big-endian), f32, str (u32 length, CP949 text), [x] (u32
+# count, elements), board (200 cells of a byte: 20 rows of 10), or a structure's name.
+#
+# A field may have no name, or the client's own key for it (k69e): its meaning is not known,
+# and zero or an empty string will do. Last fields that are missing count as zero.
+#
+# LayerAlignment, without fields, fills an empty slot of a batch.
+#
+# The address in a comment is the client's function that sends a ToS or takes a ToC: 0x004...,
+# 0x005... in Tet4.exe, 0x601... in HgCom3.dll.
+
+LayerAlignment 0x09D0057A 0
+
+
+# ==== The directory of channels: plain frames ============================================
+
+# The reply repeats the transaction, by which the client finds its request. It takes the
+# address from a row's fourth and fifth columns, whatever their names.
+CDS_ReqSelect 0x05740F6A -
+    transaction:u32 table:str
+CDS_AnsSelect 0x08D1A6DA -
+    transaction:u32 error:i32 columns:[str] rows:[[str]]
+
+
+# ==== Entering a channel: the channel socket =============================================
+
+# The login: key.member is the account, the ticket is the one of the client's command line.
+# login_result 0 lets the client in; with any other it stops at a notice.
+_KeyType
+    u64 member:str u64 str game_id:str
+AuthToS 0x0365C03A 0                                        # 0x60138A20
+    key:_KeyType ticket:str method:str
+AuthToC 0x008500CA 0                                        # 0x6013F8B0
+    key:_KeyType str error:str login_result:u32
+
+# Asked in the first channel only: the nickname behind the account. login_result 20005 (with
+# no member) says that there is none yet, and the client opens its dialog to choose one.
+Channel_GetUserIdByMemberIdToS 0x0FAB330A 0                 # 0x60138BB0
+    member:str
+Channel_GetUserIdToC 0x0A80E29A 0                           # 0x6013F9B0
+    id:u64 member:str error:str login_result:u32
+
+# That dialog's 게임시작 button, after CheckUserId: this is the nickname.
+Channel_MakeUserIdToS 0x02FAB30A 0                          # 0x60138C90
+    member:str
+Channel_MakeUserIdToC 0x0F05E5AA 0                          # 0x6013FAC0
+    id:u64 member:str error:str result:u32
+
+# May the player have this nickname? result 0: yes. The first nickname's dialog asks it, and
+# the one that changes it (twice).
+Channel_CheckUserIdToS 0x041A6B6A 0                         # 0x60138D70
+    member:str
+Channel_CheckUserIdToC 0x0F02FE3A 0                         # 0x6013FBD0
+    member:str error:str result:u32
+
+# Into the channel, under the nickname. version is "7.8".
+Channel_EnterChannelByUserIdToS 0x0696068A 0                # 0x60138E50
+    id:u64 member:str game_id:str sub_id:str channel_id:str version:str k167e:u32 k442e:str
+    k441e:str u64
+# sub_id is the arena, whose rules the client plays by from now on. room_size, the seats of a
+# room, must be 6: with 0 nobody ever sits in a room for the others. result "v2e" (or any
+# other than "") refuses.
+Channel_EnterChannelToC 0x00C0FC8A 0                        # 0x60139620
+    member:str game_id:str sub_id:str k60e:str k73e:str k61e:u32 room_size:u32 k69e:u32
+    k70e:u8 k63e:str k129e:u32 k130e:u32 k128e:str channel_id:str k99e:u32 k35e:u32
+    k154e:u32 result:str
+
+# The player's own record, in one batch with its Tetris profile (below). Without member the
+# client has no "me", and entering a room crashes it. gender, "M" or "F", decides which of
+# the emblems and titles for men or women the shop sells.
+Channel_GetMemberInfoToC 0x060BC39A 0                       # 0x601391A0
+    member:str k7e:str k8e:str gender:str k10e:u32 k12e:str k13e:u64 k14e:u32 plays:u32
+    wins:u32 losses:u32 k29e:u32 k30e:u32 rating:u32 grade_name:str grade:u32 k131e:u32
+    k102e:str k34e:u64 k35e:u32 k154e:u32 k37e:str k38e:str room:u32 k201e:str k153e:[u32]
+    result:str
+Channel_OrderTypeGetMemberInfoTetrisToC 0x060BC39A 3        # 0x00459E20
+    profile:_TetrisMemberInfo emblems:_EmblemInventoryInfo titles:_AliasInventoryInfo
+    missions:[_TetrisMissionMastInfo] mission_states:[_TetrisMissionUserInfo]
+
+# What the player did today and holds, sent on entering a channel and a room and whenever it
+# changes: rooms created and allowed, the TP of the day's games and the day's goal (the bar in
+# the room), and which of four items it has. pc_room is 4 in a PC방 with the super pack.
+# Without the byte for plus or super the client closes such a room of its own.
+Channel_OrderTypeDayCntInfoTetrisToC 0x0C80B99A 3           # 0x00446600
+    member:str rooms:u32 rooms_allowed:u32 tp:u32 tp_goal:u32 pc_room:u32 plus:u8 super:u8
+    hold:u8 next:u8 u8
+
+# Is the client still there? It answers by itself, with 59 - value.
+Channel_DetectGhostToC 0x082B635A 0                         # HgModel3.dll 0x6090BB90
+    value:u32
+Channel_DetectGhostToS 0x0FBB635A 0
+    value:u32
+
+# Hangame's promotions. event 0xDA: value is how many Happy Cubes the player has to open.
+# (0x111, value 1 to 3, opens the gifts for a player who comes back after a long time.)
+Channel_GaeaPrizeDataSvcKorToC 0x0BAE4A1A 1                 # 0x004414F0
+    str event:u32 u32 name:str value:u64 u64 u64 u64 u64 str
+
+
+# ==== The lobby ==========================================================================
+
+# A player in the member list. room is the number of the room it is in, 0 in the lobby.
+_MemberInfo
+    member:str k7e:str k8e:str gender:str k10e:u32 k12e:str k13e:u64 plays:u32 wins:u32
+    losses:u32 k29e:u32 k30e:u32 rating:u32 grade_name:str grade:u32 k102e:str k34e:u64
+    k37e:str k38e:str k35e:u32 room:u32 k201e:str k153e:[u32]
+
+# Everyone in the channel, and in the same batch their Tetris profiles, of which the list
+# takes member, emblem and title.
+Channel_GetMemberListToS 0x0AE3BBDA 0                       # 0x60136AB0
+    game_id:str sub_id:str channel_id:str
+Channel_GetMemberListToC 0x06B816EA 0                       # 0x6013A7E0
+    game_id:str sub_id:str channel_id:str members:[_MemberInfo] result:str
+Channel_OrderTypeGetMemberListTetrisToC 0x06B816EA 3        # 0x00457FE0
+    profiles:[_TetrisMemberInfo]
+
+# A player comes (for the others; the two in one batch: the second alone crashes the client)
+# and goes.
+Channel_AddMemberToC 0x0AB84D0A 0                           # 0x60139BC0
+    game_id:str sub_id:str channel_id:str member:str k7e:str k8e:str gender:str k10e:u32
+    k12e:str plays:u32 wins:u32 losses:u32 k29e:u32 k30e:u32 rating:u32 k13e:u64 k34e:u64
+    grade_name:str grade:u32 k102e:str k37e:str k38e:str k35e:u32 room:u32 k201e:str
+    k153e:[u32] result:str
+Channel_OrderTypeAddMemberTetrisToC 0x0AB84D0A 3            # 0x00456BC0
+    profile:_TetrisMemberInfo
+Channel_DeleteMemberToC 0x0324A0DA 0                        # 0x00456CF0
+    game_id:str sub_id:str channel_id:str member:str
+
+# A player's record changed: its row, and for itself its panel.
+Channel_OrderTypeRefreshMemberToC 0x0BB5D81A 3              # 0x00446CE0
+    member:str plays:u32 wins:u32 losses:u32 rating:u32 grade_name:str grade:u32 u32
+
+# A room of the room list. room is its number, 1 to 100. state: 0 no room, 4 waiting, 5
+# playing or full (the client joins rooms in 1, 2, 4 and 9; quick join only those in 4).
+# options: see "Rooms".
+_MemberInfoShort
+    member:str seat:u32
+_RoomInfo
+    room:u32 title:str k127e:u32 limit:u32 private:u8 options:str k200e:str state:u32
+    creator:str host:str playing:u32 players:[_MemberInfoShort] watchers:[_MemberInfoShort]
+    [_MemberInfoShort]
+
+# All 100 numbers, free ones too: RoomInfoToC changes a room of this list and adds none. The
+# client reads as many rooms as room_count says.
+Channel_GetRoomListToS 0x0DDA299A 0                         # 0x60136BB0
+    game_id:str sub_id:str channel_id:str u8
+Channel_GetRoomListToC 0x0226968A 0                         # 0x6013B1D0
+    game_id:str sub_id:str channel_id:str room_count:u32 result:str rooms:[_RoomInfo]
+
+# A room changed, for everyone in the channel.
+Channel_RoomInfoToC 0x0A680DDA 0                            # 0x6013B850
+    info:_RoomInfo
+
+# Asked once, as the lobby opens. Without the reply, which may be empty, the client leaves.
+_ItemState
+    str str str str u32 u32 u32
+Item_GetItemStateToS 0x075BAC2A 0                           # 0x60136CC0
+    member:str u8
+Item_GetItemStateToC 0x0C446ADA 0                           # 0x6013BCD0
+    u8 str [_ItemState]
+
+# Lobby chat, for everyone, the sender too: it shows its own line when it comes back.
+_HanchatTextFormat
+    message:str u32 u8 u32 str
+_HanchatFormat
+    u32 str member:str str str u32 text:_HanchatTextFormat
+Chatting_HanChatStringToS 0x08054C3A 0                      # HgModel3.dll 0x6091C260
+    chat:_HanchatFormat
+Chatting_HanChatStringToC 0x035CFC1A 0                      # 0x6013F120
+    chat:_HanchatFormat
+
+# The report button (신고) of the lobby and of a room: whom, why, and the chat that the
+# reporter sees. The client thanks for the report by itself.
+_ChatInfo
+    member:str time:str text:str u32
+Channel_ComplaintSvcKorToS 0x0A57CA8A 1                     # 0x6014A080
+    game_id:str reporter:str u32 reason:str chat:[_ChatInfo] reported:str
+Room_ComplaintSvcKorToS 0x079D42FA 1                        # 0x6014A3D0
+    game_id:str reporter:str u32 reason:str chat:[_ChatInfo] reported:str
+
+
+# ==== Rooms ==============================================================================
+#
+# options is a text of seven letters, counted from 0:
+#   0  the mode: Y items, N no items, R race, S survival, H painting
+#   1  0, or 1 when a map is chosen
+#   2  0, or 1 when the room plays in teams
+#   4  M, or S for Single Mode
+#   5  N, or P in a room of a host with plus room host, S with super room host
+#   6  N, or F for a friends' room, which only an invitation opens
+# In a _RoomInfo five digits follow, for the window about a room (0x004AAC90) and an
+# invitation's (0x00470C60):
+#   7  the map, by its place in the client's list (maps.txt)
+#   10 the speed level less one
+#
+# When result is "v2e", the client shows error, or words of its own if that is empty.
+
+# A new room: by the button, with room 0xFFFFFFFF, or by a click on a free place of the list,
+# with that place's number. The reply takes the client to the game socket.
+Channel_AutoEnterRoomToS 0x00233D9A 0                       # 0x60137160
+    member:str room:u32 password:str title:str options:str k127e:u32 limit:u32 k200e:str
+    game_id:str sub_id:str channel_id:str u32
+Channel_CreateRoomToS 0x0CA9895A 0                          # 0x60136D80
+    member:str room:u32 password:str title:str options:str k127e:u32 limit:u32 k200e:str
+    k69e:u32 game_id:str sub_id:str channel_id:str
+Channel_CreateRoomToC 0x0A80143A 0                          # 0x00441E90
+    result:str failcode:u32 error:str member:str room:u32 password:str title:str options:str
+    k127e:u32 limit:u32 k200e:str k69e:u32 game_id:str sub_id:str channel_id:str str
+    game_host:str game_port:u32 k82e:str
+
+# Single Mode's button. The reply sends the request back without member, but with the game
+# socket. Then comes a CreateRoomToS with room 0 and empty options: they are those of the
+# button's request.
+Room_OrderTypeAutoEnterSingleModeRoomTetrisToS 0x031AC76A 3 # 0x0049D0A0
+    member:str room:u32 password:str title:str options:str k127e:u32 limit:u32 k200e:str
+    k69e:u32 game_id:str sub_id:str channel_id:str
+Room_OrderTypeAutoEnterSingleModeRoomTetrisToC 0x0DF37B3A 3 # 0x00445F60
+    member:str room:u32 password:str title:str options:str k127e:u32 limit:u32 k200e:str
+    k69e:u32 game_id:str sub_id:str channel_id:str result:str u32 str game_host:str
+    game_port:u32 k82e:str
+
+# Joining a room of the list. Quick join is the client's: it picks a room and joins it.
+Channel_GameJoinRoomToS 0x0AE830EA 0                        # 0x60136FA0
+    member:str room:u32 password:str
+Channel_GameJoinRoomToC 0x08F1F2DA 0                        # 0x00442130
+    result:str failcode:u32 error:str game_id:str sub_id:str channel_id:str room:u32 title:str
+    password:str k127e:u32 limit:u32 options:str k200e:str game_host:str game_port:u32
+    k82e:str
+
+# An invitation: from a member of a room, to a player in the lobby (target), and its answer
+# back. answer is 0 for yes and no alike: a client that accepts then joins the room, with the
+# password that it was sent. 1 closes the inviter's window when the player cannot be asked.
+Channel_InviteGameToMemberToS 0x0264355A 0                  # 0x601374B0
+    member:str room:u32 message:str target:str u8
+Channel_InviteGameToMemberToC 0x08E980CA 0                  # 0x6013F310
+    result:str failcode:u32 error:str member:str room:u32 message:str str password:str
+    k64e:u8
+Channel_ResponseInviteGameToS 0x02163F5A 0                  # 0x601375E0
+    member:str inviter:str answer:u8
+Channel_ResponseInviteGameToC 0x02593F5A 0                  # 0x6013F4A0
+    member:str inviter:str answer:u8
+
+# ---- The game socket: one room, from entering to leaving ----
+
+Room_EnterRoomToS 0x09A5347A 0                              # 0x601376D0
+    room:u32 title:str password:str k127e:u32 limit:u32 options:str k82e:str role:str
+    k200e:str seat:u32 member:str k52e:str k53e:u32 u32
+Room_EnterRoomToC 0x0974DCEA 0                              # 0x6013C940
+    result:str failcode:u32 error:str
+
+# A member in its seat, 0 to 5: all of them for the newcomer, itself included, and the
+# newcomer for the others. role "v4e" is a player. The client also takes its own figures from
+# here when it leaves the room.
+Room_AddMemberToC 0x0619233A 0                              # 0x6013A060
+    host:str role:str seat:u32 member:str k7e:str k8e:str gender:str k10e:u32 k12e:str
+    k34e:u64 k13e:u64 plays:u32 wins:u32 losses:u32 k29e:u32 k30e:u32 rating:u32
+    grade_name:str grade:u32 k102e:str k37e:str k38e:str k52e:str k53e:u32 k35e:u32
+    k153e:[u32]
+
+# Leaving. The reply goes to everyone, the one who left included: its client then closes the
+# game socket. host is the new host if the old one left.
+Room_ExitRoomToS 0x0510821A 0                               # 0x60137900
+    str u32 member:str str
+Room_DeleteMemberToC 0x0E50895A 0                           # 0x6013CB60
+    host:str role:str seat:u32 member:str k8e:str
+
+# The host sends a member away, after the others have voted if need be (the client's work).
+Room_ReqBanishMemberToS 0x0A13C22A 0                        # 0x601385C0
+    member:str
+Room_ReqBanishMemberToC 0x0BC3C22A 0                        # 0x6013E0B0
+    member:str
+
+# The host changes the room. In Single Mode an empty one comes before every game.
+Room_AlterRoomToS 0x0D31FDDA 0                              # 0x601382E0
+    room:u32 title:str password:str options:str str
+Room_GetRoomInfoToC 0x02C1F9DA 0                            # 0x6013E9F0
+    info:_RoomInfo
+
+# Room chat, for everyone in the room, the sender too.
+Chatting_ChatStringToS 0x0D14CF4A 0                         # 0x60138480
+    role:str member:str k38e:str k40e:u32 k41e:str
+Chatting_ChatStringToC 0x0791F29A 0                         # 0x6013EFE0
+    role:str member:str k38e:str k40e:u32 k41e:str
+
+# The host chooses a map; its client says so again when a member comes. place is the map's in
+# the client's list for the mode (maps.txt). The others need its name: they look it up in
+# their own files, and an empty or unknown name clears their boards. random 1 to 3: any map
+# of a kind.
+Room_OrderTypeMapSetTetrisToS 0x05D396AA 3                  # 0x0042A6E0
+    seat:u8 place:u32 random:u32 u8 u8
+Room_OrderTypeMapSetTetrisToC 0x017AC2FA 3                  # 0x00445E90
+    seat:u8 name:str random:u32 u8 u8
+
+# The speed level (kind 0), and the watch mode (관전 모드), which came with the fan patch:
+#   8  the button: this seat watches the next games (value 1) or plays (0); every 3 seconds
+#      until acknowledged
+#   9  the server: the request with this sequence has arrived
+#   2  the server: whether the client's own player watches (value)
+#   6  the server: the seats that watch (seat: a mask of bits)
+#   4  the server: the seats that wait for the next game (the same), and whether a game is
+#      on (value); it makes the client draw both marks
+#   3  the server, to a player (seat): send your board to the member in seat value
+#   5  the server: the host may press start again
+#   7  the server, on entering a room: forget the last one
+#  10  the server: a player who watches moves to seat value
+Room_OrderTypeSetSpeedLevelTetris 0x0F5DE7AA 3              # 0x00426700, 0x0065A4FC
+    seat:u8 value:u8 sequence:u8 kind:u8
+
+
+# ==== Games ==============================================================================
+
+# The host presses start. players are the six seats, empty ones "", teams 1 to 3 or 0 for
+# none. The server leaves out those who watch and answers everyone; nobody plays before.
+# map is the map's name; its cells come only in survival.
+Room_OrderTypeLetsGameStartTetris 0x010016CA 3              # 0x00429DF0
+    seat:u8 map:str place:u32 cells:[u8] random:u32 u8 players:[str] teams:[u8]
+Room_OrderTypeLetsGameStartOkTetris 0x008A128A 3            # 0x004586B0
+    map:str place:u32 cells:[u8] random:u32 u8 players:[str] teams:[u8] u8
+
+# In one batch, right after the start: which members hold as often as they like (hold) and see
+# all six next pieces (next); the others' four lowest are shut five seconds later. Sent before
+# the start, the pieces would stay open. In Single Mode it starts the game.
+_UseAbleItem
+    member:str hold:u8 next:u8 u8 u8
+Room_StartNewGameToS 0x072585BA 0                           # 0x60137FA0
+    k59e:str
+Room_StartNewGameToC 0x0F809B5A 0                           # 0x6013EE70
+Room_OrderTypeStartNewGameTetrisToC 0x0F809B5A 3            # 0x00459BD0
+    items:[_UseAbleItem]
+
+# A player is out: its field is full, it is the last one in, or somebody finished the race or
+# the painting. With it come its figures: out 0 for who was still in when a race ended; lines
+# a minute (speed) and lines sent a minute (attack_speed); in a race attack_lines is the goal
+# and cleared the blocks cleared; time in ms; percent (1: all) and skips of a painting.
+Room_OrderTypeIWillDieTetris 0x0FE1E36A 3 relay             # 0x00425A70
+    seat:u8 out:u8 tspins:u32 tetrises:u32 u32 u32 lines:u32 speed:f32 max_combo:u32
+    attack_lines:u32 cleared:u32 time:u32 f32 u8 u8 percent:f32 skips:u32 u32 f32
+    attack_speed:f32
+
+# To a player who is out while the others play on: its new 내공, which its field then shows
+# against the old, and its day.
+Room_OrderTypeMiniGameReportTetrisToC 0x01EEA95A 3          # 0x0045B290
+    member:str room:u32 u32 u32 u32 u32 rating:u32 str u32 day:_TetrisMemberGameReport
+
+# The end, once everyone is out: first the new records and days in one batch, then the result
+# board, which would show the old ones otherwise.
+_ExScore
+    str u32
+_MemberScoreReport
+    member:str plays:u32 wins:u32 losses:u32 k29e:u32 rating:u32 k35e:u32 grade_name:str
+    grade:u32 k131e:u32 k102e:str k34e:u64 k13e:u64 k14e:u32 k153e:[u32]
+_TetrisSchoolInfo
+    u8 name:str rank:u32 u16
+_TetrisMemberGameReport
+    member:str rooms:u32 rooms_allowed:u32 tp:u32 tp_goal:u32 pc_room:u32 plus:u8 super:u8
+    hold:u8 next:u8 u8 u32 u32 u32 u32 u32 f32 u32 u32 f32 u32 u32 u32 u8 _TetrisSchoolInfo
+    u32 u32 u32 u32
+Room_GameReportToC 0x0EC0F66A 0                             # 0x6013E270
+    result:str failcode:u32 members:[_MemberScoreReport]
+Room_OrderTypeGameReportTetrisToC 0x0EC0F66A 3              # 0x0045B070
+    room:u32 reports:[_TetrisMemberGameReport]
+
+# The result board's rows, the winner first. rank is the place, team colours the row, left
+# dims it. grade and rating are those before the game and after it. The bonuses are parts of
+# the change of 내공, with a badge each. reward_tp and rewards congratulate on a new grade.
+# no_rating: the player's grade is not one of this arena's. void: the game does not count.
+_TetrisGameReport
+    member:str rank:u32 team:u32 grade_name:str grade:u32 grade_after:u32 rating:u32
+    rating_after:u32 speed:f32 attack_lines:u32 u32 u32 u32 max_combo:u32 cleared:u32 u32
+    time:u32 percent:f32 skips:u32 u32 tp:u32 left:u8 pc_room:u32 emblem:str no_rating:u8
+    super_bonus:u32 plus_bonus:u32 speed_bonus:u32 rewards:[str] reward_tp:u32 void:u8
+    attack_speed:f32
+Room_OrderTypeLetsGameEndTetrisToC 0x0A161E3A 3             # 0x00459B20
+    str u32 reports:[_TetrisGameReport]
+
+# The host's client asks 3 seconds into a game whether it counts. Only a no is needed, and
+# only at the end, before the reports: judged 1, counts 0.
+Room_OrderTypeGameInfoToS 0x04E7CFAA 3                      # 0x004F4B80
+Room_OrderTypeGameInfoToC 0x0478EA8A 3                      # 0x00446370
+    judged:u8 counts:u8
+
+# A player accomplished a mission in this game; before the reports.
+Room_OrderTypeMissionCompleteTetrisToC 0x077F299A 3         # 0x00446BC0
+    mission:u32 text:str
+
+# What happened in a game, as Hangame's promotions take it: "HappyCubeEvent" when the player
+# cleared two lines at once with a Happy Cube in them.
+_GaeaGameValue
+    name:str value:u32 str
+Room_GaeaGameValueSvcKorToS 0x09C5368A 1                    # 0x004C7F90
+    values:[_GaeaGameValue]
+
+# ---- From one client to all: the clients play the game themselves ----
+
+Room_OrderTypePolyMinoPutTetris 0x07455B2A 3 relay          # a piece is down
+    seat:u8 u32 [u8] u32 u32
+Room_OrderTypePolyMinoPutPieceTetris 0x0D47992A 3 relay     # the last, which does not fit
+    seat:u8 u32 [u8] u32 u32
+Room_OrderTypeCheckCollapseTetris 0x0772EEBA 3 relay        # lines cleared
+    seat:u8 u8 u8
+Room_OrderTypeGarbageSendTetris 0x09F740FA 3 relay          # lines sent
+    seat:u8 u8 u8 u8
+Room_OrderTypeLineUpTetris 0x08DA6E0A 3 relay               # and taken
+    u32 u32 u8 u8 u8
+Room_OrderTypeComboTetris 0x06F767AA 3 relay
+    seat:u8 u16 u8
+Room_OrderTypeTon10Tetris 0x06A97B6A 3 relay
+    seat:u8 u32 u32
+Room_OrderTypeCheckBombTetris 0x089FAA2A 3 relay
+    seat:u8
+Room_OrderTypeRankOfMeTetris 0x0F355AFA 3 relay             # a place during the game
+    seat:u8 rank:u8 u32
+Room_OrderTypeItemGetTetris 0x0CA9558A 3 relay
+    seat:u8 u8 u8
+Room_OrderTypeItemUseTetris 0x0488E10A 3 relay
+    seat:u8 u8 u8 u8 u8 u8
+Room_OrderTypeItemApplyTetris 0x057312EA 3 relay
+    seat:u8 u8 u8
+Room_OrderTypeItemReflectTetris 0x067BF88A 3 relay
+    seat:u8 u8 u8
+Room_OrderTypeItemRemoveTetris 0x054782CA 3 relay
+    seat:u8 u8
+Room_OrderTypeItemStoleTetris 0x02AB16EA 3 relay
+    seat:u8 u8 u8
+Room_OrderTypeItemStolenTetris 0x077820CA 3 relay
+    seat:u8 u8 u8 u8 u8
+Room_OrderTypeSwitchMatrixTetris 0x05ECF53A 3 relay         # two fields change places
+    u8 u8 [u8] [u8] board board
+Room_OrderTypeSwitchResultTetris 0x0396E89A 3 relay
+    u8 board [u8]
+Room_OrderTypeIAmClearTetris 0x0F42207A 3 relay             # finished the race, for all
+    u32 seat:u8 u8
+Room_OrderTypeGageInfoTetris 0x00DD6F7A 3 relay             # a race so far
+    u32 u32 u32 u32 u32 u32 u32 u32 u32 u32 u32 u32 u32
+Room_OrderTypeMapUpdateTetris 0x0EB41DDA 3 relay            # a race's next map
+    seat:u8 map:str
+RoomOrderTypeSetSkipCountTetris 0x0C1CF96A 3 relay          # painting
+    seat:u8 u32
+RoomOrderTypeShadowEndTetris 0x0FB0487A 3 relay
+    seat:u8
+RoomOrderTypeShadowTimeoverTetris 0x0711203A 3 relay
+Room_OrderTypeAbnormalEndTetris 0x035463CA 3 relay
+    seat:u8
+Room_OrderTypeBasicDataTetris 0x083D754A 3 relay            # a field, for the member in seat to
+    seat:u8 u8 u8 u8 u8 u8 [u8] [u8] [u8] [u8] [u8] u8 u32 to:u8
+Room_OrderTypeRoomInfoTetris 0x06EC6BAA 3 relay             # the room's state, for one who comes
+    seat:u8 u8
+Room_OrderTypeChangeTeamTetris 0x02BDF0EA 3 relay
+    seat:u8 team:u8
+Room_OrderTypeTeamSetAutoTetris 0x07A942BA 3 relay          # the host puts a seat into a team
+    seat:u8 team:u8
+Room_OrderTypeRoomOptionRelay 0x0613084A 3 relay            # from the host, after AlterRoom
+    u32 options:str
+Room_OrderTypeMapSetTetris 0x06D289DA 3 relay               # a survival map, cells and all
+    seat:u8 name:str cells:[u8] random:u32 u8 u8
+Room_OrderTypeRequestBanishMemberTetris 0x07FE41EA 3 relay  # who asks to send whom away
+    member:str target:str u32
+Room_OrderTypeResponseBanishMemberTetris 0x048CBFBA 3 relay # and a member's vote
+    str str str u8
+
+
+# ==== Single Mode ========================================================================
+
+# A player's records in one mode: 0 Marathon and 2 Ultra by score, 1 forty lines by time in
+# 1/100 s. values and dates are the five best, 0 and "" for none; the client reads five. rank
+# is the place of the best among everyone's, ranked how many have one, result this game's.
+_SingleModeInfo
+    mode:u32 u32 rank:u32 ranked:u32 values:[u32] dates:[str] result:u32 plays:u32
+
+# The game is over. completed is 0 only for forty lines that were not cleared.
+Room_OrderTypeSingleModeGameReportTetrisToS 0x05BCDF3A 3    # 0x00461770
+    member:str sub_id:str channel_id:str room:str mode:u32 value:u32 completed:u8 u32 u32 u32
+Room_OrderTypeSingleModeGameReportTetrisToC 0x0EE1D56A 3    # 0x00450940
+    member:str str result:u32 day:_TetrisMemberGameReport records:_SingleModeInfo
+
+
+# ==== Profiles, emblems and titles =======================================================
+
+# A player's Tetris profile. best_streak: games won in a row. single_modes has all three modes
+# (the scene of Single Mode crashes without them).
+_TetrisMemberInfo
+    member:str school:_TetrisSchoolInfo best_grade:u32 grade:u32 best_grade_name:str
+    best_streak:u32 u32 u32 emblem:str title:str u64 single_modes:[_SingleModeInfo]
+
+# The emblems (엠블럼) and titles (호칭) a player has, the one it shows, and the slots. mission
+# is the mission that the item is for, 0xFFFFFFFF for none.
+_EmblemInfo
+    code:str name:str mission:u32
+_EmblemInventoryInfo
+    items:[_EmblemInfo] shown:str slots:u32
+_AliasInfo
+    code:str name:str mission:u32
+_AliasInventoryInfo
+    items:[_AliasInfo] shown:str slots:u32
+
+# The missions (stars: 1 to 3; the client's list leaves out the numbers 16 to 19 and 24), what
+# they open in the shop, and how far the player is: state 10 under way, 99 accomplished.
+_BenefitInfo
+    str str emblem:str title:str
+_TetrisMissionMastInfo
+    mission:u32 text:str hint:str stars:u32 benefit:_BenefitInfo u32
+_TetrisMissionUserInfo
+    mission:u32 progress:str state:u32 str
+
+# Any player's profile, for the window that shows it. The speeds are in thousandths. The
+# lobby asks for its own player's (kind 4) as it opens.
+_BasicMemberInfo
+    best_grade:u32 wins:u32 losses:u32 rating:u32 grade:u32 grade_name:str str age:u32
+    speed:u32 attack_speed:u32 max_combo:u32 str
+Channel_OrderTypeGetDisplayMemberInfoTetrisToS 0x0E4772BA 3 # 0x004E85C0
+    member:str kind:u32
+Channel_OrderTypeGetDisplayMemberInfoTetrisToC 0x0C3B49AA 3 # 0x00459EF0
+    member:str kind:u32 basic:_BasicMemberInfo profile:_TetrisMemberInfo
+    emblems:_EmblemInventoryInfo titles:_AliasInventoryInfo missions:[_TetrisMissionMastInfo]
+    mission_states:[_TetrisMissionUserInfo]
+
+# The player shows this emblem and this title, "" for none. The reply is for everyone.
+Channel_OrderTypeChangeDisplayMemberInfoToS 0x08DB6E9A 3    # 0x004E8660
+    emblem:str title:str
+Channel_OrderTypeChangeDisplayMemberInfoToC 0x0F6AFA1A 3    # 0x00456390
+    member:str emblem:str title:str
+
+# The player throws an emblem or a title away.
+Channel_RequestDeleteEmblemToS 0x01DF37EA 3                 # 0x004E8860
+    code:str
+Channel_ResponseDeleteEmblemToC 0x0DFFF7CA 3                # 0x004568F0
+    code:str done:u8
+Channel_RequestDeleteAliasToS 0x0B600E5A 3                  # 0x004E87C0
+    code:str
+Channel_ResponseDeleteAliasToC 0x09E9027A 3                 # 0x00456630
+    code:str done:u8
+
+# Another nickname, with the item T10020; the client sends it twice. result 0 changes it,
+# otherwise the client shows the message.
+Channel_OrderTypeChangeUserIdTetrisToS 0x06498E7A 3         # 0x00478920
+    member:str
+Channel_OrderTypeChangeUserIdTetrisToC 0x0719542A 3         # 0x00459090
+    id:u64 old:str member:str message:str result:u32
+
+# A new grade outside a game (an item that adds 내공): the client's window with the reward.
+Channel_LevelUpRewardToC 0x0AE7C20A 3                       # 0x00450E20
+    items:[str] tp:u32
+
+
+# ==== The shop ===========================================================================
+
+# What it sells. boards are its tabs with product groups on them, groups the products of each.
+# The client has the names and pictures (ShopDataList.xml), and drops a group of which it knows
+# no product; the prices come from here.
+# currency is TP, HANCOIN or WON. gift: may be given to another player. per_piece: sold by the
+# number. missions: which mission a product needs.
+_Board
+    code:str name:str groups:[str]
+_ProductGroup
+    code:str name:str products:[str] str
+_Product
+    code:str name:str currency:str price:u64 per_piece:u8 gift:u8 u8 [str] [str] str
+_MissionProduct
+    mission:u32 code:str
+Shop_GetShopInfoToS 0x06AE698A 3                            # 0x00527A50
+Shop_GetShopInfoToC 0x04441EBA 3                            # 0x005420D0
+    str boards:[_Board] groups:[_ProductGroup] products:[_Product] missions:[_MissionProduct]
+
+# What the player has. An item's kind is T, from start until end, or C, with a count of uses;
+# dates are YYYYMMDDHHMMSS. A gift from the player itself is one from the game.
+_ItemInfo
+    code:str name:str kind:str start:str end:str str count:u32 u32
+_Inventory
+    str str items:[_ItemInfo] slots:u32
+_GiftInfo
+    id:u64 code:str name:str sender:str message:str received:str
+_GiftInventory
+    items:[_GiftInfo]
+_Point
+    kind:str str amount:u64
+_UserProductInfo
+    u64 str str str u64 u64 u8 u32 str u32 str
+_MemberShipInfo
+    _UserProductInfo [_UserProductInfo] str u64
+Shop_GetInventoryInfoToS 0x04762CEA 3                       # 0x00526E50
+Shop_GetInventoryInfoToC 0x00A1CEBA 3                       # 0x005421D0
+    items:_Inventory emblems:_Inventory titles:_Inventory gifts:_GiftInventory
+    membership:_MemberShipInfo points:[_Point] now:str
+
+# Points, by kind: TP or HANCOIN.
+Shop_GetPointInfoToS 0x0353DC1A 3                           # 0x00530750
+    kind:str
+Shop_GetPointInfoToC 0x0379B2EA 3                           # 0x005362B0
+    kind:str str amount:u64
+Shop_ChangePointInfoToC 0x0F62BA9A 3                        # 0x00536390
+    kind:str str before:u64 amount:u64
+
+# Buying, for oneself or as a gift (gift 1) for the receiver. The client asks first whether it
+# may open the window. result 0 with status "C" is bought; with "R" the client opens the web
+# page in notice. Any other result is a "system error" to it: it words refusals itself before.
+_CauseProduct
+    str u32
+_RefundProduct
+    str str u64
+Shop_RequestCanPurchaseToS 0x0D166AFA 3                     # 0x00530CD0
+    code:str
+Shop_ResponseCanPurchaseToC 0x05D4007A 3                    # 0x005423B0
+    code:str result:u32 u64 causes:[_CauseProduct] refunds:[_RefundProduct]
+Shop_ReqBuyProductToS 0x00ACFC7A 3                          # 0x005308A0
+    code:str quantity:u32 str gift:u8 receiver:str message:str
+Shop_ResBuyProductToC 0x0808E5FA 3                          # 0x00536470
+    code:str quantity:u32 gift:u8 receiver:str message:str result:u32 error:str status:str
+    notice:str
+
+# Is there such a player to give something to? result 0: yes.
+Channel_CheckCharacterIdExistToS 0x0384414A 3               # 0x00552320
+    member:str
+Channel_CheckCharacterIdExistToC 0x0699B22A 3               # 0x00446E80
+    member:str str result:u32 rating:u32 grade:u32 grade_name:str
+
+# A gift of the gift box is put to use.
+Shop_RequestUseGiftToS 0x040DDB8A 3                         # 0x00530C00
+    id:u64 code:str period:str
+Shop_ResponseUseGiftToC 0x0B476FEA 3                        # 0x00536570
+    id:u64 code:str period:str error:str result:u32
+
+# A hammer opens a Happy Cube: code is the prize, which goes to the gift box.
+Shop_RequestUseHappyCubeHammerToS 0x0D8CB5BA 3              # 0x00558670
+Shop_ResponseUseHappyCubeHammerToC 0x00197BFA 3             # 0x00536660
+    code:str name:str error:str result:u32
+
+
+# ==== Sent by the client, no reply needed ================================================
+
+Channel_TicketReissueToS 0x0A101CBA 0                       # every 2 minutes
+    game_id:str member:str ticket:str
+Channel_ExitChannelToS 0x0A75AF8A 0
+    str str str str
+RoomOrderTypePostGameStartTetris 0x0155863A 3               # the countdown is over
+Room_OrderTypeUseHoldItemTetrisToS 0x0B0EE19A 3             # the unlimited hold is in use
+    member:str
+Room_OrderTypeSingleModePolyMinoPutTetrisToS 0x0CC4004A 3   # a piece in Single Mode
+    u32 u32 u32 u32
+Room_OrderTypeAvgAttackSpeedTetrisToS 0x0A80A82A 3          # the average for its own use
+_MemberScore
+    member:str u32 u32 u32 u64 u32 [_ExScore] str
+Room_GameReportToS 0x0B81FF1A 0                             # the framework's report
+    game_id:str sub_id:str channel_id:str room:str str u8 u8 scores:[_MemberScore] str
+
+
+# ==== Known, and not used by this server =================================================
+
+# TPack: as it starts, the client greets tpacksvr.tp.casual.hangame.com:10454, and goes on
+# whatever becomes of it. The reply repeats the method and the context; result 0.
+TPack_AuthSessionToS 0x0CF7BD9A -                           # 0x00591D40
+    method:str context:u32
+TPack_AuthSessionToC 0x0A36B7BA -
+    method:str context:u32 str str result:i32
+TPack_LoginTPackToS 0x0B60835A -
+    method:str context:u32
+TPack_LoginTPackToC 0x05E78E3A -
+    method:str context:u32 str str result:i32 str i32 i64
+
+# Says whether a room was created; nothing happens on a yes, and CreateRoomToC says no too.
+Channel_AutoEnterRoomToC 0x09C4D0BA 0                       # 0x6013D990
+    result:str u32 error:str
+
+# The replies to the ones above.
+Channel_TicketReissueToC 0x0C6600AA 0
+    str
+Channel_ExitChannelToC 0x07F6F8CA 0
+    str str str str str
+Room_OrderTypeTotalAvgAttackSpeedTetrisToC 0x0AEE62BA 3     # 0x00446470
+    member:str average:u32 games:u32
+
+# The exit button counts a promotion's window.
+Channel_GaeaGameValueSvcKorToS 0x07BF049A 1                 # 0x004FAAC0
+    [_GaeaGameValue]
+
+# A temporary nickname for a player without one.
+Channel_EnterChannelByUserIdImsiToS 0x0696068A 3            # 0x0042AEC0
+    u64 str str str str str u32 str str u64
+Channel_OrderTypeImsiCharacterIdTetrisToC 0x085113EA 3      # 0x004469D0
+    str
+
+# A mission accomplished outside a room: nothing to be seen in the lobby.
+Channel_OrderTypeMissionCompleteTetrisToC 0x0AA3643A 3      # 0x00446AA0
+    mission:u32 text:str
+
+# The monthly clubs of the real money shop.
+Shop_RequestChangeLiqidMethodToS 0x004B1C1A 3               # 0x0051F9A0
+    u64
+Shop_ResponseChangeLiqidMethodToC 0x058C2A9A 3              # 0x00536820
+    str str u32
+Shop_RequestReserveSurrenderToS 0x061406EA 3                # 0x00520600
+    u64 u8
+Shop_ResponseReserveSurrenderToC 0x0A6CA6BA 3               # 0x00536750
+    u64 u8 u32
+
+# Coupons: the button opens a page of Hangame's site. The count was asked by such a page.
+_Coupon
+    str str str
+Shop_GetCouponListToC 0x071E230A 3                          # 0x005422D0
+    [_Coupon]
+Channel_CouponCountToS 0x0089556A 0                         # 0x60148D10
+    member:str
+Channel_CouponCountToC 0x0B1B980A 1                         # 0x60148C60
+    member:str coupons:u32
+Channel_OrderTypeRefreshMemberToS 0x05F1155A 3              # 0x0042AD70
+    member:str
+
+# Notices, countdowns and other means of an operator.
+Notice_NoticeToC 0x0D2126EA 0                               # 0x6013F570
+    str str str str u32 u32
+Channel_ShutdownTimeToC 0x0E33181A 0                        # 0x60140880
+    u32 u32 u32
+Room_ShutdownTimeToC 0x046D8D0A 0                           # 0x60140940
+    u32 u32 u32
+Channel_BanishToC 0x0503600A 0                              # 0x6013E850
+    str u32
+Channel_ReserveBanishToC 0x0478479A 0                       # 0x6013E920
+    str u32
+Room_ReserveBanishToC 0x0378FE8A 0                          # 0x6013D7E0
+    str u32 str
+Channel_SendErrorToMemberToC 0x0C81679A 0                   # 0x6013D8D0
+    str u32
+Channel_EnterChannelErrorToC 0x08579CBA 0                   # 0x60139010
+    str str str str str u32 str
+
+# Room_AddMemberToC's older sister: it seats a player without its figures, and the client
+# quits when it leaves.
+_MemberInfoRoom
+    role:str seat:u32 member:str k7e:str k8e:str gender:str k10e:u32 k12e:str k34e:u64
+    k13e:u64 plays:u32 wins:u32 losses:u32 k29e:u32 k30e:u32 rating:u32 grade_name:str
+    grade:u32 k102e:str k37e:str k38e:str k52e:str k53e:u32 k35e:u32 k153e:[u32]
+Room_GetMemberListToC 0x03753C2A 0                          # 0x6013CDF0
+    k25e:u32 creator:str host:str k103e:u8 k104e:u8 member:str members:[_MemberInfoRoom]
+
+# Taken without any effect.
+ChannelOrderTypeSingleModeRoomInfoTetrisToC 0x04B61A2A 3    # 0x00450BF0
+    str u32 u8
+Room_OrderTypeSetEmblemTetrisToC 0x0B45BE6A 3               # 0x00441460
+    u32
+Channel_OrderTypeSingleModeResultMemberTetrisToC 0x0928E8BA 3 # 0x00459D40
+    str [_SingleModeInfo]
+
+
+# ==== This client never sends or needs these =============================================
+
+# Watching a room from the lobby: no button leads there.
+Channel_ViewRoomToS 0x0414C26A 0
+    str u32 str
+Channel_ViewRoomToC 0x00B45AEA 0
+    str u32 str str str str u32 str str u32 u32 str str str u32 str
+Room_ViewerToPlayerToS 0x0919595A 0
+    str
+Room_ViewerToPlayerToC 0x00F8597A 0
+    str str u32 u32
+
+# A friend's profile: friends are the business of Hangame's messenger, another server.
+Channel_OrderTypeFriendMemberInfoTetrisToS 0x0429872A 3
+    str str
+Channel_OrderTypeFriendMemberInfoTetrisToC 0x03C4027A 3     # 0x004468A0
+    str str u32 u32 u32 u32 u32 str u32 u32 str str u32 u32 u32 u32 u32 u32
+
+# In-game messages of an older version.
+Room_OrderTypeGameStartOkTetris 0x0789A48A 3
+    u8
+Room_OrderTypeGameEndOkTetris 0x05867BBA 3
+    u8
+Room_OrderTypeForceBanishTetris 0x080EC7EA 3
+    u8 u32 u8 u32 u8 u32
+Room_OrderTypeItemSendTetris 0x0DA3892A 3
+    u8 u8 u8 u8 u8 u8 u32
+Room_OrderTypeItemStealTetris 0x01463AAA 3
+    u8 u8
+Room_OrderTypeMapSetSyncTetris 0x053A6F8A 3
+    u8 u8
+Room_OrderTypeTriTetTetris 0x0F0F2C7A 3
+    u8 u32 u32 u32
+Room_OrderTypeAdjustStableTetris 0x0638096A 3
+    u8
+Room_OrderTypeIMSITetris 0x00313F9A 3
+    u8
+
+# Hangame's framework: other ways in, other games, other services.
+Channel_EnterChannelToS 0x0D831AAA 0
+    str str str str str str u32 str str
+Channel_EnterChannelWithTicketToS 0x0211318A 0
+    str
+Channel_EnterChannelWithTicketToC 0x0DA8E7EA 0
+    str
+Channel_SearchMemberToC 0x0ED42B6A 0
+    u8 str str
+Room_DetectGhostToS 0x090EB30A 0
+    u32
+Room_DetectGhostToC 0x08FEB30A 0
+    u32
+Room_NoticeToS 0x0E922B1A 0
+    str str str u32 u32 str str
+Room_SetRoomStateToS 0x0A58424A 0
+    u32
+Room_CanLockThisRoomToC 0x0841038A 0
+    u32 str u32
+Room_ConnectTypeErrorToC 0x000CA58A 0
+    u32 str u32
+Room_RoomEventToC 0x0746468A 0
+    str str str str
+Room_NotMatchZeroSum 0x0611580A 0
+    u32 u8 u32 str
+Room_MoneyRecoveredToC 0x04065EDA 0
+    str u8 str u64 u32 u64 str str u32
+Room_MemberGameInfoResultToC 0x015F129A 0
+    u8
+Room_ItemMemberGameInfoResultToC 0x00B3EE4A 0
+    u8 u32
+Room_ItemUsePowerChanceToC 0x0BBFEBAA 0
+Room_ItemUsePowerChanceSvcKorToC 0x0BBFEBAA 1
+    u32 u32
+Room_ItemUseRecoveryItemToC 0x0250A3FA 0
+Room_ItemUseRecoveryItemSvcKorToC 0x0250A3FA 1
+    u32
+Item_ProvokeSvcKorToS 0x081E87FA 1
+    u32 str
+Item_ProvokeSvcKorToC 0x081E37FA 1
+    u32 str
+Item_ReserveChanceSvcKorToS 0x00E7500A 1
+    str u8
+Item_ReserveChanceSvcKorToC 0x05750DDA 1
+    str u32 str str u8 u32
+_MemberTodayMatchInfo
+    str u64 u32 u32 u32
+Channel_TodayMatchInfoToC 0x083DB78A 0
+Channel_GetMemberListTodayMatchInfoToC 0x0EC7A02A 0
+    [_MemberTodayMatchInfo]
+Room_GetMemberListTodayMatchInfoToC 0x0DC458FA 0
+    [_MemberTodayMatchInfo]
+_ClientOptionInfoSlotSvcKor
+    u32 u32
+Channel_ClientOptionInfoSvcKorToS 0x04AB113A 1
+    str [_ClientOptionInfoSlotSvcKor]
+Channel_ClientOptionInfoSvcKorToC 0x0E0B0A2A 1
+    str [u32]
+Room_ClientOptionInfoSvcKorToS 0x0299935A 1
+    str [_ClientOptionInfoSlotSvcKor]
+Room_ClientOptionInfoSvcKorToC 0x089BEB5A 1
+    str [u32]
+Channel_AvatarChangeSvcKorToS 0x0293954A 1
+    str str
+Channel_AvatarChangeSvcKorToC 0x0293164A 1
+    str str
+Room_AvatarChangeSvcKorToS 0x0E421B5A 1
+    str str
+Room_AvatarChangeSvcKorToC 0x0E423E5A 1
+    str str
+Channel_ComplaintAgreeSvcKorToS 0x0C8C3FDA 1
+    u32
+Channel_ComplaintAgreeSvcKorToC 0x0C8C6FDA 1
+    u32
+_MembershipState
+    str u32
+Channel_GetMemberShipStateSvcKorToC 0x048F27FA 1
+    [_MembershipState]
+_PromotionMoneyInfoSvcKor
+    u32 u32 u64 str
+_PromotionMastInfoSvcKor
+    u32 u32 u32 str str [_PromotionMoneyInfoSvcKor]
+_PromotionUserInfoSvcKor
+    u32 u32 u64 u64 u64 u64 u64 u64 u64
+Channel_GaeaPromotionDataSvcKorToC 0x0E0E045A 1
+    str [_PromotionMastInfoSvcKor] [_PromotionUserInfoSvcKor] str
+Room_GaeaPromotionDataSvcKorToC 0x091B06CA 1
+    str [_PromotionMastInfoSvcKor] [_PromotionUserInfoSvcKor] str
+Room_GaeaPrizeDataSvcKorToC 0x025A9BEA 1
+    str u32 u32 str u64 u64 u64 u64 u64 str
+Channel_AddMemberSvcKorToC 0x0AB84D0A 1
+    u64
+Channel_EnterChannelSvcKorToC 0x00C0FC8A 1
+    u32 u32 u32
+Channel_GetMemberInfoSvcKorToC 0x060BC39A 1
+    u64 u32
+_MemberInfoChannelSvcKor
+    u64
+Channel_GetMemberListSvcKorToC 0x06B816EA 1
+    [_MemberInfoChannelSvcKor]
+Room_AddMemberSvcKorToC 0x0619233A 1
+    u8 u8 u8
+_MemberInfoRoomSvcKor
+    u8 u8 u8
+Room_GetMemberListSvcKorToC 0x03753C2A 1
+    [_MemberInfoRoomSvcKor]
+_MemberScoreReportSvcKor
+    u8 u8 u32
+Room_GameReportSvcKorToC 0x0EC0F66A 1
+    [_MemberScoreReportSvcKor]
+_MemberInfoStartNewGame
+    member:str hold:u8 next:u8 u8
+Room_StartNewGameSvcKorToC 0x0F809B5A 1
+    [_MemberInfoStartNewGame]

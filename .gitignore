@@ -1,26 +1,22 @@
 __pycache__/
 .venv/
 
-# Your client copy and everything derived from it stay local. Captures,
-# traces and logs contain session tickets.
-/client
-/client-*
-/traces
+# A server's database: accounts, passwords (hashed), what players reported.
+*.db*
+
+# The game, what is made from it, recordings and logs stay on your computer.
+/client*
+/game
+/captures
+/live-runs
 /runs
-*.tar.gz
-*.exe
+/traces
+/work
+*.bin
 *.dll
-*.pcap
-*.pcapng
+*.exe
 *.jsonl
 *.log
-*.bin
-
-# Working folders of earlier tool versions.
-/work
-/live-runs
-/captures
-/game
-
-# Local records of an early server version.
-/records.json
+*.pcap
+*.pcapng
+*.tar.gz

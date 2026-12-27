@@ -204,6 +204,57 @@ class ShopServiceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await daily(), [1, 1, 0, 0])
 
 
+    async def test_a_gift_for_another_player(self):
+        alice, bob = Player(self, b"alice", self.ports), Player(self, b"bob", self.ports)
+        await alice.enter_channel()
+        await bob.enter_channel()
+
+        async def give(receiver: bytes) -> dict:
+            await alice.channel.send(pack("Shop_ReqBuyProductToS", code=b"PF0HT10005D003",
+                                          quantity=1, gift=1, receiver=receiver, message=b"hi"))
+            return await alice.until(alice.channel, "Shop_ResBuyProductToC")
+
+        self.assertEqual((await give(b"nobody"))["result"], 1)
+        self.assertEqual((await give(b"bob"))["result"], 0)
+        shop = self.services.lobby.shop
+        self.assertEqual((shop.wallet(b"alice").points, shop.wallet(b"alice").items), (850, {}))
+        gift, = (await bob.until(bob.channel, "Shop_GetInventoryInfoToC"))["gifts"]["items"]
+        self.assertEqual((gift["code"], gift["sender"], gift["message"]),
+                         (b"PF0HT10005D003", b"alice", b"hi"))
+
+        # bob opens it: the item moves from the gift box to the inventory, once.
+        for result, items in ((0, [b"T10005"]), (1, None)):
+            await bob.channel.send(pack("Shop_RequestUseGiftToS", id=gift["id"],
+                                        code=gift["code"]))
+            reply = await bob.until(bob.channel, "Shop_ResponseUseGiftToC")
+            self.assertEqual((reply["id"], reply["result"]), (gift["id"], result))
+            if items:
+                inventory = await bob.until(bob.channel, "Shop_GetInventoryInfoToC")
+                self.assertEqual(([i["code"] for i in inventory["items"]["items"]],
+                                  inventory["gifts"]["items"]), (items, []))
+
+    async def test_open_a_happy_cube(self):
+        alice = Player(self, b"alice", self.ports)
+        await alice.enter_channel()
+        shop = self.services.lobby.shop
+
+        async def strike() -> dict:
+            await alice.channel.send(pack("Shop_RequestUseHappyCubeHammerToS"))
+            return await alice.until(alice.channel, "Shop_ResponseUseHappyCubeHammerToC")
+
+        self.assertIsNone(await shop.buy(b"alice", "PF0TT10015C001", 1))
+        self.assertEqual((await strike())["result"], 1)         # a hammer, but no cube
+        await shop.win_cube(b"alice")
+        prize = await strike()
+        self.assertEqual(prize["result"], 0)
+        cubes = await alice.until(alice.channel, "Channel_GaeaPrizeDataSvcKorToC")
+        self.assertEqual((cubes["event"], cubes["value"]), (0xDA, 0))
+        inventory = await alice.until(alice.channel, "Shop_GetInventoryInfoToC")
+        self.assertEqual((inventory["items"]["items"],
+                          [g["code"] for g in inventory["gifts"]["items"]]), ([], [prize["code"]]))
+        self.assertEqual((await strike())["result"], 1)
+
+
 class ProfileTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.services = await Services(ports=Ports(0, 0, 0, 0, 0)).start()

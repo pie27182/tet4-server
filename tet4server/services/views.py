@@ -8,15 +8,16 @@ shows, and one Single Mode record list per mode.
 import time
 from functools import cache
 
-from ..config import (ARENA, CHANNEL_ID, DAILY_POINTS, DAILY_ROOMS, EMBLEM, GAME_ID,
+from ..config import (ARENA, CHANNEL_ID, CUBES, DAILY_POINTS, DAILY_ROOMS, EMBLEM, GAME_ID,
                       NEXT_PIECES, NO_MISSION, PLUS_HOST, RECORDS_SHOWN, ROOM_EMPTY,
                       ROOM_SLOTS, SINGLE_MODES, SUPER_HOST, TITLE, UNLIMITED_HOLD)
 from ..domain.game import Play
+from ..domain.goods import DECORATION_NAMES, FREE, GROUPS, PRODUCTS
 from ..domain.lobby import Lobby, Player
 from ..domain.rating import NAMES, Record, Result, today
 from ..domain.records import Standing
 from ..domain.room import Room, Settings
-from ..domain.shop import DECORATION_NAMES, GROUPS, PRODUCTS, Wallet
+from ..domain.shop import Wallet
 from ..protocol.codec import MESSAGES, STRUCTS, Message, pack
 
 
@@ -216,22 +217,26 @@ def room_list(lobby: Lobby) -> list[dict]:
 
 @cache
 def shop_info() -> Message:
-    """The catalog: the tabs, the product groups on them and every product's price."""
+    """The catalog: the tabs, the product groups on them and every product's price. The
+    free products are on no tab; the client names and draws a gift by them."""
     tabs: dict[str, list[str]] = {}
     for group, (tab, _) in GROUPS.items():
         tabs.setdefault(tab, []).append(group)
+    products = [*PRODUCTS.values(), *FREE.values()]
+    groups: dict[str, list[str]] = {}
+    for product in products:
+        groups.setdefault(product.group, []).append(product.code)
     return pack(
         "Shop_GetShopInfoToC",
-        boards=[dict(code=tab, groups=groups) for tab, groups in tabs.items()],
-        groups=[dict(code=group, products=[group + period for period in prices])
-                for group, (_, prices) in GROUPS.items()],
-        products=[dict(code=p.code, currency=b"TP", price=p.price, per_piece=p.period[0] == "C")
-                  for p in PRODUCTS.values()])
+        boards=[dict(code=tab, groups=codes) for tab, codes in tabs.items()],
+        groups=[dict(code=group, products=codes) for group, codes in groups.items()],
+        products=[dict(code=p.code, currency=b"TP", price=p.price, gift=p.gift,
+                       per_piece=p.period[0] == "C") for p in products])
 
 
 def inventory(wallet: Wallet) -> Message:
     """The inventory: items, emblems and titles, each a period item (kind T, with start
-    and end dates) or one with uses (kind C), and the TP the lobby shows."""
+    and end dates) or one with uses (kind C), the gift box, and the TP the lobby shows."""
     shelves: dict[str, list[dict]] = {"1": [], EMBLEM: [], TITLE: []}
     for item in wallet.items.values():
         timed = item.end > 0
@@ -243,7 +248,16 @@ def inventory(wallet: Wallet) -> Message:
         items=dict(items=shelves["1"]),
         emblems=dict(items=shelves[EMBLEM], slots=wallet.slots(EMBLEM)),
         titles=dict(items=shelves[TITLE], slots=wallet.slots(TITLE)),
+        gifts=dict(items=[dict(id=g.id, code=g.code, sender=g.sender.encode("latin-1"),
+                               message=g.message.encode("latin-1"), received=_date(g.received))
+                          for g in wallet.gifts]),
         points=[dict(kind=b"TP", amount=wallet.points)], now=_date(time.time()))
+
+
+def cubes(wallet: Wallet) -> Message:
+    """The Happy Cubes a player has to open, which the lobby and the room show; the client
+    adds one won in a game itself."""
+    return pack("Channel_GaeaPrizeDataSvcKorToC", event=CUBES, value=wallet.cubes)
 
 
 def points(wallet: Wallet, kind: bytes = b"TP") -> Message:

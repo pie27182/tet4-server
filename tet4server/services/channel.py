@@ -2,11 +2,14 @@
 joining rooms, invitations, profiles and the shop."""
 import asyncio
 import logging
+from dataclasses import replace
 
-from ..config import (EMBLEM, FAILED, MAX_MEMBERS, NO_FREE_SLOT, NO_SUCH_ROOM, ROOM_FULL,
-                      SEATS, TITLE, WRONG_PASSWORD)
+from ..config import (EMBLEM, FAILED, GIFT_MESSAGE, MAX_MEMBERS, NO_FREE_SLOT, NO_SUCH_ROOM,
+                      ROOM_FULL, SEATS, TITLE, WRONG_PASSWORD)
 from ..domain.lobby import Lobby, Player
+from ..domain.rating import NAMES, Record
 from ..domain.room import Room, Settings
+from ..domain.shop import Wallet
 from ..protocol.codec import Message, pack
 from ..protocol.dispatch import Connection, on
 from ..protocol.session import Session
@@ -98,6 +101,7 @@ class ChannelConnection(Connection):
         await self.session.send(pack("Channel_EnterChannelToC",
                                      views.channel(self.lobby.number), room_size=SEATS))
         await self.session.send(*views.own_record(self.lobby, member))
+        await self.session.send(views.cubes(self.lobby.shop.wallet(member)))
         await self.session.send(views.daily_info(self.lobby, member))
         self.player = Player(member, self.session.host, self.session)
         old = self.lobby.enter(self.player)
@@ -319,26 +323,75 @@ class ChannelConnection(Connection):
 
     @on("Shop_ReqBuyProductToS")
     async def buy(self, request: dict) -> None:
-        """Buy a product with TP. Status C completes the purchase in the buy window; a
-        nonzero result shows the error text instead."""
+        """Buy a product with TP, for the player or as a gift for another. Status C completes
+        the purchase in the buy window; a nonzero result shows the error text instead."""
         if self.player is None:
             return
-        member = self.player.member_id
-        wallet = self.lobby.shop.wallet(member)
-        before, record = wallet.points, wallet.record
-        error = await self.lobby.shop.buy(member, request["code"].decode("latin-1"),
-                                          request["quantity"])
+        shop, member = self.lobby.shop, self.player.member_id
+        old = replace(shop.wallet(member))
+        receiver = request["receiver"] if request["gift"] else None
+        error = await shop.buy(member, request["code"].decode("latin-1"), request["quantity"],
+                               receiver, request["message"][:GIFT_MESSAGE])
         await self.session.send(pack(
             "Shop_ResBuyProductToC", code=request["code"], quantity=request["quantity"],
             gift=request["gift"], receiver=request["receiver"], result=int(error is not None),
             error=error or "", status=b"" if error else b"C"))
         if error is None:
-            wallet = self.lobby.shop.wallet(member)
-            await self.session.send(views.points_changed(before, wallet.points))
-            await self.session.send(views.inventory(wallet))
-            await self.session.send(views.daily_info(self.lobby, member))
-            if record != wallet.record:          # 내공 or record items act at once
-                self.lobby.post(views.refresh(member, wallet.record))
+            await self._wallet_changed(old)
+            if receiver and (other := self.lobby.players.get(receiver)):
+                other.session.post(views.inventory(shop.wallet(receiver)))
+
+    @on("Channel_CheckCharacterIdExistToS")
+    async def check_receiver(self, request: dict) -> None:
+        """The gift window's nickname check: is there such a player, and of which grade?"""
+        wallet = await self.lobby.shop.find(request["member"])
+        record = wallet.record if wallet else Record()
+        await self.session.send(pack(
+            "Channel_CheckCharacterIdExistToC", member=request["member"],
+            result=int(wallet is None), rating=record.rating, grade=record.grade,
+            grade_name=NAMES[record.grade]))
+
+    async def _wallet_changed(self, old: Wallet) -> None:
+        """Show the player what a purchase or a gift changed since the wallet was `old`: the
+        TP, the inventory and what rooms go by, and everyone the record, on which 내공 and
+        record items act at once."""
+        member = self.player.member_id
+        wallet = self.lobby.shop.wallet(member)
+        if wallet.points != old.points:
+            await self.session.send(views.points_changed(old.points, wallet.points))
+        await self.session.send(views.inventory(wallet))
+        await self.session.send(views.daily_info(self.lobby, member))
+        if wallet.record != old.record:
+            self.lobby.post(views.refresh(member, wallet.record))
+
+    @on("Shop_RequestUseGiftToS")
+    async def use_gift(self, request: dict) -> None:
+        """Put a gift from the gift box to use."""
+        if self.player is None:
+            return
+        shop, member = self.lobby.shop, self.player.member_id
+        old = replace(shop.wallet(member))
+        error = await shop.use_gift(member, request["id"])
+        await self.session.send(pack("Shop_ResponseUseGiftToC", request, error=error or "",
+                                     result=int(error is not None)))
+        if error is None:
+            await self._wallet_changed(old)
+
+    @on("Shop_RequestUseHappyCubeHammerToS")
+    async def open_cube(self, request: dict) -> None:
+        """Open a Happy Cube with a hammer: the client shows the prize, which waits in the
+        gift box."""
+        if self.player is None:
+            return
+        shop, member = self.lobby.shop, self.player.member_id
+        gift = await shop.open_cube(member)
+        if gift is None:
+            await self.session.send(pack("Shop_ResponseUseHappyCubeHammerToC", result=1,
+                                         error="보유 중인 해피큐브가 없습니다."))
+            return
+        await self.session.send(pack("Shop_ResponseUseHappyCubeHammerToC", code=gift.code))
+        await self.session.send(views.cubes(shop.wallet(member)))
+        await self.session.send(views.inventory(shop.wallet(member)))
 
     @on("Shop_RequestCanPurchaseToS")
     async def can_purchase(self, request: dict) -> None:

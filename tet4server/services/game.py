@@ -8,8 +8,8 @@ import logging
 import math
 from functools import partial
 
-from ..config import (FAILED, GAME_TP, GOLD_COIN, GOLD_COIN_BONUS, HOST_TP, MAP_PLACES,
-                      MIN_GAME_SECONDS, NEXT_PIECES, NO_SUCH_ROOM, PLUS_HOST,
+from ..config import (CUBE_WON, FAILED, GAME_TP, GOLD_COIN, GOLD_COIN_BONUS, HOST_TP,
+                      MAP_PLACES, MIN_GAME_SECONDS, NEXT_PIECES, NO_SUCH_ROOM, PLUS_HOST,
                       PLUS_HOST_BONUS, RATING_TIME, SUPER_HOST, SUPER_HOST_BONUS,
                       UNLIMITED_HOLD)
 from ..domain.game import Play
@@ -227,6 +227,16 @@ class GameConnection(Connection):
             self.room.post(message)
 
     # --- games ---------------------------------------------------------------------------
+
+    @on("Room_GaeaGameValueSvcKorToS")
+    async def won(self, request: dict) -> None:
+        """A Happy Cube won, at most one a game: the player's client shows it itself, and
+        the lobby lets the player open it."""
+        game = self.room and self.room.game
+        if game and self.member_id not in game.cubes and any(
+                value["name"] == CUBE_WON for value in request["values"]):
+            game.cubes.add(self.member_id)
+            await self.lobby.shop.win_cube(self.member_id)
 
     @on("Room_StartNewGameToS")
     async def start_new_game(self, request: dict) -> None:

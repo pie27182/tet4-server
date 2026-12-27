@@ -35,16 +35,20 @@ CREATE TABLE IF NOT EXISTS single_mode (
 -- Who is logged in where: a player's channel and login id ("session").
 CREATE TABLE IF NOT EXISTS presence (
     name TEXT PRIMARY KEY, channel INTEGER NOT NULL, session TEXT NOT NULL);
--- A player's TP, items, shown title and emblem, and multiplayer record (JSON).
+-- A player's TP, items (JSON), and shown title and emblem; ADDED has the later columns.
 CREATE TABLE IF NOT EXISTS wallets (
     name TEXT PRIMARY KEY, points INTEGER NOT NULL, items TEXT NOT NULL,
-    title TEXT NOT NULL, emblem TEXT NOT NULL, record TEXT NOT NULL DEFAULT '{}');
+    title TEXT NOT NULL, emblem TEXT NOT NULL);
 -- Players' reports of each other (신고), for the operators; chat is a JSON list of
 -- [time, member, text], the lines the reporter's client sent with the report.
 CREATE TABLE IF NOT EXISTS reports (
     time REAL NOT NULL, channel INTEGER NOT NULL, reporter TEXT NOT NULL,
     reported TEXT NOT NULL, reason TEXT NOT NULL, chat TEXT NOT NULL);
 """
+# The wallets' later columns, which an older database gets when it is opened: the
+# multiplayer record (JSON), Happy Cubes and the gift box (JSON).
+ADDED = {"record": "TEXT NOT NULL DEFAULT '{}'", "cubes": "INTEGER NOT NULL DEFAULT 0",
+         "gifts": "TEXT NOT NULL DEFAULT '[]'"}
 
 
 class AccountError(Exception):
@@ -72,10 +76,15 @@ class Database:
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA busy_timeout=10000")     # other processes' writes
         self._db.executescript(SCHEMA)
-        if "record" not in {row[1] for row in self._db.execute("PRAGMA table_info(wallets)")}:
-            self._db.execute("ALTER TABLE wallets ADD COLUMN record TEXT NOT NULL DEFAULT '{}'")
         self._lock = threading.RLock()                    # a transaction's own reads take it again
+        self.transaction(self._add_columns)
         self._writer = ThreadPoolExecutor(1, thread_name_prefix="db-write")
+
+    def _add_columns(self) -> None:
+        has = {row[1] for row in self._run("PRAGMA table_info(wallets)")}
+        for column, kind in ADDED.items():
+            if column not in has:
+                self._run(f"ALTER TABLE wallets ADD COLUMN {column} {kind}")
 
     def close(self) -> None:
         self._writer.shutdown()
@@ -172,15 +181,21 @@ class Database:
         """Forget a channel's players (it starts, so none of them is still there)."""
         self._run("DELETE FROM presence WHERE channel = ?", (channel,))
 
-    def load_wallet(self, name: str) -> tuple[int, str, str, str, str] | None:
-        rows = self._run("SELECT points, items, title, emblem, record FROM wallets "
-                         "WHERE name = ?", (name,))
-        return rows[0] if rows else None
+    def known(self, name: str) -> bool:
+        """Whether a player has an account."""
+        return bool(self._run("SELECT 1 FROM accounts WHERE name = ?", (name,)))
 
-    def save_wallet(self, name: str, points: int, items: str, title: str, emblem: str,
-                    record: str) -> None:
-        self._run("INSERT OR REPLACE INTO wallets VALUES (?, ?, ?, ?, ?, ?)",
-                  (name, points, items, title, emblem, record))
+    def load_wallet(self, name: str) -> dict | None:
+        """A player's wallet, column by column."""
+        with self._lock:
+            found = self._db.execute("SELECT * FROM wallets WHERE name = ?", (name,))
+            row, columns = found.fetchone(), [column for column, *_ in found.description]
+        return dict(zip(columns, row)) if row else None
+
+    def save_wallet(self, name: str, row: dict[str, int | str]) -> None:
+        marks = ", ".join("?" * (len(row) + 1))
+        self._run(f"INSERT OR REPLACE INTO wallets (name, {', '.join(row)}) VALUES ({marks})",
+                  (name, *row.values()))
 
     def add_report(self, report: tuple[float, int, str, str, str, str]) -> None:
         """Keep a report: time, channel, reporter, reported, reason and the chat (JSON)."""

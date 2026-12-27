@@ -140,7 +140,8 @@ class KeptTest(unittest.TestCase):
             path = Path(tmp) / "tet4.db"
             Database(path).close()
             old = sqlite3.connect(path)
-            old.execute("INSERT INTO wallets VALUES ('alice', 77, '[]', '', '', ?)",
+            old.execute("INSERT INTO wallets (name, points, items, title, emblem, record)"
+                        " VALUES ('alice', 77, '[]', '', '', ?)",
                         (json.dumps({"rating": 1100, "wins": 3, "pieces": 60, "seconds": 9.5}),))
             old.commit()
             old.close()

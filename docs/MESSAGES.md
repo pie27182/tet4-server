@@ -16,10 +16,10 @@ written as `f0`, `f1`, ... by position. Types: `u8` `u16` `u32` `u64` `i32` `i64
 
 | What the server does | Messages |
 |---|---|
-| not implemented | 69 |
-| sent | 51 |
+| not implemented | 61 |
+| sent | 55 |
+| handled | 44 |
 | passed on to the room | 41 |
-| handled | 40 |
 | not sent | 29 |
 | no reply needed | 8 |
 | not a message | 1 |
@@ -76,15 +76,15 @@ str · u32
 
 ### Channel_CheckCharacterIdExistToC
 
-`0x0699B22A` · server → client · layer 3 · **not implemented: choosing or changing a nickname (and the nickname change item); an account's name is its nickname**
+`0x0699B22A` · server → client · layer 3 · **sent by `ChannelConnection.check_receiver`**
 
-str · str · u32 · u32 · u32 · str
+`member` str · str · `result` u32 · `rating` u32 · `grade` u32 · `grade_name` str
 
 ### Channel_CheckCharacterIdExistToS
 
-`0x0384414A` · client → server · layer 3 · **not implemented: choosing or changing a nickname (and the nickname change item); an account's name is its nickname**
+`0x0384414A` · client → server · layer 3 · **handled by `ChannelConnection.check_receiver`**
 
-str
+`member` str
 
 ### Channel_CheckUserIdToC
 
@@ -238,9 +238,9 @@ str · str · str · str
 
 ### Channel_GaeaPrizeDataSvcKorToC
 
-`0x0BAE4A1A` · server → client · layer 1 · **not implemented: Hangame Korea's own services (avatars, Gaea promotions, client options, memberships, the report terms), not part of the game**
+`0x0BAE4A1A` · server → client · layer 1 · **sent by `views.cubes`**
 
-str · u32 · u32 · str · u64 · u64 · u64 · u64 · u64 · str
+str · `event` u32 · u32 · `name` str · `value` u64 · u64 · u64 · u64 · u64 · str
 
 ### Channel_GaeaPromotionDataSvcKorToC
 
@@ -694,13 +694,13 @@ u64 · u8
 
 ### Shop_RequestUseGiftToS
 
-`0x040DDB8A` · client → server · layer 3 · **not implemented: gifts and the gift box**
+`0x040DDB8A` · client → server · layer 3 · **handled by `ChannelConnection.use_gift`**
 
-u64 · str · str
+`id` u64 · `code` str · `period` str
 
 ### Shop_RequestUseHappyCubeHammerToS
 
-`0x0D8CB5BA` · client → server · layer 3 · **not implemented: the Happy Cube**
+`0x0D8CB5BA` · client → server · layer 3 · **handled by `ChannelConnection.open_cube`**
 
 *(no fields)*
 
@@ -708,7 +708,7 @@ u64 · str · str
 
 `0x0808E5FA` · server → client · layer 3 · **sent by `ChannelConnection.buy`**
 
-`code` str · `quantity` u32 · `gift` u8 · str · `receiver` str · `result` u32 · `error` str · `status` str · `notice` str
+`code` str · `quantity` u32 · `gift` u8 · `receiver` str · `message` str · `result` u32 · `error` str · `status` str · `notice` str
 
 ### Shop_ResponseCanPurchaseToC
 
@@ -730,15 +730,15 @@ u64 · u8 · u32
 
 ### Shop_ResponseUseGiftToC
 
-`0x0B476FEA` · server → client · layer 3 · **not implemented: gifts and the gift box**
+`0x0B476FEA` · server → client · layer 3 · **sent by `ChannelConnection.use_gift`**
 
-u64 · str · str · str · u32
+`id` u64 · `code` str · `period` str · `error` str · `result` u32
 
 ### Shop_ResponseUseHappyCubeHammerToC
 
-`0x00197BFA` · server → client · layer 3 · **not implemented: the Happy Cube**
+`0x00197BFA` · server → client · layer 3 · **sent by `ChannelConnection.open_cube`**
 
-str · str · str · u32
+`code` str · `name` str · `error` str · `result` u32
 
 ## Room
 
@@ -864,9 +864,9 @@ str · u32 · `member` str · str
 
 ### Room_GaeaGameValueSvcKorToS
 
-`0x09C5368A` · client → server · layer 1 · **not implemented: Hangame Korea's own services (avatars, Gaea promotions, client options, memberships, the report terms), not part of the game**
+`0x09C5368A` · client → server · layer 1 · **handled by `GameConnection.won`**
 
-[_GaeaGameValue]
+`values` [_GaeaGameValue]
 
 ### Room_GaeaPrizeDataSvcKorToC
 
@@ -1528,15 +1528,15 @@ str · u32
 
 ### _GaeaGameValue
 
-str · u32 · str
+`name` str · `value` u32 · str
 
 ### _GiftInfo
 
-u64 · str · str · str · str · str
+`id` u64 · `code` str · `name` str · `sender` str · `message` str · `received` str
 
 ### _GiftInventory
 
-[_GiftInfo]
+`items` [_GiftInfo]
 
 ### _HanchatFormat
 
@@ -1620,7 +1620,7 @@ str · u32
 
 ### _Product
 
-`code` str · `name` str · `currency` str · `price` u64 · `per_piece` u8 · u8 · u8 · [str] · [str] · str
+`code` str · `name` str · `currency` str · `price` u64 · `per_piece` u8 · `gift` u8 · u8 · [str] · [str] · str
 
 ### _ProductGroup
 

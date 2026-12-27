@@ -38,6 +38,7 @@ class Game:
         self.mode = mode         # the room's mode letter
         self.teams = teams       # the players, each with its team: 1 to 3, or 0 for none
         self.records: dict = {}  # their records (rating.Record) as the game started
+        self.cubes: set[bytes] = set()  # who has won a Happy Cube in it
         # The players out of it, first out first: their statistics, or None for a player
         # who left the room while still in the game.
         self.out: dict[bytes, Play | None] = {}

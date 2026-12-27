@@ -133,6 +133,13 @@ SUPER_HOST = "T10006"       # super room host (the Super Pack's): more still
 RATING_TIME = ("T10021", "T10022")  # 지금부터내공타임: twice the 내공 won while held
 EMBLEM, TITLE = "2", "3"    # the digit after T: T2xxxx emblems, T3xxxx titles
 GOLD_COIN = "T20039"        # 황금동전: an emblem that brings more TP while shown
+HAMMER = "T10015"           # 해피큐브 해머: opens a Happy Cube
 EXTRA_SLOTS = {EMBLEM: "T90002", TITLE: "T90003"}   # each one bought adds four slots
 DECORATION_SLOTS, MAX_DECORATION_SLOTS = 4, 40      # without them, and at most
 NO_MISSION = 0xFFFFFFFF     # an emblem or title bought, not earned by a mission
+GIFT_DAYS = 365             # how long the gift box keeps a gift (the client hides older ones)
+GIFT_MESSAGE = 200          # bytes of a gift's message kept
+
+# Happy Cubes (해피큐브) go by Hangame's promotion messages: a client reports one won under
+# this name, and takes the number it has as the prize of this event.
+CUBE_WON, CUBES = b"HappyCubeEvent", 0xDA

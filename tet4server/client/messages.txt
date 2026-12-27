@@ -448,7 +448,7 @@ RoomOrderTypeSetSkipCountTetris 0x0C1CF96A 3 relay          # painting
 RoomOrderTypeShadowEndTetris 0x0FB0487A 3 relay
     seat:u8
 RoomOrderTypeShadowTimeoverTetris 0x0711203A 3 relay
-Room_OrderTypeAbnormalEndTetris 0x035463CA 3 relay
+Room_OrderTypeAbnormalEndTetris 0x035463CA 3 relay          # the host: the game does not count
     seat:u8
 Room_OrderTypeBasicDataTetris 0x083D754A 3 relay            # a field, for the member in seat to
     seat:u8 u8 u8 u8 u8 u8 [u8] [u8] [u8] [u8] [u8] u8 u32 to:u8

@@ -34,7 +34,8 @@ Every rule says where it comes from:
 | painting (페인팅) | who has most of the picture when somebody finished it or the time is up |
 
 It takes two sides: a team, or a player without one. *client* A game that is over within 3 seconds,
-before the client asks whether it counts, does not. *ours*
+before the client asks whether it counts, does not. *ours* Nor does one between teams that all together
+cleared no more lines than there are players, except a race in which somebody cleared a block. *client*
 
 **Places.** The client judges for itself while the game lasts, and the server's result has to agree
 with it. *client*

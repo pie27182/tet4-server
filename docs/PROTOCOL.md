@@ -296,6 +296,9 @@ when all are out:
   it, and takes the player's old 내공 from what the lobby was told last.
 - Three seconds into a game the host's client asks by `Room_OrderTypeGameInfoToS` whether it counts. A
   game that was over by then does not; no other needs an answer.
+- A game between teams with too few lines ([`RULES.md`](RULES.md#games)) does not count either. The
+  host's client judges that for itself (0x005721F3) and tells the others by
+  `Room_OrderTypeAbnormalEndTetris`, but only after the last `IWillDie` has come back.
 - Who sits out sees a player's field only if that player's client sends it, and it does when it gets
   kind 3 of the watch mode. A good moment is its first piece.
 - A Happy Cube that a player won comes as `Room_GaeaGameValueSvcKorToS`, with a value named

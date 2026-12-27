@@ -2,6 +2,7 @@
 from dataclasses import dataclass, field
 
 from ..config import ROOM_EMPTY, ROOM_PLAYING, ROOM_WAITING, SEATS, SINGLE_MODE
+from ..protocol.session import broadcast
 from .game import Game
 
 
@@ -108,6 +109,5 @@ class Room:
 
     def post(self, *messages, exclude: object = None) -> None:
         """Send one batch to every member but the connection `exclude`, without waiting."""
-        for member in self.members:
-            if member.connection is not exclude:
-                member.connection.session.post(*messages)
+        broadcast([member.connection.session for member in self.members
+                   if member.connection is not exclude], *messages)

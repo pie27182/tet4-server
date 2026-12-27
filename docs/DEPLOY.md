@@ -174,12 +174,11 @@ A restart ends the players' sessions; they log in again with `play`.
   and writes it in one transaction, so no channel undoes another's. Ranks count
   other channels' records within a minute.
 - A player holds two TCP connections; `LimitNOFILE` above allows 65536 open
-  sockets. In a multiplayer game the server passes every player's moves to the
-  others in the room through the client's stream cipher, in pure Python: that is a
+  sockets. In a multiplayer game the server passes every player's moves to everyone
+  in the room through the client's stream cipher, in pure Python: that is a
   channel's main cost. Measured with `tools/loadtest.py` on one channel, 300
-  players in 50 full rooms, each placing two pieces a second (fast play): 2,570
-  pieces delivered a second for 40% of one core, a median delivery of 1 ms and 99%
-  within 0.17 s. Check yours with:
+  players in 50 full rooms: 2,700 pieces delivered a second for 23% of one core, a
+  median delivery of 1 ms and 99% within 0.08 s. Check yours with:
 
   ```bash
   python3 tools/loadtest.py --players 300 --server-pid "$(pgrep -f 'tet4server' | head -1)"

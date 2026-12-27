@@ -1,7 +1,7 @@
 """One channel's shared state: its logged-in players, its rooms, records and shop.
 
 The channel and game services touch it from the event loop only, so it needs no
-locks. Messages to other players go out with Session.post, which never waits.
+locks. News for the players goes out with session.broadcast, which never waits.
 """
 import asyncio
 import itertools
@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import Coroutine
 
 from ..config import REPORT_CHAT_LINES, REPORT_INTERVAL, REPORT_TEXT, ROOM_SLOTS
+from ..protocol.session import broadcast
 from ..storage import Database
 from .records import Records
 from .room import Room, Settings
@@ -112,9 +113,8 @@ class Lobby:
 
     def post(self, *messages, exclude: Player | None = None) -> None:
         """Send one batch to everyone in the channel but `exclude`, without waiting."""
-        for player in list(self.players.values()):
-            if player is not exclude:
-                player.session.post(*messages)
+        broadcast([player.session for player in self.players.values() if player is not exclude],
+                  *messages)
 
     def report(self, reporter: bytes, complaint: dict) -> None:
         """A player reports another (신고, from the lobby or a room) with the chat lines

@@ -5,7 +5,7 @@
 
 Every bot is a client of its own: it enters the channel, joins a room (the first bot
 of every ROOM creates it), and once the host has started the game sends a piece every
-1/RATE seconds, which the server encrypts and passes to the others in the room. The
+1/RATE seconds, which the server encrypts and passes to everyone in the room. The
 bots run in several processes, so that their own ciphers leave the server's core
 alone. Printed: pieces delivered per second, delivery latency, and the CPU the server
 process used. Run it on the server's machine, or the latency includes the network.
@@ -22,7 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from tet4server.config import CHANNEL_PORT  # noqa: E402
+from tet4server.config import CHANNEL_PORT, MAX_MEMBERS  # noqa: E402
 from tet4server.protocol import cipher, codec  # noqa: E402
 from tet4server.protocol.codec import pack  # noqa: E402
 from tet4server.protocol.session import MAGIC, decode_batch, encode_batch  # noqa: E402
@@ -88,7 +88,7 @@ async def bot(args, index: int, rooms: dict, stats: dict) -> None:
         for _ in range(size):                             # everyone seated
             await game.until("Room_AddMemberToC")
         seats = [b"bot%d" % (group * size + seat) for seat in range(size)]
-        game.send(pack("Room_OrderTypeLetsGameStartTetris", flags=[0] * 6,
+        game.send(pack("Room_OrderTypeLetsGameStartTetris", teams=[0] * 6,
                        players=seats + [b""] * (6 - size)))
     await game.until("Room_OrderTypeLetsGameStartOkTetris")
     stats["playing"] += 1
@@ -103,10 +103,11 @@ async def bot(args, index: int, rooms: dict, stats: dict) -> None:
 
 
 async def drain(client: Client) -> None:
+    """Take what the server sends without decrypting it."""
     try:
-        while True:
-            await client.receive()
-    except (asyncio.IncompleteReadError, ConnectionError):
+        while await client.reader.read(65536):
+            pass
+    except ConnectionError:
         pass
 
 
@@ -154,13 +155,16 @@ def main() -> None:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=CHANNEL_PORT, help="the channel's port")
-    parser.add_argument("--players", type=int, default=60)
+    parser.add_argument("--players", type=int, default=60,
+                        help=f"bots, at most {MAX_MEMBERS} (what a channel holds)")
     parser.add_argument("--room", type=int, default=6, help="players per room (2-6)")
     parser.add_argument("--rate", type=float, default=2.0, help="pieces per second per player")
     parser.add_argument("--seconds", type=float, default=20.0)
     parser.add_argument("--processes", type=int, default=max(1, (os.cpu_count() or 2) - 1))
     parser.add_argument("--server-pid", type=int, help="measure this process's CPU")
     args = parser.parse_args()
+    if args.players > MAX_MEMBERS:
+        parser.error(f"a channel holds {MAX_MEMBERS} players")
     groups = list(range(args.players // args.room))
     context = multiprocessing.get_context("spawn")
     ready, go, results = context.Queue(), context.Event(), context.Queue()

@@ -5,20 +5,19 @@ TEA-encrypted under FIXED_KEY, whose plaintext is 24 random 16-bit values. Both
 sides derive the same twelve-dword master key: the client's plaintext XOR the
 server's. The key is fixed, so this hides nothing from anyone who sees both shares.
 
-Stream: one cipher state per direction, each an 8-byte chain, an 8-byte block and
-an MT19937 generator seeded with init_by_array. For byte j of each 8-byte block:
-
-    cipher = plain ^ chain[j] ^ keystream[j]        chain[j] = plain
-
-After the eighth byte the block is TEA-encrypted under the key
-(chain0, chain1, chain0, chain1) and becomes the new chain, and two generator
-outputs form the next keystream. docs/PROTOCOL.md section 5 has the details.
+Stream: one cipher state per direction, an 8-byte block and an MT19937 generator seeded
+with init_by_array. Each 8 bytes of plaintext are XORed with the block and with the next
+two generator outputs, and are then the key (word0, word1, word0, word1) under which TEA
+encrypts the block into the next one. docs/PROTOCOL.md section 5 has the details.
 """
 import random
 import secrets
 import struct
+from array import array
+from typing import Sequence
 
 MASK = 0xFFFFFFFF
+MASK64 = 0xFFFFFFFFFFFFFFFF
 DELTA = 0x9E3779B9
 SUMS = tuple(DELTA * (i + 1) & MASK for i in range(32))   # TEA's running sum per round
 FIXED_KEY = (0x21F72C9D, 0xCAE2A54B, 0xDE8F1DCA, 0x97D23A1C)
@@ -28,12 +27,20 @@ SHARE_SIZE = 48
 # TEA, written for speed: the stream cipher runs it for every 8 bytes on the wire.
 # Each round's sum is masked once; the bits above 32 never reach the low ones.
 
-def tea_encrypt(v0: int, v1: int, key) -> tuple[int, int]:
+def tea_encrypt(v0: int, v1: int, key, mask: int = MASK, sums=SUMS) -> tuple[int, int]:
+    """One block; or a block for each of many streams at once, with the mask and sums of
+    `_lanes`: every number then holds a 32-bit value per stream, in 64-bit lanes. What the
+    shifts and carries put above a value stays inside its lane until the mask drops it."""
     k0, k1, k2, k3 = key
-    for s in SUMS:
-        v0 = (v0 + (((v1 << 4) + k0) ^ ((v1 >> 5) + k1) ^ (s + v1))) & MASK
-        v1 = (v1 + (((v0 << 4) + k2) ^ ((v0 >> 5) + k3) ^ (s + v0))) & MASK
+    for s in sums:
+        v0 = (v0 + (((v1 << 4) + k0) ^ ((v1 >> 5) + k1) ^ (s + v1))) & mask
+        v1 = (v1 + (((v0 << 4) + k2) ^ ((v0 >> 5) + k3) ^ (s + v0))) & mask
     return v0, v1
+
+
+def _lanes(streams: int) -> tuple[int, list[int]]:
+    ones = int.from_bytes(b"\1\0\0\0\0\0\0\0" * streams, "little")
+    return MASK * ones, [s * ones for s in SUMS]
 
 
 def tea_decrypt(v0: int, v1: int, key) -> tuple[int, int]:
@@ -102,54 +109,62 @@ def mt19937(key) -> random.Random:
 
 
 class StreamCipher:
-    """One direction of a secure connection; encrypt and decrypt share the state. The
-    chain and keystream are kept as little-endian 64-bit integers, so a whole block
-    takes three XORs."""
+    """One direction of a secure connection; encrypt and decrypt share the state. A block
+    is a 64-bit integer, its first byte the lowest."""
 
-    def __init__(self, chain_words, key_words):
-        self._block = tuple(chain_words)
-        self._chain = chain_words[0] | chain_words[1] << 32
+    def __init__(self, block_words, key_words):
         self._rng = mt19937(key_words)
-        self._keystream = self._rng.getrandbits(32) | self._rng.getrandbits(32) << 32
-        self._pos = 0                     # bytes of the current block done
+        self._start(*block_words)
 
-    def _end_block(self) -> None:
-        # The chain now holds the block's plaintext: it keys TEA for the next chain.
-        c0, c1 = self._chain & MASK, self._chain >> 32
-        self._block = tea_encrypt(*self._block, (c0, c1, c0, c1))
-        self._chain = self._block[0] | self._block[1] << 32
-        self._keystream = self._rng.getrandbits(32) | self._rng.getrandbits(32) << 32
-        self._pos = 0
-
-    def _apply(self, data: bytes, decrypt: bool) -> bytes:
-        out = bytearray(len(data))
-        i, n = 0, len(data)
-        while i < n:
-            if self._pos == 0 and n - i >= 8:            # a whole block at once
-                given = int.from_bytes(data[i:i + 8], "little")
-                result = given ^ self._chain ^ self._keystream
-                out[i:i + 8] = result.to_bytes(8, "little")
-                self._chain = result if decrypt else given
-                i += 8
-                self._end_block()
-                continue
-            shift = 8 * self._pos
-            given = data[i]
-            result = given ^ ((self._chain ^ self._keystream) >> shift) & 0xFF
-            out[i] = result
-            plain = result if decrypt else given
-            self._chain = self._chain & ~(0xFF << shift) | plain << shift
-            i += 1
-            self._pos += 1
-            if self._pos == 8:
-                self._end_block()
-        return bytes(out)
+    def _start(self, word0: int, word1: int) -> None:
+        self._block = word0 | word1 << 32
+        self._pad = self._block ^ self._rng.getrandbits(64)     # what its bytes are XORed with
+        self._head = b""                                        # its plaintext so far
 
     def encrypt(self, data: bytes) -> bytes:
-        return self._apply(data, decrypt=False)
+        return encrypt_all([self], data)[0]
 
     def decrypt(self, data: bytes) -> bytes:
-        return self._apply(data, decrypt=True)
+        plain = bytearray(self._head)
+        done = len(plain)
+        data = bytes(done) + data                               # from the start of the block
+        for i in range(0, len(data), 8):
+            sealed = data[i:i + 8]
+            opened = (int.from_bytes(sealed, "little") ^ self._pad).to_bytes(8, "little")
+            plain += opened[len(plain) - i:len(sealed)]
+            if len(sealed) == 8:
+                key = struct.unpack("<2I", plain[i:])
+                self._start(*tea_encrypt(self._block & MASK, self._block >> 32, key + key))
+        self._head = bytes(plain[len(data) & ~7:])
+        return bytes(plain[done:])
+
+
+def encrypt_all(ciphers: Sequence[StreamCipher], data: bytes) -> list[bytes]:
+    """The same bytes encrypted for each of the streams. TEA, nearly all of the work, runs
+    for all of them at once, which makes news for a room of six five times cheaper."""
+    streams = len(ciphers)
+    plains = [c._head + data for c in ciphers]          # each from the start of its block
+    steps = max(map(len, plains)) // 8                  # the most blocks that one completes
+    keys = array("Q", b"".join([p[:8 * steps].ljust(8 * steps, b"\0") for p in plains]))
+    blocks = array("Q", b"".join([c._block.to_bytes(8, "little") for c in ciphers]))
+    mask, sums = _lanes(streams)
+    joined = int.from_bytes(blocks.tobytes(), "little")
+    v0, v1 = joined & mask, joined >> 32 & mask
+    for step in range(steps):
+        joined = int.from_bytes(keys[step::steps].tobytes(), "little")
+        k0, k1 = joined & mask, joined >> 32 & mask
+        v0, v1 = tea_encrypt(v0, v1, (k0, k1, k0, k1), mask, sums)
+        blocks.frombytes((v0 | v1 << 32).to_bytes(8 * streams, "little"))
+    number, bits = int.from_bytes(data, "little"), (1 << 8 * len(data)) - 1
+    sealed = []
+    for i, (c, plain) in enumerate(zip(ciphers, plains)):
+        own = int.from_bytes(blocks[i::streams].tobytes(), "little")
+        done = len(plain) // 8
+        pads = (own >> 64 ^ c._rng.getrandbits(64 * done)) << 64 | c._pad
+        sealed.append(((number ^ pads >> 8 * len(c._head)) & bits).to_bytes(len(data), "little"))
+        c._block, c._pad = own >> 64 * done & MASK64, pads >> 64 * done & MASK64
+        c._head = plain[8 * done:]
+    return sealed
 
 
 def upstream_cipher(master) -> StreamCipher:

@@ -16,13 +16,14 @@ written as `f0`, `f1`, ... by position. Types: `u8` `u16` `u32` `u64` `i32` `i64
 
 | What the server does | Messages |
 |---|---|
-| not implemented | 60 |
-| sent | 56 |
-| handled | 47 |
+| sent | 58 |
+| not implemented | 53 |
+| handled | 49 |
 | passed on to the room | 38 |
-| not sent | 29 |
+| not sent | 31 |
 | no reply needed | 8 |
 | not a message | 1 |
+| not used | 1 |
 
 ## Channel
 
@@ -88,15 +89,15 @@ str · u32
 
 ### Channel_CheckUserIdToC
 
-`0x0F02FE3A` · server → client · layer 0 · **not implemented: choosing or changing a nickname (and the nickname change item); an account's name is its nickname**
+`0x0F02FE3A` · server → client · layer 0 · **sent by `ChannelConnection.check_nickname`**
 
-str · str · u32
+`member` str · `error` str · `result` u32
 
 ### Channel_CheckUserIdToS
 
-`0x041A6B6A` · client → server · layer 0 · **not implemented: choosing or changing a nickname (and the nickname change item); an account's name is its nickname**
+`0x041A6B6A` · client → server · layer 0 · **handled by `ChannelConnection.check_nickname`**
 
-str
+`member` str
 
 ### Channel_ClientOptionInfoSvcKorToC
 
@@ -340,19 +341,19 @@ u64 · `member` str (k3e) · `error` str (k2e) · `login_result` u32 (k161e)
 
 ### Channel_LevelUpRewardToC
 
-`0x0AE7C20A` · server → client · layer 3 · **not implemented: levels and their rewards**
+`0x0AE7C20A` · server → client · layer 3 · **not sent: the items a new grade brought are not known (its TP comes in the game report)**
 
 [str] · u32
 
 ### Channel_MakeUserIdToC
 
-`0x0F05E5AA` · server → client · layer 0 · **not implemented: choosing or changing a nickname (and the nickname change item); an account's name is its nickname**
+`0x0F05E5AA` · server → client · layer 0 · **not implemented: a new player choosing a nickname (it is the account's name)**
 
 u64 · str · str · u32
 
 ### Channel_MakeUserIdToS
 
-`0x02FAB30A` · client → server · layer 0 · **not implemented: choosing or changing a nickname (and the nickname change item); an account's name is its nickname**
+`0x02FAB30A` · client → server · layer 0 · **not implemented: a new player choosing a nickname (it is the account's name)**
 
 str
 
@@ -376,15 +377,15 @@ str
 
 ### Channel_OrderTypeChangeUserIdTetrisToC
 
-`0x0719542A` · server → client · layer 3 · **not implemented: choosing or changing a nickname (and the nickname change item); an account's name is its nickname**
+`0x0719542A` · server → client · layer 3 · **sent by `ChannelConnection.rename`**
 
-u64 · str · str · str · u32
+u64 · `old` str · `member` str · `message` str · `result` u32
 
 ### Channel_OrderTypeChangeUserIdTetrisToS
 
-`0x06498E7A` · client → server · layer 3 · **not implemented: choosing or changing a nickname (and the nickname change item); an account's name is its nickname**
+`0x06498E7A` · client → server · layer 3 · **handled by `ChannelConnection.rename`**
 
-str
+`member` str
 
 ### Channel_OrderTypeDayCntInfoTetrisToC
 
@@ -430,13 +431,13 @@ str · str
 
 ### Channel_OrderTypeImsiCharacterIdTetrisToC
 
-`0x085113EA` · server → client · layer 3 · **not implemented: choosing or changing a nickname (and the nickname change item); an account's name is its nickname**
+`0x085113EA` · server → client · layer 3 · **not implemented: a new player choosing a nickname (it is the account's name)**
 
 str
 
 ### Channel_OrderTypeMissionCompleteTetrisToC
 
-`0x0AA3643A` · server → client · layer 3 · **not implemented: missions**
+`0x0AA3643A` · server → client · layer 3 · **not sent: the room's message announces a mission**
 
 `mission` u32 · `text` str
 
@@ -1002,7 +1003,7 @@ u8
 
 ### Room_OrderTypeAvgAttackSpeedTetrisToS
 
-`0x0A80A82A` · client → server · layer 3 · **no reply needed: attack speeds are not kept**
+`0x0A80A82A` · client → server · layer 3 · **no reply needed: asks for the average below**
 
 *(no fields)*
 
@@ -1038,7 +1039,7 @@ u8 · u16 · u8
 
 ### Room_OrderTypeForceBanishTetris
 
-`0x080EC7EA` · client → server → the room · layer 3 · **not sent: the host's banish is ReqBanishMemberToC**
+`0x080EC7EA` · client → server → the room · layer 3 · **not used: the client votes by RequestBanishMember and ResponseBanishMember**
 
 u8 · u32 · u8 · u32 · u8 · u32
 
@@ -1266,7 +1267,7 @@ u32 · str
 
 ### Room_OrderTypeSetEmblemTetrisToC
 
-`0x0B45BE6A` · server → client · layer 3 · **not implemented: an emblem earned in a game (missions)**
+`0x0B45BE6A` · server → client · layer 3 · **not sent: an emblem changed in a room**
 
 u32
 
@@ -1326,9 +1327,9 @@ u8 · u32 · u32
 
 ### Room_OrderTypeTotalAvgAttackSpeedTetrisToC
 
-`0x0AEE62BA` · server → client · layer 3 · **not sent: attack speeds are not kept**
+`0x0AEE62BA` · server → client · layer 3 · **not sent: the client only reckons an average with it, which the server does itself**
 
-str · u32 · u32
+`member` str · `average` u32 · `games` u32
 
 ### Room_OrderTypeTriTetTetris
 

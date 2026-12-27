@@ -8,7 +8,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
-from ..config import FORTY_LINES, RECORDS_SHOWN
+from ..config import FORTY_LINES, RECORDS_SHOWN, SINGLE_MODES
 from ..storage import Database
 
 log = logging.getLogger("tet4.records")
@@ -70,6 +70,12 @@ class Records:
         if self._db:
             self._keep(await asyncio.to_thread(self._db.load_single_mode,
                                                member_id.decode("latin-1")))
+
+    def rename(self, old: bytes, new: bytes) -> None:
+        """A player goes by another name from now on."""
+        for mode in range(SINGLE_MODES):
+            if (old, mode) in self._played:
+                self._played[(new, mode)] = self._played.pop((old, mode))
 
     async def refresh(self) -> None:
         """Read everyone's records again."""

@@ -37,8 +37,8 @@ class ChannelConnection(Connection):
         self.lobby = lobby
         self.game = game                     # the game socket rooms are played on
         self.db = db
-        self.account: bytes | None = None    # with accounts, the one a valid ticket named
-        self.member_id: bytes | None = None
+        self.account: bytes | None = None    # the login (with accounts, a valid ticket's)
+        self.member_id: bytes | None = None  # its nickname: what the player goes by
         self.player: Player | None = None
         self.single_mode_request: dict | None = None   # for the CreateRoomToS after it
 
@@ -57,38 +57,34 @@ class ChannelConnection(Connection):
                 if not room.single:
                     self.lobby.post(views.free_slot(room.number))
 
-    def _claim(self, member_id: bytes) -> bytes:
-        """The member this connection acts as; with accounts, only the logged-in one."""
-        if self.db and member_id != self.account:
-            raise ConnectionRefusedError(f"{member_id!r} is not the logged-in account")
-        return member_id
-
     # --- login ---------------------------------------------------------------------------
 
     @on("AuthToS")
     async def auth(self, request: dict) -> None:
         """The login ticket. Any login_result but 0 stops the client at a notice."""
-        if self.db is None:
-            await self.session.send(pack("AuthToC"))
-            return
         account, ticket = request["key"]["member"], request["ticket"]
-        valid = await asyncio.to_thread(self.db.check_ticket, account.decode("latin-1"),
-                                        ticket.decode("latin-1"))
-        if not valid:
+        if self.db and not await asyncio.to_thread(
+                self.db.check_ticket, account.decode("latin-1"), ticket.decode("latin-1")):
             await self.session.send(pack("AuthToC", login_result=1))
             raise ConnectionRefusedError(f"invalid ticket for {account!r}")
         self.account = account
+        self.member_id = await self.lobby.shop.nickname(account)
         log.info("%s logged in as %r", self.session.peer, account)
         await self.session.send(pack("AuthToC"))
 
     @on("Channel_GetUserIdByMemberIdToS")
     async def user_id(self, request: dict) -> None:
-        self.member_id = self._claim(request["member"])
+        """The account's nickname, which the client goes by in everything after this. It asks
+        once: into the next channel it goes with the nickname it knows."""
+        if request["member"] != self.account:
+            raise ConnectionRefusedError(f"{request['member']!r} is not the logged-in account")
         await self.session.send(pack("Channel_GetUserIdToC", member=self.member_id))
 
     @on("Channel_EnterChannelByUserIdToS")
     async def enter_channel(self, request: dict) -> None:
-        member = self.member_id = self._claim(request["member"])
+        member = request["member"]
+        if member != self.member_id:
+            raise ConnectionRefusedError(f"{member!r} is not the logged-in player")
         if len(self.lobby.players) >= MAX_MEMBERS and member not in self.lobby.players:
             await self.session.send(pack("Channel_EnterChannelToC", result=FAILED))
             raise ConnectionRefusedError(f"channel full, {member!r} refused")
@@ -289,6 +285,34 @@ class ChannelConnection(Connection):
         if await self.lobby.shop.show(member, request["emblem"].decode("latin-1"),
                                       request["title"].decode("latin-1")):
             self.lobby.post(views.shown_decorations(member, self.lobby.shop.wallet(member)))
+
+    @on("Channel_CheckUserIdToS")
+    async def check_nickname(self, request: dict) -> None:
+        """The nickname dialog's check: may the player go by this name? Result 0: yes."""
+        name = request["member"]
+        if self.player:
+            free = name != self.member_id and await self.lobby.shop.may_rename(self.account, name)
+            await self.session.send(pack("Channel_CheckUserIdToC", member=name,
+                                         result=int(not free)))
+
+    @on("Channel_OrderTypeChangeUserIdTetrisToS")
+    async def rename(self, request: dict) -> None:
+        """The nickname dialog's last button, whose request comes twice. The player is told
+        its profile again, which the client keeps by name; to the others, one player leaves
+        and another arrives."""
+        player, old, new = self.player, self.member_id, request["member"]
+        if player is None or new == old:
+            return
+        renamed = await self.lobby.rename(player, self.account, new)
+        await self.session.send(pack(
+            "Channel_OrderTypeChangeUserIdTetrisToC", old=old, member=new, result=int(not renamed),
+            message="" if renamed else "위 닉네임은 사용하실 수 없습니다."))   # its own words
+        if renamed:
+            self.member_id = new
+            await self.session.send(*views.own_record(self.lobby, new))
+            await self.session.send(views.inventory(self.lobby.shop.wallet(new)))
+            self.lobby.post(views.departure(self.lobby, old), exclude=player)
+            self.lobby.post(*views.arrival(self.lobby, player), exclude=player)
 
     @on("Channel_RequestDeleteEmblemToS")
     async def discard_emblem(self, request: dict) -> None:

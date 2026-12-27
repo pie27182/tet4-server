@@ -85,7 +85,7 @@ REPORT_TEXT = 200           # characters kept of a name, a reason or a chat line
 
 # --- Accounts ------------------------------------------------------------------------
 
-NAME_PATTERN = r"[a-z0-9_]{3,12}"   # account names; the client shows them as they are
+NAME_PATTERN = r"[a-z0-9_]{3,12}"   # account names, a player's nickname until it is changed
 PASSWORD_LENGTH = (8, 128)
 TICKET_LIFETIME = 12 * 3600         # seconds a login ticket is valid
 FAILED_LOGINS_PER_MINUTE = 10       # per client address; more are refused for a minute
@@ -149,6 +149,9 @@ RATING_TIME = ("T10021", "T10022")  # 지금부터내공타임: twice the 내공
 EMBLEM, TITLE = "2", "3"    # the digit after T: T2xxxx emblems, T3xxxx titles
 GOLD_COIN = "T20039"        # 황금동전: an emblem that brings more TP while shown
 HAMMER = "T10015"           # 해피큐브 해머: opens a Happy Cube
+NICKNAME_CHANGE = "T10020"  # 닉네임 바꾸기: the player goes by another name from then on:
+NICKNAME_PATTERN = "[a-zA-Z0-9가-힣]+"      # letters, digits and Hangul,
+NICKNAME_BYTES = range(4, 13)               # 4 to 12 bytes (a Hangul syllable is two)
 EXTRA_SLOTS = {EMBLEM: "T90002", TITLE: "T90003"}   # each one bought adds four slots
 DECORATION_SLOTS, MAX_DECORATION_SLOTS = 4, 40      # without them, and at most
 NO_MISSION = 0xFFFFFFFF     # an emblem or title that is for no mission

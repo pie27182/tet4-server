@@ -1,5 +1,5 @@
-"""The database: accounts and login tickets, Single Mode records, wallets, who is
-logged in where, and the players' reports, in one SQLite file that every channel
+"""The database: accounts, login tickets and nicknames, Single Mode records, wallets,
+who is logged in where, and the players' reports, in one SQLite file that every channel
 process shares.
 """
 import asyncio
@@ -29,6 +29,10 @@ CREATE TABLE IF NOT EXISTS accounts (
 CREATE TABLE IF NOT EXISTS tickets (
     ticket TEXT PRIMARY KEY, name TEXT NOT NULL REFERENCES accounts(name),
     expires REAL NOT NULL);
+-- The players who changed their nickname, which is otherwise the account's name. The
+-- tables below know a player by the nickname.
+CREATE TABLE IF NOT EXISTS nicknames (
+    account TEXT PRIMARY KEY REFERENCES accounts(name), nickname TEXT NOT NULL UNIQUE);
 CREATE TABLE IF NOT EXISTS single_mode (
     name TEXT NOT NULL, mode INTEGER NOT NULL, plays INTEGER NOT NULL,
     top TEXT NOT NULL, PRIMARY KEY (name, mode));
@@ -122,11 +126,16 @@ class Database:
         if not PASSWORD_LENGTH[0] <= len(password) <= PASSWORD_LENGTH[1]:
             raise AccountError(f"password: {PASSWORD_LENGTH[0]} to {PASSWORD_LENGTH[1]} characters")
         salt = secrets.token_bytes(16)
-        try:
-            self._run("INSERT INTO accounts VALUES (?, ?, ?, ?)",
-                      (name, salt, _hash(password, salt), time.time()))
-        except sqlite3.IntegrityError:
-            raise AccountError("name taken") from None
+        account = (name, salt, _hash(password, salt), time.time())
+
+        def add() -> bool:
+            free = self.free(name)
+            if free:
+                self._run("INSERT INTO accounts VALUES (?, ?, ?, ?)", account)
+            return free
+
+        if not self.transaction(add):
+            raise AccountError("name taken")
         log.info("registered %s", name)
         return self._new_ticket(name)
 
@@ -181,9 +190,33 @@ class Database:
         """Forget a channel's players (it starts, so none of them is still there)."""
         self._run("DELETE FROM presence WHERE channel = ?", (channel,))
 
-    def known(self, name: str) -> bool:
-        """Whether a player has an account."""
-        return bool(self._run("SELECT 1 FROM accounts WHERE name = ?", (name,)))
+    # Nicknames: a player logs in with the account and is known by the nickname.
+
+    def nickname(self, account: str) -> str:
+        row = self._run("SELECT nickname FROM nicknames WHERE account = ?", (account,))
+        return row[0][0] if row else account
+
+    def known(self, nickname: str) -> bool:
+        """Whether a player goes by this nickname."""
+        return bool(self._run(
+            "SELECT 1 FROM nicknames WHERE nickname = ?1 UNION ALL SELECT 1 FROM accounts "
+            "WHERE name = ?1 AND name NOT IN (SELECT account FROM nicknames)", (nickname,)))
+
+    def free(self, name: str, account: str = "") -> bool:
+        """Whether a name is no player's nickname and no account's but `account`'s."""
+        return not self._run(
+            "SELECT 1 FROM nicknames WHERE nickname = ?1 UNION ALL "
+            "SELECT 1 FROM accounts WHERE name = ?1 AND name <> ?2", (name, account))
+
+    def rename(self, account: str, nickname: str) -> bool:
+        """Give an account's player a free nickname, with all that is kept of the player."""
+        if not self.free(nickname, account):
+            return False
+        old = self.nickname(account)
+        self._run("INSERT OR REPLACE INTO nicknames VALUES (?, ?)", (account, nickname))
+        for table in ("single_mode", "presence", "wallets"):
+            self._run(f"UPDATE OR REPLACE {table} SET name = ? WHERE name = ?", (nickname, old))
+        return True
 
     def load_wallet(self, name: str) -> dict | None:
         """A player's wallet, column by column."""

@@ -96,6 +96,19 @@ class Lobby:
             self.db.submit(self.db.depart, player.name, player.login_id)
         return True
 
+    async def rename(self, player: Player, account: bytes, nickname: bytes) -> bool:
+        """Give a player in the lobby another nickname, for its nickname change item; False
+        if it has none or may not have that name."""
+        old = player.member_id
+        if (player.room or not await self.shop.rename(old, account, nickname)
+                or self.players.get(old) is not player):    # logged in again meanwhile
+            return False
+        self.records.rename(old, nickname)
+        self.players[nickname] = self.players.pop(old)
+        player.member_id = nickname
+        log.info("%r is now %r", old, nickname)
+        return True
+
     async def end_replaced_logins(self) -> None:
         """Close the connections of players who have since logged in again in another
         channel (each channel runs this every config.PRESENCE_CHECK seconds)."""

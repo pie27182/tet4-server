@@ -7,11 +7,13 @@ import json
 import logging
 import math
 import random
+import re
 import time
 from dataclasses import asdict, dataclass, field, replace
 
 from ..config import (DAILY_ROOMS, DECORATION_SLOTS, EMBLEM, EXTRA_SLOTS, GIFT_DAYS, HAMMER,
-                      MAX_DECORATION_SLOTS, MAX_QUANTITY, ROOM_HOSTS, START_POINTS, TITLE)
+                      MAX_DECORATION_SLOTS, MAX_QUANTITY, NICKNAME_BYTES, NICKNAME_CHANGE,
+                      NICKNAME_PATTERN, ROOM_HOSTS, START_POINTS, TITLE)
 from ..storage import Database
 from .goods import FREE, INSTANT, LIMITS, PRODUCTS, Product
 from .rating import Record, Result, today
@@ -118,6 +120,7 @@ class Shop:
     def __init__(self, db: Database | None = None):
         self._db = db
         self._wallets: dict[bytes, Wallet] = {}
+        self._nicknames: dict[bytes, bytes] = {}    # the changed ones, without a database
 
     async def load(self, member_id: bytes) -> None:
         """Read a player's wallet, on entering the channel."""
@@ -199,6 +202,42 @@ class Shop:
         if not await asyncio.to_thread(self._db.known, name):
             return None
         return _wallet(await asyncio.to_thread(self._db.load_wallet, name))
+
+    async def nickname(self, account: bytes) -> bytes:
+        """The name an account's player goes by: the account's own until it is changed."""
+        if self._db is None:
+            return self._nicknames.get(account, account)
+        name = await asyncio.to_thread(self._db.nickname, account.decode("latin-1"))
+        return name.encode("latin-1")
+
+    async def may_rename(self, account: bytes, nickname: bytes) -> bool:
+        """Whether an account's player may take a nickname: it is one, and no one else's."""
+        if (len(nickname) not in NICKNAME_BYTES
+                or not re.fullmatch(NICKNAME_PATTERN, nickname.decode("cp949", "replace"))):
+            return False
+        if self._db is None:
+            return (nickname not in self._wallets
+                    and (nickname == account or nickname not in self._nicknames))
+        return await asyncio.to_thread(self._db.free, nickname.decode("latin-1"),
+                                       account.decode("latin-1"))
+
+    async def rename(self, member_id: bytes, account: bytes, nickname: bytes) -> bool:
+        """Change a player's nickname, for one nickname change item, if it has one and may
+        take that name."""
+        def use(wallet: Wallet) -> None:
+            wallet.items[NICKNAME_CHANGE].count -= 1
+
+        if (not self.owns(member_id, NICKNAME_CHANGE)
+                or not await self.may_rename(account, nickname)):
+            return False
+        if self._db is None:
+            self._nicknames[account] = nickname
+        elif not await self._db.write(self._db.transaction, self._db.rename,
+                                      account.decode("latin-1"), nickname.decode("latin-1")):
+            return False
+        self._wallets[nickname] = self._wallets.pop(member_id)
+        await self._change(nickname, use)
+        return True
 
     async def win_cube(self, member_id: bytes) -> None:
         """A player won a Happy Cube in a game."""

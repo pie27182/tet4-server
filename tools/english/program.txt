@@ -84,7 +84,7 @@
 5eccd0 Lobby
 5ed014 %d games: %d W %d L, %d%%
 5ed868 Empty
-5ef56c The vote on %s was called off
+5ef56c The vote on %s was called off.
 5ef58c You voted for %s to stay.
 5ef5ac You voted for %s to go.
 5ef5e0 You cannot hold more than 3 votes on the same player.
@@ -441,7 +441,7 @@
 5707 [: Keys :]\n- Items by themselves [ ~ ]\n- Hold [ C, Shift ]\n- Ghost [ G ]
 5708 The game was broken off and does not count.
 5716 Too few players: the game does not count.
-7000 Holds are sold in the shop
+7000 Holds are sold in the shop.
 7001 You have 6 holds a game.
 7002 You have 7 holds a game.
 
@@ -467,7 +467,7 @@
 10019 %d normal cubes
 10020 %d special cubes
 10021 The connection to the room was lost.
-10022 See your cube box for the jigsaw cubes
+10022 See your cube box for the jigsaw cubes.
 10023 Report
 10024 Cancel
 10025 Record
@@ -560,18 +560,18 @@
 10113 The password is wrong.
 10114 Your rating is too low for this channel.
 10115 Your rating is too high for this channel.
-10116 Only men (women) may enter this channel
+10116 Only men (women) may enter this channel.
 10117 You are too young for this channel.
-10118 You are too old for this channel
+10118 You are too old for this channel.
 10119 You have too little money for this channel.
 10120 The ID is wrong.
 10121 Create a room
 10122 The connection to the server is bad.
 10123 The server stops soon for maintenance.\nWe are sorry for the trouble.
-10124 You cannot create or enter a room now
+10124 You cannot create or enter a room now.
 10125 This channel has no free room.\nPlease use another one.\n\nWith the item Super host you can open a super room.
-10126 The room is not empty
-10127 You cannot enter the room
+10126 The room is not empty.
+10127 You cannot enter the room.
 10128 You need the item Lock to open a private room.
 10129 The channel cannot be reached.
 10130 This arena has no channel to enter.\nPlease choose another arena.

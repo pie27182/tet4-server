@@ -30,11 +30,14 @@ players, and the domain builds no message, so either can change without the othe
 | `protocol/session.py` | One client's secure connection: key exchange, encrypted frames, layered batches, the trace file |
 | `protocol/dispatch.py` | `@on(name)` handlers and the loop that feeds them a connection's messages |
 | `domain/lobby.py` | One channel: its players, its rooms, the map names learnt, background work |
-| `domain/room.py` | A room: settings, seats, host, the running game and its ranking |
+| `domain/room.py` | A room: settings, seats, host, who watches, the running game |
+| `domain/game.py` | A multiplayer game: teams, who is out, each player's statistics, the places in every mode |
+| `domain/rating.py` | 내공 and its grades, a player's multiplayer record, a finished game's effect on both and on TP |
 | `domain/records.py` | Single Mode records and ranks |
-| `domain/rating.py` | 내공 and its grades, a player's multiplayer record, a finished game's effect on it |
-| `domain/shop.py` | Products and prices, wallets (TP, items and the multiplayer record), buying, showing and discarding |
-| `storage.py` | Accounts and tickets, records, wallets, presence; one writer thread |
+| `domain/missions.py` | The missions, and which of them a record accomplishes |
+| `domain/goods.py` | What the shop sells and what is only given: products, prices, limits, the Happy Cube's prizes |
+| `domain/shop.py` | Wallets: TP, items, gifts, Happy Cubes and the multiplayer record; buying, giving, using, renaming |
+| `storage.py` | Accounts, tickets and nicknames, records, wallets, presence, reports; one writer thread |
 | `services/tpack.py`, `directory.py` | The plain-frame services: one function each |
 | `services/accounts.py` | Registration and login for the launcher (JSON lines) |
 | `services/channel.py` | The channel socket: login, lobby, rooms, invitations, profiles, shop |
@@ -112,7 +115,7 @@ for several players is encrypted for all of them at once (`cipher.encrypt_all`):
 streams share each TEA step, side by side in one big integer. That makes a move for a
 room of six five times cheaper than one by one, and news for a hundred players thirteen
 times. Measured with `tools/loadtest.py` on one channel (4-core container): 300 players
-in 50 full rooms, 2,700 pieces delivered a second for 23% of one core, a median delivery
+in 50 full rooms, 2,900 pieces delivered a second for 29% of one core, a median delivery
 of 1 ms, 99% within 0.08 s; and all 300 logging in and filling the rooms at once, 9 s.
 Profiled, TEA is still two thirds of the CPU; the codec and dispatch are a few percent.
 The server scales with channels, one process per core. Per-message logging is at
@@ -134,9 +137,12 @@ ID, and `Session.send(base, extension)` puts both in one batch.
 **Add a setting.** Put it in `config.py` with a comment saying what it does, and
 import it where it is used.
 
-**Add a product.** Add its group and prices to `GROUPS` in `domain/shop.py`; the
+**Add a product.** Add its group and prices to `GROUPS` in `domain/goods.py`; the
 client shows it if its own `ShopDataList.xml` knows the code. An item the server
 acts on gets its code in `config.py`.
+
+**Add a mission.** Add it to `MISSIONS` in `domain/missions.py`, with the test a
+record has to pass and the emblem and title it opens.
 
 **Keep something.** Add a table to `storage.py`'s schema and methods to read and
 write it; the domain object that owns the data loads it on entering and writes
@@ -155,10 +161,11 @@ capture, the client's code, or a live run.
 | `test_protocol` | Batches and layers, the codec on every message, layouts at the positions the client reads |
 | `test_tpack`, `test_directory` | The plain services against captured bytes |
 | `test_server` | A scripted client through login and Single Mode over TCP; records and ranks; channel processes |
-| `test_multiplayer` | Two scripted clients: presence, chat, rooms, a game to its end, invitations, banishing |
-| `test_shop` | The catalog, wallets, buying, the inventory, items in a game, profiles |
-| `test_accounts` | The database, the account service, tickets, logins across channels |
-| `test_rating` | The grade table, 내공 by place and bonuses, streaks and rewards, records kept with the wallet |
+| `test_multiplayer` | Two and more scripted clients: presence, chat, rooms, games to their end, teams, watch mode, invitations, sending a member away |
+| `test_game` | The places in every mode and in teams, and the statistics clients report |
+| `test_rating` | The grade table, the results in the recordings of the original, each grade's rule, bonuses, streaks, TP |
+| `test_shop` | The catalog, wallets, buying, items, gifts, Happy Cubes, missions, the day's rooms, profiles |
+| `test_accounts` | The database, the account service, tickets, nicknames, logins across channels |
 | `test_reports` | Players' reports: logged, kept in the database, listed by `tools/reports.py` |
 | `test_launcher` | The launcher's settings, game copies, key settings and login |
 | `test_docs` | MESSAGES.md is current |

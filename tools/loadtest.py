@@ -67,12 +67,11 @@ async def bot(args, index: int, rooms: dict, stats: dict) -> None:
     name, size = b"bot%d" % index, args.room
     group, host = divmod(index, size)[0], index % size == 0
     channel = await Client.connect(args.host, args.port)
-    channel.send(pack("AuthToS"))
+    channel.send(pack("AuthToS", key={"member": name}))
     await channel.until("AuthToC")
     channel.send(pack("Channel_GetUserIdByMemberIdToS", member=name))
     await channel.until("Channel_GetUserIdToC")
-    channel.send(pack("Channel_EnterChannelByUserIdToS", member=name, game_id=b"TET4",
-                      channel_id=b"1"))
+    channel.send(pack("Channel_EnterChannelByUserIdToS", member=name))
     await channel.until("Channel_EnterChannelToC")
     if host:
         channel.send(pack("Channel_AutoEnterRoomToS", member=name, room=0xFFFFFFFF,

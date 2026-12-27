@@ -1,15 +1,10 @@
 # Running the server on a VPS
 
 One server serves every player: TPack, CDS, the channel and game sockets, and the
-account service, in one process or, with `--channels`, one process per channel. It needs Python 3.10 or newer and nothing
-else; accounts, records and wallets (TP, items, the emblem and title shown) live
-in one SQLite file.
-
-What players get: registration and login with a name and password, the lobby with
-chat and the room list, multiplayer rooms (item battle, no-item battle, race) with
-invitations and quick join, Single Mode in all three modes with records ranked
-across all players on the server, and the shop, paid with TP won in games. The
-README lists what is not implemented yet.
+account service, in one process or, with `--channels`, one process per channel. It needs
+Python 3.10 or newer and nothing else; accounts, records and wallets (TP, items, gifts,
+the emblem and title shown) live in one SQLite file. The README lists what players get,
+and what is not implemented yet.
 
 ## 1. What you need
 
@@ -84,7 +79,7 @@ Wants=network-online.target
 User=tet4
 WorkingDirectory=/opt/tet4-server
 ExecStart=/usr/bin/python3 -m tet4server --host 0.0.0.0 --public-host 203.0.113.5 \
-    --db /var/lib/tet4/tet4.db --channels 2 \
+    --db /var/lib/tet4/tet4.db \
     --tls-cert /var/lib/tet4/tls/fullchain.pem --tls-key /var/lib/tet4/tls/privkey.pem
 Restart=on-failure
 NoNewPrivileges=yes
@@ -100,10 +95,15 @@ EOF
 systemctl daemon-reload && systemctl enable --now tet4
 ```
 
+This runs one channel, which up to 300 players share. Players in different channels do
+not see each other, and the game picks a player's channel itself, partly by chance (경기장
+변경 in the lobby moves to another): add channels (`--channels N` in the command above) only
+when one gets full.
+
 Open the ports:
 
 ```bash
-ufw allow OpenSSH && ufw allow 10454,10455,15000/tcp && ufw allow 15001:15004/tcp && ufw enable
+ufw allow OpenSSH && ufw allow 10454,10455,15000/tcp && ufw allow 15001:15002/tcp && ufw enable
 ```
 
 Check it:
@@ -113,8 +113,7 @@ systemctl status tet4 && journalctl -u tet4 -n 20
 ```
 
 The log should say `accounts required; account service on port 10455 with TLS` and
-name each channel with its ports. With `--channels N` open the channel ports up to
-15000 + 2N.
+name the channel's ports. With `--channels N` open the ports up to 15000 + 2N.
 
 ## 5. Players
 
@@ -132,11 +131,15 @@ To make the launcher suggest your server, change `DEFAULT_SERVER` in
 
 ## 6. Upkeep
 
-Update:
+Update (the database is extended by itself; back it up first):
 
 ```bash
 git -C /opt/tet4-server pull && systemctl restart tet4
 ```
+
+The launcher and the server have to be of the same version: publish the launcher of the
+new version (README, "Releasing") as you update the server. A launcher that names another
+arena than the server's directory lists starts a game that does not get into the lobby.
 
 Back up the database while the server runs:
 
@@ -170,6 +173,8 @@ A restart ends the players' sessions; they log in again with `play`.
   (asyncio) and database writer thread, so that they use the machine's cores; the
   front process answers TPack, the directory and the account service. Plan one
   channel per core and 300 players per channel: 4 cores, 4 channels, 1200 players.
+  The game spreads the players: it enters one of the three fullest channels that are
+  between 10% and 75% full, or with none such one of the fullest below 10%.
 - The processes share the SQLite database: a change to a wallet or a record reads
   and writes it in one transaction, so no channel undoes another's. Ranks count
   other channels' records within a minute.
@@ -177,7 +182,7 @@ A restart ends the players' sessions; they log in again with `play`.
   sockets. In a multiplayer game the server passes every player's moves to everyone
   in the room through the client's stream cipher, in pure Python: that is a
   channel's main cost. Measured with `tools/loadtest.py` on one channel, 300
-  players in 50 full rooms: 2,700 pieces delivered a second for 23% of one core, a
+  players in 50 full rooms: 2,900 pieces delivered a second for 29% of one core, a
   median delivery of 1 ms and 99% within 0.08 s. Check yours with:
 
   ```bash

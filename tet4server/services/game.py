@@ -2,7 +2,7 @@
 
 The client connects here when CreateRoomToC, GameJoinRoomToC or the Single Mode reply
 names this socket. In a game the clients run everything themselves: the server passes
-their in-game messages on to the others in the room, and keeps the score of who is out.
+their in-game messages on to everyone in the room, and keeps the score of who is out.
 """
 import logging
 import math

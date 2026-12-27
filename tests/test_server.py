@@ -3,10 +3,13 @@ against the real listeners, over TCP, with the client's side of the cipher; and 
 Single Mode records behind it."""
 import asyncio
 import json
+import queue
 import random
 import tempfile
+import threading
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 from tet4server.domain.records import GameReport, Records, Standing
 from tet4server.protocol import cipher, codec
@@ -18,6 +21,7 @@ from tet4server.storage import Database
 
 from tests.support import TIMEOUT, Player, SecureClient
 from tests.test_directory import SELECT_COMMON
+from tests.test_docs import load_tool
 
 MEMBER = b"tester"
 
@@ -115,6 +119,18 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         reply = codec.unpack("CDS_AnsSelect", await self.plain_request(self.ports.cds,
                                                                        SELECT_COMMON))
         self.assertEqual(reply["rows"][0][3:5], [b"127.0.0.1", str(self.ports.channel).encode()])
+
+    async def test_the_load_test_plays(self):
+        # tools/loadtest.py with two bots in one room, for a moment.
+        args = SimpleNamespace(host="127.0.0.1", port=self.ports.channel, room=2, rate=20.0,
+                               seconds=0.2)
+        ready, go, results = queue.SimpleQueue(), threading.Event(), queue.SimpleQueue()
+        go.set()
+        await asyncio.wait_for(
+            load_tool("loadtest").run_bots(args, [0, 1], ready, go, results), TIMEOUT)
+        sent, latency = results.get_nowait()
+        self.assertGreater(sent, 0)
+        self.assertEqual(len(latency), 2 * sent)        # every piece reached both players
 
     async def test_login_and_single_mode_room(self):
         player = Player(self, MEMBER, self.ports)

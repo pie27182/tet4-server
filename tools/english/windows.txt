@@ -1,0 +1,90 @@
+# The texts of the windows: [file] and then a line for each text, with the name that it has in the
+# file. Korean texts without a line are samples, which the game replaces, or belong to events of the
+# past: they are emptied. "\n" stands for a new line, "\s" for a space at the end.
+
+[Tet4/Tet4Channel/xml/Tet4Channel.xml]
+btnnotopentoday Do not show this again today
+ch_CMyinfo_remain_level_God Highest grade
+ch_CMyinfo_remain_txt in                pts
+ch_accuseuser_Dlg_radio1 Bad manners
+ch_accuseuser_Dlg_radio2 Trading
+ch_accuseuser_Dlg_radio3 Advertising
+ch_accuseuser_Dlg_radio4 Indecent talk
+ch_accuseuser_Dlg_radio5 Fake staff
+ch_accuseuser_Dlg_radio6 Spam
+ch_accuseuser_Dlg_radio7 Other
+ch_buddy_1 Arena:
+ch_buddy_2 Channel:
+ch_buddy_3 Room:
+ch_buddy_pop_idadd Please enter an ID.
+ch_buddy_pop_text_notice (The player may move meanwhile.)
+ch_buddy_poptitle Add a friend
+ch_buddy_rating Grade
+ch_give_reward_tp_txt1 * * * Congratulations! * * *
+ch_give_reward_tp_txt2 Level up: TP+             for the new grade!
+ch_give_reward_tpitem_txt1 * * * Congratulations! * * *
+ch_give_reward_tpitem_txt2             Level up: TP+           and
+ch_give_reward_tpitem_txt3          as a gift.
+ch_give_reward_tpitem_txt4 See your gift box!
+text_context_menu0 Whisper
+text_context_menu1 Join the game
+text_context_menu2 Add friend
+text_context_menu3 Remove friend
+text_context_menu4 Block
+text_context_menu5 Unblock
+text_context_menu6 Profile
+text_mygameinfo_back 's games
+text_mygameinfo_remain_God Highest grade
+text_mygameinfo_remain_txt in                pts
+text_nameok * This nickname is free.
+text_nameok1 * This nickname cannot be used.
+text_nick_check * Please check the name first.
+text_rankingsingle40lines --
+text_rankingsinglemarathon --
+text_rankingsingleultira --
+text_schoolname No school
+text_schoolranking --
+
+[Tet4/xml/tet4ui*.xml]
+checkbox_rotatereverse Reverse rotation
+invitefriend_txt1 to your friends.
+invitefriend_txt2 Paste it with Ctrl+V and send it
+invitefriend_txt3 The invitation link is ready.
+levelup_reward_txt_basic     Level up:                  +                                                                 in your gift box!
+levelup_reward_txt_onlytp_basic     Level up:                  for the new grade!
+speed_2 Left
+speed_3 Left
+
+[Tet4/xml/tet4single.xml]
+s_ranking_text --
+
+[Tet4/Shop/itembuywnd.xml]
+ts_autopayinfo_txt_coupon Coupon
+ts_autopayinfo_txt_message Join the Club?
+ts_autopayinfo_txt_reward Refund
+ts_autopayinfo_txt_static_monthly (paid every 30 days)
+ts_autopayresult_txt_complete You have joined the Club.
+ts_buyinfo_txt_sale (50% off)
+ts_payprice_txt_static_lackprice Missing Hancoin
+ts_sendgift_txt_message Send the gift?
+ts_sendgift_txt_static_lackprice Missing Hancoin
+
+[Tet4/Shop/tetshop.xml]
+autopayitem_txt_state_normal is in use.
+autopayitem_txt_state_withdraw will be cancelled.
+autopayitem_usestate_date (Period:                              )
+autopayitem_usestate_useitem You have now
+autopayiteminfo_txt_noautopayitem You have no Club now.
+coupon_txt_notice Paper coupons are entered on the Tetris web site.
+ts_shop_tabbtn_ticketitem Passes
+
+[Tet4/Shop/withdraw.xml]
+withdraw_cancel_staticmsg_1 If you stop the cancellation,
+withdraw_cancel_staticmsg_2 you keep                 and
+withdraw_cancel_staticmsg_3               it is paid for again.
+withdraw_cancel_txt_message Stop the cancellation?
+withdraw_cancel_txt_status To be cancelled
+withdraw_cancelresult_txt_result The cancellation was stopped.
+withdraw_reserve_txt_message Cancel the Club now?
+withdraw_reserveresult_txt_checkmsg Please note!
+withdraw_reserveresult_txt_result The Club will be cancelled.

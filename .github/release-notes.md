@@ -7,6 +7,7 @@
 3. Enter an account name and a password and click **Play**. The first time, the launcher offers to
    create the account.
 
-**Keys and speed...** sets your keys and DAS, ARR and SDF.
+**Make it English** makes an English copy of your game beside the original. **Keys and speed...** sets
+your keys and DAS, ARR and SDF.
 
 More help is in the project's README.

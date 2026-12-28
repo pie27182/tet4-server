@@ -107,6 +107,22 @@ class MatchTest(unittest.TestCase):
                                      [(0, painted(.5)), (1, painted(1, 9000, 1)),
                                       (2, painted(1, 9999, 0)), (3, None)]), [3, 2, 1, 4])
 
+    def test_teams_have_to_clear_lines(self):
+        def counts(mode: Mode, teams: list[int], *out: Figures | None) -> bool:
+            players = [Player("", "", "M", Profile()) for _ in teams]
+            game = Match(mode, dict(zip(players, teams)), players[0])
+            for player, figures in zip(players, out):
+                game.drop(player, figures)
+            return not game.void
+
+        two = Figures(lines=2)
+        self.assertTrue(counts(Mode.ITEMS, [0, 0], two, Figures()))
+        self.assertFalse(counts(Mode.ITEMS, [1, 2], two, Figures()))
+        self.assertFalse(counts(Mode.ITEMS, [1, 2], two, None))
+        self.assertTrue(counts(Mode.ITEMS, [1, 2], two, Figures(lines=1)))
+        self.assertFalse(counts(Mode.RACE, [1, 2], two, Figures()))
+        self.assertTrue(counts(Mode.RACE, [1, 2], two, Figures(cleared=1)))
+
     def test_booking(self):
         alice, bob, carol = players = self.players("alice", "bob", "carol")
         game = Match(Mode.NO_ITEMS, dict.fromkeys(players, 0), alice)

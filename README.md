@@ -16,6 +16,9 @@ its folder, the one with `Tet4.exe`.
 **Keys and speed...** sets your keys, up to three for an action, and how fast a held key moves the
 piece: DAS, ARR and SDF, as in h-tetra's launcher.
 
+**Make it English** copies your game into a folder beside it, `…-english`, translates the copy, its
+pictures too, and chooses it. The original stays as it is, and players of both meet in the same rooms.
+
 The launcher writes a single file into the game's folder, `controls.runtime.bin` with your keys. It
 remembers everything else, the password in the password store of your system.
 
@@ -37,7 +40,8 @@ python3 tet4-server/tools/client.py
 
 The same window opens; `--console` asks in the terminal instead. To remember the password it needs
 `python3-keyring` (on Arch Linux `python-keyring`) and a password store such as GNOME Keyring; without
-them it asks every time.
+them it asks every time. **Make it English** needs Pillow 10.1 or newer, `python3-pil` (`python-pillow`);
+`python3 tet4-server/tools/english.py GAME_FOLDER` does the same without the window.
 
 ## If something goes wrong
 
@@ -46,7 +50,7 @@ them it asks every time.
 | "Could not reach the server" | It may be offline. Check the address and try again later. |
 | "Wrong name or password" | Names are in lower case. "Name taken" means that somebody has it already. |
 | "… is not the one of Hangame Tetris 1.3.4" | Choose the folder of the original game, not of another version. |
-| Broken letters in the game | Windows settings, Time & language, Language & region, Administrative language settings: set the language for non-Unicode programs to Korean and restart. |
+| Broken letters in the game | **Make it English**. Or for the Korean game: Windows settings, Time & language, Language & region, Administrative language settings, set the language for non-Unicode programs to Korean and restart. |
 | The game closes at once | See `game.log` in `%LOCALAPPDATA%\Tet4`, on Linux in `~/.local/share/tet4`. |
 
 Use a password that you use nowhere else.

@@ -1,0 +1,177 @@
+# The shop's names and descriptions, by the code of an item (T...) or of a group of products (P...).
+# The tool adds the period and the price of each product.
+
+[messages]
+CompleteMsg You have bought it: see My items.
+BuyInfoMsg * Use it before the grade Titan!
+Comment Use it with the button "Change nickname" at the top
+
+[names]
+PM0HT10002 Free Club
+PM0HT10001 Royal Club
+PP0HT10006 Super pack
+PP0FT10006 Super pack
+T10003 Plus host
+T10004 Unlimited hold
+T10005 Next
+T10006 Super host
+T10007 Ladder
+T10008 Private room
+T10014 Normal host
+T10015 Happy Cube hammer
+T10016 Record eraser
+T10017 Rating +1000
+T10018 Rating +2000
+T10019 Rating reset
+T10020 Change nickname
+T10021 Rating Time (hours)
+T10022 Rating Time (days)
+T90002 Emblem slots (4)
+T90003 Title slots (4)
+T20014 Rookie of 2009
+T20015 Mode explorer
+T20016 Combo ghost
+T20017 Living on combos
+T20018 T-spin master
+T20019 10,000 wins
+T20020 1,000 wins
+T20021 Mr. Tetris scholar
+T20022 Ms. Tetris scholar
+T20023 Sexy girl
+T20024 Sexy guy
+T20025 Cute girl
+T20026 Cute guy
+T20027 Rudolph
+T20028 Smart girl
+T20029 Cowboy
+T20030 Pretty girl
+T20031 Pretty boy
+T20032 T-Man
+T20033 TERA
+T20034 Golden boy
+T20035 Golden girl
+T20036 Popori
+T20037 Mongryong
+T20038 Chunhyang
+T20039 Golden Coin
+T20040 Slot Plus
+T20041 Dice
+T20042 Tetris goddess
+T20043 Tetris fairy
+T20044 Tetris emperor
+T20045 Event king
+T20046 Feeling blue
+T20047 Comma G
+T20048 Football star
+T20049 Flag of Korea
+T20050 so HOT!
+T20051 T-spin expert
+T20052 Heart
+T20053 Tetris champion
+T20054 Never give up
+T20055 Attendance prize
+T20056 Grand attendance prize
+T20057 Seoul Design Fair 2010
+T20058 BOOK
+T20059 A cup of coffee
+T20060 Hangul letters
+T20061 Roll call
+T20062 Boss of the block
+T20063 Crowd favourite
+T20064 Knows everybody
+T20065 Superstar
+T20066 T-ara's Vanilla phone
+T30001 Rookie of 2009
+T30002 Mode explorer
+T30003 Combo ghost
+T30004 Living on combos
+T30005 Good at combos
+T30006 T-spin master
+T30007 10,000 wins
+T30008 1,000 wins
+T30009 Mr. Tetris scholar
+T30010 Ms. Tetris scholar
+T30011 Single for 10 years
+T30012 Singles' paradise
+T30013 Happy Christmas
+T30014 Handsome boy
+T30015 Beautiful girl
+T30016 Simply charming
+T30017 Men's Rights Committee
+T30018 Next lottery winner
+T30019 Offline
+T30020 Away
+T30021 God of study
+T30022 On the edge
+T30023 Full of style
+T30024 Happy New Year
+T30025 New Year millionaire
+T30026 TERA maniac
+T30027 Learner driver
+T30028 Tetris at New Year!
+T30049 Sorry, not cool
+T30050 so cool
+T30051 Korea to the final four
+T30052 Me? NY style!
+T30053 Republic of Korea
+T30054 No map, please
+T30055 Items only!
+T30056 Almighty
+T30057 Born a Citizen
+T30058 I win the next one
+T30059 Certified idler
+T30060 Almighty at heart
+T30061 Man of autumn
+T30062 Catch me if you can
+T30063 I want you
+T30064 Knows no failure
+T30065 Always present
+T30066 I only played Tetris
+T30067 SDF shopaholic
+T30068 SDF model student
+T30069 SDF ecologist
+T30070 Superstar TETRIS
+T30071 Polite host
+T30072 Fair player
+T30073 I love Tetris
+T30074 Boss of the block
+T30075 Crowd favourite
+T30076 Knows everybody
+T30077 Superstar
+T30078 Vanilla phone cutie
+
+[descriptions]
+PM0HT10002 At once: Plus host for 30 days and 1,000 TP.
+PM0HT10001 At once: Plus host, Unlimited hold and Next for 30 days, and 1,500 TP.
+PP0HT10006 At once: Super host, Unlimited hold, Next and Ladder for 30 days, and 2,000 TP.
+T10003 You can open any number of plus rooms. The host of a plus room gets more rating and TP; all in it have 6 holds a game; it can be private.
+T10004 Hold as often as you like. [Hold] puts the falling piece aside until you need it.
+T10005 See all six next pieces. [Next] shows the pieces that come next.
+T10007 You can enter the arena above your grade. (Not for the grades Expert and Titan.)
+T10008 You can open private rooms.
+T10014 You can open any number of normal rooms a day.
+T10015 Opens one Happy Cube. [Happy Cube] You may win one in a game, and find an item in it.
+T10016 At once: your record starts again from 0. Your highest grade stays.
+T10017 At once: 1,000 more rating. (Only up to the grade Demon.)
+T10018 At once: 2,000 more rating. (Only up to the grade Demon.)
+T10019 At once: your rating goes back to 0. Your highest grade stays.
+T10020 You can change your nickname once.
+T10021 Twice the rating for some hours, from the moment that you use it. Only for grades below Titan.
+T10022 Twice the rating for some days, from the moment that you use it. Only for grades below Titan.
+T90002 Four more slots for emblems.
+T90003 Four more slots for titles.
+T20039 You get 5% more TP.
+T20040 You have 12 item slots in item games.
+T20041 You win 5% more Happy Cubes.
+T20042 From the event Queen of Tetris.
+T20043 From the event Queen of Tetris.
+T20044 From the event Queen of Tetris.
+T20045 From the event Queen of Tetris.
+T20052 Take my heart.
+T20053 Almighty! Who can follow?
+T20054 100 losses? I can win too!
+T20057 Seoul Design Fair.
+T20058 Autumn is the time to read.
+T20060 9 October is the day of the Korean alphabet.
+T20066 From a quiz of the past.
+T30078 From a quiz of the past.

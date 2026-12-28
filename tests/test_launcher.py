@@ -39,6 +39,8 @@ class LauncherTest(unittest.TestCase):
         (self.game / "Tet4.exe").write_bytes(b"another version")
         with self.assertRaisesRegex(client.LaunchError, "is not the one of Hangame Tetris 1.3.4"):
             client.check_game(str(self.game))
+        (self.game / "Tet4.exe").write_bytes(bytes(0x440) + b".english")
+        self.assertEqual(client.check_game(str(self.game)), self.game)
 
     def test_the_start_string(self):
         head, fields = client.start_string("tet4.example.org", "alice", "T" * 32).split(";")

@@ -7,11 +7,9 @@ on:
   push:
     tags: ["v*"]
     branches: ["**"]
-    paths: ["tools/client.py", "tests/test_launcher.py", ".github/workflows/release.yml",
-            ".github/release-notes.md"]
+    paths: ["tools/**", "tests/**", ".github/**"]
   pull_request:
-    paths: ["tools/client.py", "tests/test_launcher.py", ".github/workflows/release.yml",
-            ".github/release-notes.md"]
+    paths: ["tools/**", "tests/**", ".github/**"]
   workflow_dispatch:
 
 permissions:
@@ -25,7 +23,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m unittest discover -s tests -t .
+      - run: |
+          python -m pip install pillow
+          python -m unittest discover -s tests -t .
 
   launcher:
     runs-on: windows-latest
@@ -34,12 +34,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: python -m pip install pyinstaller==6.22.3 keyring pillow
       - name: Test the launcher on Windows
-        run: python -m unittest tests.test_launcher -v
+        run: python -m unittest tests.test_launcher tests.test_english -v
       - name: Build Tet4Launcher.exe
-        run: |
-          python -m pip install pyinstaller==6.22.3 keyring
-          python -m PyInstaller --onefile --windowed --collect-all keyring --copy-metadata keyring --name Tet4Launcher tools/client.py
+        run: python -m PyInstaller --onefile --windowed --collect-all keyring --copy-metadata keyring --add-data tools/english:english --name Tet4Launcher tools/client.py
       - name: Check that the window opens
         shell: pwsh
         run: |

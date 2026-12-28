@@ -409,7 +409,7 @@ class GameTest(ServerTest):
         players = await self.in_room(*names)
         await self.start(players, [1, 2, 3, 1, 2, 3])
         for player in (players[1], *players[3:], players[2], players[0]):
-            await player.die()
+            await player.die(lines=2)
         for player in players:
             rows = (await player.room.hear("Room_OrderTypeLetsGameEndTetrisToC")).reports
             self.assertEqual([(row.member, row.rank, row.team, row.rating_after, row.tp)

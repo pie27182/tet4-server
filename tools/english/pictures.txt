@@ -1,0 +1,1060 @@
+# The captions in the pictures: [folder] and then a line for each caption, such as
+#
+#     BtnChangeRoom.png 8 10,6,72,20- @12 Room list|Arenas
+#
+# BtnChangeRoom.png  The picture, or several with * and ?. "ef.hsv/0" is the first one in an animation.
+# 8                  It consists of this many cells in a row, the states of a button. 1x5: in 5 rows.
+# 10,6,72,20         Where in a cell the old caption is: left, top, right, bottom. This is wiped.
+# -                  Dark letters. +: light ones. =: lines in the middle of the area. <, >: wiped with
+#                    the colours at its left, or right, only. #RRGGBB: with this one, #00000000: with
+#                    none. All these are rarely needed, the tool sees most by itself.
+# @12                The size of the letters, if it is not that of the old ones. Long texts get smaller.
+# Room list|Arenas   The texts share the cells. A line that begins with "|" goes on with them. "\n"
+#                    begins a new line, "<" in front puts it to the left, "*" is the name of the shop's
+#                    product with this icon. No text: only wiped.
+
+[Tet4/Tet4Channel/images/Button]
+btn_nick_option.png 4 21,4,85,17 Nickname
+BtnAccept.png 4 8,6,65,22 Accept
+BtnAccuse.png 4 19,4,45,17 Report
+BtnCancel.png 4 8,6,65,22 Cancel
+BtnChangeRoom.png 8 10,6,72,20 Room list|Arenas
+BtnChat.png 4 5,4,34,18 Chat
+BtnChRoom2.png 4 349,9,382,30 Join
+BtnConfirm.png 4 8,6,65,22 OK
+BtnConnectMember.png 8 24,5,66,20 Players
+BtnCreateRoom.png 4 49,9,120,31 New room
+BtnDeny.png 4 8,6,65,22 Decline
+BtnEnterBlue.png 4 14,8,61,33 Join
+BtnEnterBlueLock.png 4 14,8,61,33 Join
+BtnEnterGreen.png 4 14,8,61,33 Join
+BtnEnterGreenLock.png 4 14,8,61,33 Join
+BtnEnterRoom.png 4 5,46,72,73 Quick join
+BtnEnterSmall.png 4 0,0,29,18> Join
+BtnGoOut.png 4 14,12,98,41 Exit
+BtnGuild.png 8 25,5,63,20 Guild
+BtnHappyCube.png 4 44,8,93,26 Cubes
+BtnHide.png 4 4,4,35,18 Hide
+BtnInvite.png 4 8,6,65,22 Invite
+BtnMoreInfo.png 4 0,0,58,10> My profile
+BtnMyInfoEmblem.png 4 3,3,44,15 Emblem
+BtnMyInfoMission.png 4 3,3,44,15 Mission
+BtnMyInfoName.png 4 3,3,44,15 Title
+BtnMyItem.png 4 37,9,96,33 My items
+BtnNotOpen3Days.png 8 16,0,129,14< <Hide this for 3 days
+BtnOption.png 4 32,6,74,27> Options
+BtnPopupClose.png 4 8,6,65,22 Close
+BtnPopupHoldClose.png 4 8,5,65,21 Close
+BtnQueHC.png 4 22,4,63,18 Cubes
+BtnReceipt.png 4 8,6,65,22 Send
+BtnRefresh.png 4 23,6,72,20 Refresh
+Btnrenew.png 4 18,6,65,22 Refresh
+BtnSeason2Up.png 4 6,4,102,17 What is Season 2
+BtnShop.png 4 79,11,130,36 Shop
+BtnSingleMode.png 4 37,8,95,32 Single
+BtnSortEmptyRoom.png 4 28,6,75,20 Open
+BtnSortGameMode.png 4 25,6,76,20 Mode
+BtnSortItem.png 4 19,6,76,20 Items
+BtnSortRoomNumber.png 4 25,6,76,20 Number
+BtnViewDetail.png 4 20,9,94,30 Details
+ChNoticeLv01.png 4 12,10,300,25 <Open to all grades
+ChNoticeLv01.png 4 12,26,395,40 <Games do not change your rating.
+ChNoticeLv02.png 4 12,10,300,25 <Open to all grades
+ChNoticeLv02.png 4 12,26,395,40 <Wins and losses change your rating.
+ChNoticeLv03.png 4 12,10,300,25 <For players with fewer than 30 games
+ChNoticeLv03.png 4 12,26,395,40 <A loss costs no rating.
+ChNoticeLv04.png 4 12,10,300,25 <Grades Novice to Expert
+ChNoticeLv04.png 4 12,26,395,40 <A loss costs no rating.
+ChNoticeLv05.png 4 12,10,300,25 <Grades Hero to Titan
+ChNoticeLv05.png 4 12,26,395,40 <A loss may cost rating.
+ChNoticeLv06.png 4 12,10,300,25 <Grades Overlord to Almighty
+ChNoticeLv06.png 4 12,26,395,40 <Wins and losses change your rating: only skill counts here.
+Common_CloseBtn.bmp 4 14,4,58,20 Close
+Popup_Btn_no.png 4 8,6,65,22 No
+Popup_Btn_yes.png 4 8,6,65,22 Yes
+savechatdlg_cancel.bmp 4 3,2,30,16 Cancel
+savechatdlg_close.bmp 4 3,2,30,16 Close
+savechatdlg_ok.bmp 4 3,2,30,16 OK
+
+[Tet4/Tet4Channel/images]
+Btnroomout_accept.png 4 8,6,65,22 Yes
+Btnroomout_cancel.png 4 8,6,65,22 Cancel
+Btnroomout_decline.png 4 8,6,65,22 No
+roomout_back01.png 1 20,15,90,29 <Notice
+roomout_back01.png 1 119,66,288,81 <may be removed:
+roomout_back01.png 1 47,85,288,100 <the others are voting.
+roomout_back01.png 1 44,111,288,125 <(You can propose the same player
+roomout_back01.png 1 44,126,288,140 <no more than twice in a row.)
+roomout_back02.png 1 20,15,90,29 <Notice
+roomout_back02.png 1 119,66,288,81 <: remove this player?
+roomout_back02.png 1 44,96,288,110 <(You can propose the same player
+roomout_back02.png 1 44,111,288,125 <no more than twice in a row.)
+
+[Tet4/Tet4Channel/images/Background]
+ChannelMainWndBg_1024.png 1 833,88,867,102 Rating:
+
+[Tet4/Tet4Channel/images/Dlg]
+BtnBuyS.png 4 3,3,31,16 Buy
+BtnDetailItem.png 4 10,7,103,22 More items
+BtnViewFavor.png 4 3,3,43,16 Benefits
+CreatRoom_TextBox.png 1 15,17,110,32 <Rooms made today:
+CreatRoom_TextBox.png 1 291,16,552,31 This is the practice arena.
+CreatRoom_TextBox.png 1 701,9,837,23 <is in use!
+CreatRoom_TextBox.png 1 640,24,833,38 < rooms: as many as you like.
+CreatRoom_TextBox.png 1 853,9,1114,23 This is a Tetris PC room:
+CreatRoom_TextBox.png 1 853,24,1114,38 you can make super rooms freely.
+CreatRoom_TextBox.png 1 1293,9,1399,23 <is in use!
+CreatRoom_TextBox.png 1 1134,24,1395,38 You can make plus rooms freely.
+daumtetrisnotice.PNG 1 20,39,277,52 Products for Hancoin
+daumtetrisnotice.PNG 1 20,57,277,70 are no longer sold.
+Popup_noticegamespeed.png 1 53,26,155,44< Game speed
+Popup_noticegamespeed.png 1 14,48,197,62 Only a Plus host or
+Popup_noticegamespeed.png 1 14,63,197,77 a Super host can set it.
+Popup_noticegamespeed.png 1 14,79,197,91 @11 (You need the item
+Popup_noticegamespeed.png 1 14,91,197,104 @11 Plus host or Super host.)
+popup_shutdown.png 1 16,10,80,26 <Exit
+popup_shutdown.png 1 10,73,290,86 Players under 16 cannot play Tetris
+popup_shutdown.png 1 10,91,290,104 from 00:00 to 06:00 by law.
+popup_shutdown.png 1 10,109,290,122 (Without an answer the game ends in 5 minutes.)
+popup_superroomendingnotice.png 1 52,36,200,51 <Notice
+popup_superroomendingnotice.png 1 45,63,255,77 <The host has left,
+popup_superroomendingnotice.png 1 45,79,255,93 <so you are back in the lobby.
+popup_superroomendingnotice.png 1 44,94,255,107 <(The room closes with its host.)
+popup_superroomendingnotice2.png 1 52,36,200,51 <Notice
+popup_superroomendingnotice2.png 1 42,63,255,77 <The host's item has expired,
+popup_superroomendingnotice2.png 1 43,78,255,92 <so you are back in the lobby.
+popup_superroomendingnotice2.png 1 46,96,255,109 <(The room closes when
+popup_superroomendingnotice2.png 1 46,112,255,125 <the item expires.)
+popup_superroomnotice.png 1 59,32,189,48 Rating jackpot
+popup_superroomnotice.png 1 44,58,255,72 <Only a Super host can use it.
+popup_superroomnotice.png 1 44,79,255,91 <(You need the item Super host
+popup_superroomnotice.png 1 44,96,255,108 <or the Super pack.)
+PopupAccuseBg.png 1 18,10,220,27 <Report a player
+PopupAccuseBg.png 1 26,55,330,70 <Report bad manners
+PopupAccuseBg.png 1 41,85,340,97 <The chat is attached to your report.
+PopupAccuseBg.png 1 41,110,350,138 @12 <False or repeated reports, and those about players\nwho are already blocked, may be ignored.
+PopupAccuseBg.png 1 28,167,78,180 From
+PopupAccuseBg.png 1 28,219,78,262 @12 Player
+PopupAccuseBg.png 1 28,335,78,378 @12 Reason
+PopupAccuseBg2.png 1 18,10,220,27 <Report a player
+PopupApply.png 1 17,9,200,26 <Invitation
+PopupApply.png 1 36,78,120,91 <Game:
+PopupApply.png 1 36,96,120,109 <Room:
+PopupApply.png 1 36,114,120,127 <Speed:
+PopupApply.png 1 120,194,157,208 @9 <Grade:
+PopupApply.png 1 120,212,157,226 @9 <Rating:
+PopupApply.png 1 120,230,157,244 @9 <Record:
+PopupApply.png 1 120,248,157,262 @9 <Wins:
+PopupApply.png 1 29,283,280,296 <Will you join this game?
+PopupApply.png 1 30,323,95,337 @11 <Time left:
+IconBonusEvent.png 1 45,0,97,15#dddad4 @12 2 more
+PopupCreatRoom.png 1 17,9,200,26 <New room
+PopupCreatRoom.png 1 29,99,120,113 <Room name
+PopupCreatRoom.png 1 56,160,92,176< @11 <Private
+PopupCreatRoom.png 1 213,162,275,175 @11 <   Friends only
+PopupCreatRoom.png 1 28,203,120,217 <Game mode
+PopupCreatRoom.png 1 61,231,140,245 < Items
+PopupCreatRoom.png 1 155,231,225,245 < No items
+PopupCreatRoom.png 1 241,231,297,245 <Race
+PopupCreatRoom.png 1 61,249,225,263 < Survival                Painting
+PopupCreatRoom.png 1 28,281,120,295 <Players
+PopupCreatRoom.png 1 70,319,90,333 <2
+PopupCreatRoom.png 1 113,319,133,333 <3
+PopupCreatRoom.png 1 152,319,173,333 <4
+PopupCreatRoom.png 1 198,319,218,333 <5
+PopupCreatRoom.png 1 238,319,258,333 <6
+PopupCreatRoom.png 1 33,365,305,378 <Plus host: 20% more rating
+PopupCreatRoom.png 1 33,378,305,392
+PopupCreatRoom.png 1 33,399,305,412 <Super pack: 50% more rating
+PopupCreatRoom.png 1 33,412,305,426
+PopupCreatRoom_NoItem.png 1 17,9,200,26 <New room
+PopupCreatRoom_NoItem.png 1 24,58,295,72 Your host item is used up for today
+PopupCreatRoom_NoItem.png 1 136,129,310,144 <Buy a host item
+PopupCreatRoom_NoItem.png 1 137,147,310,160 <for TP or Hancoin!
+PopupCreatRoom_NoItem.png 1 20,414,300,427 There are more host items in the shop!
+PopupGiveReward[345].png 1 172,28,420,46 <: welcome back to Tetris!
+PopupGiveReward[345].png 1 33,58,410,108- @12 <Here is a small gift for you, because it has been a while.\nYou have the TP at once. The items are in My items > Gifts.\nHave a good time!
+PopupGiveReward3.png 1 75,215,163,244 Cube hammer
+PopupGiveReward3.png 1 171,215,260,244 Rating +2000
+PopupGiveReward3.png 1 267,215,357,244 @12 TP 3000\nat once
+PopupGiveReward[45].png 1 25,213,112,244 Super pack
+PopupGiveReward[45].png 1 122,213,212,244 Cube hammer
+PopupGiveReward[45].png 1 219,213,309,244 Rating +2000
+PopupGiveReward4.png 1 316,211,406,246 @12 TP 3000\nat once
+PopupGiveReward5.png 1 316,211,406,246 @12 TP 5000\nat once
+PopupHoldItem.png 1 15,10,200,27 <Notice
+PopupHoldItem.png 1 60,58,310,81 @16 Tetris items are here!
+PopupHoldItem.png 1 40,91,330,109 @14 Are your holds never enough?
+PopupHoldItem.png 1 60,109,310,130 @15 For combos without end
+PopupHoldItem.png 1 20,130,356,161 @23 try the item Unlimited hold
+PopupHoldItem.png 1 240,228,281,246 Hold
+PopupHoldItem.png 1 232,246,291,264 for ever!
+PopupHoldItem.png 1 20,405,356,426 There are more items in the shop at the top.
+PopupInvite.png 1 16,9,200,26 <Invite
+PopupInvite.png 1 27,48,200,61 <Players in the lobby
+PopupInvite.png 1 24,71,115,84 Name
+PopupInvite.png 1 122,71,160,84 Sex
+PopupInvite.png 1 166,71,234,84 Grade
+PopupInvite.png 1 241,71,288,84 Rating
+PopupInvite.png 1 296,71,424,84 Record
+PopupInvite_01.png 4 4,6,95,19 Name
+PopupInvite_02.png 4 4,6,43,19 Sex
+PopupInvite_03.png 4 4,6,73,19 Grade
+PopupInvite_04.png 4 4,6,54,19 Rating
+PopupInvite_05.png 4 4,6,139,19 Record
+PopupNotice02.png 1 16,9,200,26 <Notice
+PopupNotice02.png 1 104,46,285,63 <[ Private rooms ]
+PopupNotice02.png 1 105,71,285,85 <You can make one only with
+PopupNotice02.png 1 105,88,285,102 <the item Private room,
+PopupNotice02.png 1 105,105,285,119 <Plus host or Super host.
+PopupNotice1.png 1 16,9,200,26 <Notice
+PopupPassword.png 1 17,9,200,26 <Password
+PopupPassword.png 1 20,53,200,66 Enter the password.
+PopupStandby.png 1 17,9,200,26 <Invitation
+PopupStandby.png 1 29,53,270,66 <Waiting for an answer.
+PopupStandby.png 1 31,93,120,107 <Time left:
+savechat_dlg1.bmp 1 20,13,165,31 Chat records
+savechat_dlg1.bmp 1 14,49,178,92 <Chats are kept and may\nbe read, as the terms of\nuse say.
+savechat_dlg1.bmp 1 14,96,178,125 <Indecent talk can lead\nto a ban.
+savechat_dlg2.bmp 1 20,13,165,31 Chat records
+savechat_dlg2.bmp 1 10,72,175,84 You cannot chat
+savechat_dlg2.bmp 1 10,86,175,98 unless you agree.
+Splash_Dlgbtn.png 4 7,6,51,22 Cancel
+
+[Tet4/Tet4Channel/images/Dlg/Accuse]
+_Popup_Accuse_MsgLink01.bmp 4 0,0,21,10#EFEFEF here
+_Popup_Accuse_MsgLink02.bmp 4 0,0,69,10#EFEFEF My reports
+_Popup_Accuse_OkBg.bmp 1 17,26,330,39 <We have received your report!
+_Popup_Accuse_OkBg.bmp 1 24,46,147,58 <What was sent with it:
+_Popup_Accuse_OkBg.bmp 1 170,46,330,58
+_Popup_Accuse_OkBg.bmp 1 24,66,330,78 <A message will tell you the result.
+_Popup_Accuse_OkBg.bmp 1 24,86,214,98 <Or: Help > Clean centre >
+_Popup_Accuse_OkBg.bmp 1 279,86,330,98
+_Popup_Accuse_OkBg.bmp 1 24,101,330,113
+_Popup_Accuse_OkBg_OutBound.bmp 1 20,50,330,63 We have received your report!
+
+[Tet4/Tet4Channel/images/Dlg/ChannelExit]
+banner.png 1 22,20,54,41 Wait
+banner.png 1 25,53,290,88 Before you leave
+banner.png 1 35,93,300,115 <see the results of your games
+banner.png 1 24,138,140,153- @13 A good day?
+banner.png 1 24,153,140,172- "One more!"
+banner.png 1 168,138,288,153- @13 Not your day?
+banner.png 1 168,153,288,172- Take a break.
+BtnComplete.png 4 6,7,57,23 Exit
+BtnPlayMore.png 4 10,7,103,23 Play on
+PopupGameComplete.png 1 120,11,430,28 Did you have a good time with Tetris?
+PopupGameComplete.png 1 25,141,72,156 Rating
+PopupGameComplete.png 1 25,172,72,187 Record
+PopupGameComplete.png 1 25,204,72,218 Wins
+PopupGameComplete.png 1 25,235,72,249 @11 Missions
+PopupGameComplete.png 1 25,267,72,281 Cubes
+PopupGameComplete.png 1 126,382,420,398 <Come back whenever you like!
+
+[Tet4/Tet4Channel/images/Dlg/NickName]
+btn_nick_gamestart.png 4 12,12,108,30 Start
+btn_nick_nameok.png 4 7,6,70,22 Check
+nick_back.png 1 18,11,220,29 <Change nickname
+nick_back03.png 1 26,19,300,34 <Your Tetris nickname
+nick_back03.png 1 30,65,320,87 Choose your nickname for Tetris!
+nick_back03.png 1 47,111,320,123 <- You need a nickname to play.
+nick_back03.png 1 47,131,320,143 <- The other players know you by it.
+nick_back03.png 1 47,151,320,163 <- Make it one that your friends
+nick_back03.png 1 58,171,320,183 <will remember.
+nick_back03.png 1 50,194,320,206 <* You cannot change it later without an item.
+nick_back03.png 1 60,233,148,249 Nickname
+nick_Messge.png 1 15,30,284,60<- <Use the item Change nickname?
+nick_Messge.png 1 353,0,506,18>- Enter a new nickname
+nick_Messge.png 1 295,52,569,68 (2 to 6 Hangul, 4 to 12 letters or digits)
+nick_Messge.png 1 601,19,838,43- <You cannot undo this.
+nick_Messge.png 1 604,43,845,68>- <Change the nickname now?
+nick_Messge.png 1 903,20,968,50>- You are
+nick_Messge.png 1 1076,24,1100,49
+nick_Messge.png 1 928,52,1090,74 from now on.
+Popup_Btn_nameok.png 4 8,5,65,23 Check
+
+[Tet4/Tet4Channel/images/Dlg/RoomExit]
+BtnGoStore.png 4 10,7,103,22 To the shop
+BtnViewMission.png 4 10,7,103,22 All missions
+MissionSuccessBG.png 1 154,28,205,58
+MissionSuccessBG.png 1 316,36,540,50 <missions done!
+MissionSuccessBG.png 1 46,90,102,103 Level
+MissionSuccessBG.png 1 107,90,262,103 Mission
+MissionSuccessBG.png 1 268,90,407,103 Title
+MissionSuccessBG.png 1 411,90,462,103 Emblem
+MissionSuccessBG.png 1 466,90,520,103 Done
+MissionSuccessBG.png 1 46,243,546,258 The shop has these titles and emblems for you now.
+MissionSuccessBG.png 1 46,260,546,274 Show everyone how good you have become!
+
+[Tet4/Tet4Channel/images/Dlg/MemberInfo]
+BtnAddFriend.png 4 6,6,67,22 Add friend
+BtnAppGame.png 4 8,6,65,22 Invite
+BtnBuyEmblem.png 4 8,6,105,22 Buy emblems
+BtnBuyEmNm.png 4 8,6,105,22 To the shop
+BtnBuyName.png 4 8,6,105,22 Buy titles
+BtnExile.png 4 5,4,64,17 Remove
+BtnPopupClose.png 4 8,6,65,22 Close
+BtnRegisterR.png 4 3,3,60,16 Main
+BtnRegisterW.png 4 3,3,60,16 Discard
+BtnUserInfo01.png 8 14,11,83,31 Profile
+BtnUserInfo02.png 8 14,11,83,31 Missions
+BtnUserInfo03.png 8 14,11,83,31 Emblems
+BtnUserInfo04.png 8 14,11,83,31 Titles
+IconAchieve.png 1 10,15,38,28 Done
+PopupAlertBG.png 1 16,9,200,26 <Notice
+UserInfoBG01*.png 1 36,47,130,61 <Grade now
+UserInfoBG01*.png 1 149,47,240,61 <Best grade
+UserInfoBG01*.png 1 36,192,130,206 <Emblem
+UserInfoBG01.png 1 149,192,240,206 <Guild
+UserInfoBG01*.png 1 269,65,297,79 Stats
+UserInfoBG01*.png 1 303,63,339,81 @9 <Rating
+UserInfoBG01*.png 1 303,83,339,101 @9 <Record
+UserInfoBG01*.png 1 303,103,339,121 @9 <Wins
+UserInfoBG01*.png 1 303,123,339,141 @9 <Speed
+UserInfoBG01*.png 1 303,143,339,161 @9 <Attack
+UserInfoBG01*.png 1 303,163,357,181 @9 <Best combo
+UserInfoBG01*.png 1 303,183,357,201 @9 <Win streak
+UserInfoBG01*.png 1 269,211,297,238 @10 Single\nranks
+UserInfoBG01*.png 1 303,209,370,227 @10 <Marathon
+UserInfoBG01*.png 1 303,229,370,247 @10 <40 lines
+UserInfoBG01*.png 1 303,249,370,267 @10 <Ultra
+UserInfoBG01.png 1 269,278,298,292 @9 School
+UserInfoBG01.png 1 269,304,307,318 @9 Contest
+UserInfoBG01.png 1 313,301,391,319 @10 <Rank at school
+UserInfoBG02.png 1 24,8,48,22 @10 <All
+UserInfoBG02.png 1 84,8,109,22> @10 <Done
+UserInfoBG02.png 1 144,8,179,22> @10 <To do
+UserInfoBG02.png 1 296,4,508,17 Each mission that you complete
+UserInfoBG02.png 1 296,17,508,30 gives you an emblem and a title.
+UserInfoBG02.png 1 16,42,70,55 Level
+UserInfoBG02.png 1 75,42,230,55 Mission
+UserInfoBG02.png 1 235,42,374,55 Title
+UserInfoBG02.png 1 379,42,429,55 Emblem
+UserInfoBG02.png 1 433,42,493,55 Progress
+UserInfoBG0[34].png 1 20,16,37,56 @10 M\nA\nI\nN
+UserInfoBG03.png 1 123,8,157,26 @10 <Name
+UserInfoBG03.png 1 123,28,157,46 @10 <Kind
+UserInfoBG03.png 1 123,48,163,66 @10 <Level
+UserInfoBG04.png 1 88,42,128,58 @10 <Level
+UserInfoBG03.png 1 277,15,506,28 @11 <Buy emblems and slots in the shop (up to 40)
+UserInfoBG03.png 1 277,29,506,42 @11 <A mission's emblem needs the mission first
+UserInfoBG03.png 1 277,43,506,56 @11 <Choose one to be your main emblem
+UserInfoBG04.png 1 277,15,506,28 @11 <Buy titles and slots in the shop (up to 40)
+UserInfoBG04.png 1 277,29,506,42 @11 <A mission's title needs the mission first
+UserInfoBG04.png 1 277,43,506,56 @11 <Choose one to be your main title
+UserInfoBG0[34].png 1 24,89,47,103 @10 <All
+UserInfoBG0[34].png 1 72,89,117,103 @10 Mission
+UserInfoBG0[34].png 1 155,89,189,103 @10 <Deco
+
+[Tet4/Tet4Channel/images/ETC]
+test_ad.gif/0 1 500,6,668,54#000006 @23 <begins!
+test_ad.gif/0 1 349,6,500,54#000006 @23 The real hunt
+test_ad.gif/1 1 50,14,245,54#38373a @23 Monster Hunter
+test_ad.gif/1 1 372,28,497,54#38373a
+test_ad.gif/1 1 245,32,372,54#38373a @15 <Frontier Online
+ConnectListBg.png 1 6,5,107,19 Name
+ConnectListBg.png 1 112,5,149,19 Room
+ConnectListBg.png 1 153,5,176,19 Sex
+ConnectListBg.png 1 180,5,234,19 Grade
+ConnectListbutton_01.png 4 6,4,104,19 Name
+ConnectListbutton_02.png 4 3,4,39,19 Room
+ConnectListbutton_03.png 4 3,4,26,19 Sex
+ConnectListbutton_04.png 4 3,4,58,19 Grade
+FrmRoomInfo.png 1 28,10,220,26 <Room
+FrmRoomInfo.png 1 36,97,90,112 Speed
+FrmRoomInfo_nomapicon.png 1 1,39,41,52 @9 No map
+speech_invite.png 1 4,19,186,33 New: a room for friends only.
+speech_invite.png 1 4,33,186,47 You make it
+speech_invite.png 1 4,47,186,61 and invite the players!
+speech_invite.hsv/0 1 8,16,186,61 New: rooms for friends.\nInvite your friends\nand play among yourselves!
+speech_notice.hsv/0 1 8,7,184,51 Daum Tetris is closing: some\nitems are no longer sold. Items\nbought with TP are not refunded.
+
+[Tet4/Tet4Channel/images/popoption]
+BtnPopItem*.png 4 6,38,68,53 Items
+BtnPopNotem*.png 4 6,38,68,53 No items
+BtnPopRace*.png 4 6,38,68,53 Race
+BtnPopShadow*.png 4 6,38,68,53 Painting
+BtnPopSurvival*.png 4 6,38,68,53 Survival
+IconPopMap.png 1 0,31,38,42 @10 Map
+IconPopNomap.png 1 0,31,38,42 @10 No map
+IconPopNoteam.png 1 0,28,29,39 @10 Solo
+IconPopTeam.png 1 0,30,35,41 @10 Team
+PopupOption.png 1 17,9,200,26 <Quick join
+PopupOption.png 1 23,46,350,60 <Choose the games that you like:
+PopupOption.png 1 23,60,350,75 <Quick join takes you to a room of this kind.
+
+[Tet4/Tet4Channel/images/Icon]
+IconItem.png 3 0,33,44,44 @10 Items
+IconMap.png 3 0,33,44,44 @10 Map
+IconNomap.png 3 0,33,44,44 @10 No map
+IconNotem.png 3 0,33,44,44 @10 No items
+IconRace.png 3 0,33,44,44 @10 Race
+IconShadow.png 3 0,33,44,44 @10 Painting
+IconSingle.png 3 0,33,44,44 @10 Solo
+IconSurvival.png 3 0,33,44,44 @10 Survival
+IconTeam.png 3 0,33,44,44 @10 Team
+IconOngame.png 2 3,2,46,14 @10 Playing
+IconStandby.png 1 3,2,46,14 @10 Waiting
+Iconsuperroompoint.png 1x5 2,2,47,14 @10 x1|x1.2|x1.5|x2|Friends
+Iconsuperroomz.png 1x3 2,2,47,14 @10 Normal|Plus|Super
+
+[Tet4/Tet4Channel/images/Buddy]
+Btnfriend.png 8 25,5,55,20< Friends
+comm_btn_add.png 4 5,4,66,19 Add
+comm_btn_ok.png 4 5,4,66,19 OK
+comm_btn_rejection.png 4 5,4,66,19 Decline
+comm_btn_submit.png 4 5,4,66,19 Save
+comm_ConnectListBg01.png 1 6,24,104,39 Name
+comm_ConnectListBg01.png 1 109,24,145,39 Place
+comm_ConnectListBg01.png 1 149,24,172,39 Sex
+comm_ConnectListBg01.png 1 176,24,220,39 Grade
+comm_ConnectListbt01.png 4 6,5,101,20 Name
+comm_ConnectListbt02.png 4 3,5,39,20 Place
+comm_ConnectListbt03.png 4 3,5,26,20 Sex
+comm_ConnectListbt04.png 4 3,5,60,20 Grade
+ConnectListBg_Guild.png 1 6,5,107,19 Name
+ConnectListBg_Guild.png 1 112,5,149,19 Place
+ConnectListBg_Guild.png 1 153,5,176,19 Sex
+ConnectListBg_Guild.png 1 180,5,234,19 Grade
+comm_nofriend.png 1 14,5,201,25 <Tetris is more fun with friends
+comm_nofriend.png 1 0,32,201,46< << How to add a friend >
+comm_nofriend.png 1 0,48,201,62 @10 <- Click [Add] and type a nickname
+comm_nofriend.png 1 0,66,201,80 @10 <- Click a player in the list > Add friend
+comm_nofriend.png 1 0,84,201,98 @10 <- Click a name in the game > Add friend
+comm_nofriend.png 1 0,109,201,123< << How to whisper >
+comm_nofriend.png 1 0,127,201,141 @10 <Type /w, the nickname and your words
+comm_pop01.png 1 5,3,60,15 <Notice
+comm_pop01.png 1 4,30,74,56 @10 <A friend's\ninvitation!
+comm_pop04.png 1 5,3,80,16 <Whispers
+comm_pop04.png 1 18,24,108,37 @10 <From everyone
+comm_pop04.png 1 18,38,108,51 @10 <From friends
+comm_pop04.png 1 18,52,108,65 @10 <From nobody
+comm_pop_btncancel.png 4 5,4,66,19 Cancel
+comm_pop_btnmylocationnotice.png 4 0,0,72,10 @9 [Tell my place]
+comm_pop_btnok.png 4 0,0,47,10 @9 [OK]
+comm_sorry.png 1 8,0,190,15 * We are sorry! *
+comm_sorry.png 1 8,16,194,29 @10 <The chat server is down.
+comm_sorry.png 1 8,30,194,43 @10 <These do not work now:
+comm_sorry.png 1 8,52,194,65 @10 <- the lists of friends and of the blocked
+comm_sorry.png 1 8,70,194,83 @10 <- whispers
+comm_sorry.png 1 8,94,194,107 @10 <The game tries again by itself.
+comm_tap_cut.png 8 4,5,57,19 @11 Blocked
+comm_tap_offline.png 8 4,5,53,19 @11 Offline
+comm_tap_online.png 8 4,5,53,19 @11 Online
+comm_underbtn_add.png 4 3,2,43,14 @10 Add
+comm_underbtn_help.png 4 3,2,43,14 @10 Help
+comm_underbtn_whisper.png 4 3,2,43,14 @10 Whisper
+
+[Tet4/Images]
+pop_numbergu.png 3 46,12,122,38 Keypad
+pop_numbergu.png 3 40,204,130,222 <Turn right
+pop_numbergu.png 3 40,226,131,244 <Turn left
+pop_numbergu.png 1 40,248,130,266 <Move left, right
+pop_numbergu.png 1 231,248,321,266 <Move left, right
+pop_numbergu.png 1 422,248,545,284 @12 <Use the item on\nthat player
+pop_numbergu.png 1 40,270,130,288 <Soft drop
+pop_numbergu.png 1 231,270,321,288 <Soft drop
+pop_numbergu.png 1 40,292,130,310 <Hold
+pop_numbergu.png 1 231,292,284,310 @11 <Hard drop
+pop_numbergu.png 1 320,292,346,310 @11 <Hold
+pop_numbergu.png 3 25,322,178,363 <An option in the tab Keys\nswaps turning right\nand turning left.
+overlay.png 1 28,13,99,30 <Space bar
+overlay.png 1 156,13,202,30
+overlay.png 1 60,35,200,51 to practise alone
+overlay.png 1 53,78,86,96 Enter
+overlay.png 1 142,78,190,96
+overlay.png 1 60,99,160,116 to start the game
+overlay.png 1 26,143,89,162 Shortcuts
+overlay.png 1 158,142,190,162 @12 <OK
+overlay.png 1 158,167,202,187 @11 <Try again
+pansoono_gage_back.png 1 176,10,281,26 @11 Free games today:
+pansoono_gage_back.png 1 296,10,313,26
+pansoono_gage_back.png 1 338,10,441,26 @11 Games left:
+pansoono_gage_back.png 1 457,10,475,26
+pansoono_gage_back.png 1 525,9,602,27 No limit
+randommarkb.png 1 0,134,138,168#00000000 @20 NEW + HOT
+randommarkb.png 1 0,267,138,300#00000000 @20 BEST + HOT
+randommarks.png 1 0,81,86,103#00000000 @12 NEW + HOT
+randommarks.png 1 0,163,86,185#00000000 @12 BEST + HOT
+superroom_X.png 1 20,2,71,20#00000000 @12 Rating
+superroom_X.png 1 0,26,50,45#00000000 @12 Rating
+superroom_X.png 1 0,50,50,69#00000000 @12 Rating
+superroom_X.png 1 14,74,65,93#00000000 @12 Rating
+BOSSMAN.png 1 30,24,215,42 <Only the host
+BOSSMAN.png 1 30,42,215,62 <can choose the map.
+BtnConfirm.png 4 8,6,65,22 OK
+btn_invite.png 4 5,6,49,25 Invite
+btn_self.png 4 20,15,130,44 Practice
+btn_start.png 4 20,14,130,38 Start
+cancel_txt.png 1 0,0,318,19#00000000 Too few players: the game does not count.
+ending_back.png 1 24,28,79,43 @10 <Speed
+ending_back.png 1 24,50,79,65 @10 <Attack
+ending_back.png 1 24,72,79,87 @10 <Tetrises
+ending_back.png 1 24,94,79,109 @10 <Max combo
+ending_back.png 1 24,138,79,153 @10 <Rating
+ending_back.png 1 150,28,183,43 @10 LPM
+ending_back.png 1 150,50,183,65 @10 LPM
+ending_back.png 1 160,72,183,131
+ending_back.png 1 160,138,183,153
+ending_superroom.png 1 11,2,175,23#00000000 @10.5 <Rating jackpot: normal
+ending_superroom.png 1 11,29,84,50#00000000 @10.5 <Rating jackpot
+ending_superroom.png 1 11,56,84,77#00000000 @10.5 <Rating jackpot
+ending_superroom.png 1 11,83,84,104#00000000 @10.5 <Rating jackpot
+ending_superroom.png 1 129,29,200,50#00000000
+ending_superroom.png 1 129,56,200,77#00000000
+ending_superroom.png 1 111,83,200,104#00000000
+endingL_back.png 1x4 41,72,81,96 @12 Rank
+endingL_back.png 1x4 84,72,226,96 @12 Nickname
+endingL_back.png 1x4 229,72,281,96 @12 Grade
+endingL_back.png 1x4 284,72,463,96 @12 Rating
+endingL_back.png 1x4 466,72,511,96 @12 Speed|Speed|Speed|Done
+endingL_back.png 1x4 514,66,568,100 @12 Lines\nsent|Blocks\ncleared|Lines\ncleared|Skips
+endingL_back.png 1 571,72,610,96 @12 Attack
+endingL_back.png 1 613,66,651,100 @12 Max\ncombo
+endingL_back.png 1 571,494,651,518 @12 Result
+endingL_back.png 1 571,916,651,940 @12 Time
+endingL_back.png 1 571,1338,651,1362 @12 Time
+endingL_back_missionback.png 1 190,24,240,56
+happyc_back.png 1 8,3,60,16- Cubes
+ITEM_title.png 1x5 34,12,92,35> @13 Items|No items|Race||Painting
+ITEM_title.png 1 24,147,92,170> @13 Survival
+itemlist.png 1x24 31,11,91,27< @10 <Plus|Plus 2|Bomb|Speed up|Dark|Eraser|Twist|Change
+|Reverse|Blind|Minus|Minus 2|Mirror|Cut|10 tons|Drop|Power|Clear|Slow|Shield|Dispel|Boost|Triple|
+itemlist.png 1x24 91,11,219,27> @10 <adds one line|adds two lines|bomb in the next block
+|makes it faster|hides their field|removes item blocks|shakes the field
+|swaps fields|swaps left and right|hides their Next|removes one line
+|removes two lines|sends an item back|cuts off the top|pushes to the sides
+|pushes down|pushes to the right|cleans the field|makes it slower
+|stops an item|ends an item's effect|makes an item stronger|item for the whole team|
+itemlist.png 1 29,900,219,916< @10 <~: use any item   T: drop the item
+itemlist.png 1 29,916,219,933< @10 <Tab: change the order of the items
+keysetting_back.png 1 48,18,200,34 <Reverse rotation
+keysetting_back.png 1 16,49,120,62- <Keypad
+keysetting_back.png 1 60,76,82,92> <type
+keysetting_back.png 1 117,76,139,92> <type
+keysetting_back.png 1 176,76,198,92> <type
+mapselect_back.png 1 77,3,132,25 Map
+maplist.png 1x54 0,0,90,20#00000000 @11 No map|Random (all)|Random (new)|Random (hot)|Stairs
+|Sailing boat|Rudolph|V|Gift box|Santa Claus|Apartments|Risky needle|Stocking|Sawtooth|3 seconds
+|Little arrow|Pop the lid|Back-to-back|Three squares|New arrow|One by one|Heaven's stairs|Combo maker
+|Halfway|Once more|Arrow|T-spin|T-triple combo|Butterfly|Low T-spin|Rainbow cake|Star turtle|Red pig
+|I love you|Bull market|Clap|Slime|I am robot|Octopus|Ghost|Car|Telephone|Zombie finger|Tree frog
+|Tangram|Cocoa|Crown|Saturn|Triforce|Blue puffer|Jalapeno|Golden fox|T's temptation|T triple
+maplist_item_.png 1x54 0,0,90,20#00000000 @11 No map|Random (all)|Random (new)|Random (hot)|Turtle
+|Planing|Lucky bag|Triple hurdle|Birthday cake|Traffic light|Alcohol|Old pattern|Tree|Detonator
+|Money money|Voodoo doll|Blitz|Cupboard|Free fall|Snapshot|I-spin|Reverse T triple|Zigzag
+|Beyond greed|Bombs! Plus|Bomb X|10-ton head|Steep stairs|Mirror room|Grumpy goldfish|Squares
+|Toadstool|Red wine|Magma|Pot luck|Wicked fruit|Musketeers|Matches|Watermelon|Item tree|Itemchu
+|End and end|Space fighter|Ghost herring|Egypt's treasure|Hey, humans|Dragonfly|Sword and shield
+|Cobra|Item maze|Blue eagle|Pyramid|Golden lamp|D's table
+pansoono_popback.png 2 21,66,106,86 <Games today:
+pansoono_popback_text.png 1 8,2,170,40#00000000 @12 After 30 games in a day\nyou win a prize!
+pansoono_popback_text.png 1 8,47,170,85#00000000 @12 With a pass you play\nas much as you like!
+pansoono_popback_text.png 1 8,92,170,130#00000000 @12 After the 30 free games\nyour pass is used.
+pansoono_popback_text.png 1 8,137,170,175#00000000 @12 Your pass is in use.
+pansoono_popback_text.png 1 8,182,176,225#00000000 @12 After 50 games in a day\nyou get a pass for a day.
+pop_back_option.png 1 41,22,93,40 <Music
+pop_back_option.png 1 41,52,93,70 <Sounds
+pop_back_option.png 1 41,88,150,106 <Ghost piece
+pop_method.png 1 80,22,165,52 <Controls
+pop_method.png 1 114,77,197,95 <Move
+pop_method.png 1 114,108,197,126 <Turn right
+pop_method.png 1 114,139,197,157 <Turn left
+pop_method.png 1 114,170,197,188 <Soft drop
+pop_method.png 1 114,201,197,219 <Hard drop
+pop_method.png 1 114,231,197,249 <Hold
+pop_method.png 1 114,262,197,280 <Ghost on/off
+pop_method.png 1 308,22,395,52 <Items
+pop_method.png 1 269,96,424,115 <Use on this player
+pop_method.png 1 269,156,424,175 <Use on the player there
+pop_method.png 1 330,197,424,215 @12 <Use any item
+pop_method.png 1 330,231,424,249 <Drop the item
+pop_method.png 1 330,265,424,283 <Change order
+popup.png 1 253,6,326,24 Congratulations!
+PopupNotice1.png 1 16,9,200,26 <Notice
+result_shutdown.png 1 46,12,360,34 <By law the game closes at 00:00.
+roommode.png 1x3 10,5,90,28 Normal room|Plus room|Super room
+speed_back.png 1 65,7,137,31 Game speed
+speed_backyou.png 1 66,7,138,31 Game speed
+sub_spectating.png 1 8,9,64,35 Watching
+sub_stand?by.png 1 9,9,62,35 Waiting
+tap_keysetting.png 8 4,7,52,27 @12 Keys
+tap_map.png 8 4,7,52,27 @12 Maps
+tap_myinfor.png 8 4,7,52,27 @12 Stats
+tap_option.png 8 4,7,52,27 @12 Options
+tap_tip.png 8 4,7,52,27 @12 Tips
+TET_btn_personal.png 4 2,2,47,28 Solo
+TET_noticeback.png 1 8,6,364,27 <Tetris: Season 2 is open! Have fun!
+TET_topbtn_alarm.png 4 2,3,40,17 @9 Report
+TET_topbtn_capture.png 4 2,3,40,17 @9 Photo
+TET_topbtn_option.png 4 2,3,40,17 @9 Options
+TET_underbtn_?outreservation.png 4 8,6,82,26 Leave after
+TET_underbtn_?outreservation_delete.png 4 8,6,82,26 Stay
+TET_underbtn_invite.png 4 8,6,82,26 Invite
+TET_underbtn_map.png 4 8,6,82,26 Map
+TET_underbtn_out.png 4 8,6,82,26 Leave
+TET_underbtn_spectator.png 4 8,6,82,26 Watch
+TET_underbtn_stop.png 4 8,6,82,26 Stop
+selfexeani.hsv/* 1 37,10,91,38> Practice
+plusplus.hsv/0 1 0,0,54,22#00000000 Plus+
+plusplus.hsv/1 1 0,27,54,44#00000000 Plus+
+plusplus.hsv/2 1 0,0,54,28#00000000 Plus+
+plusplus.hsv/3 1 0,0,54,36#00000000 Plus+
+result?pc?plus.hsv/0 1 0,27,50,43#00000000 Super+
+result?pc?plus.hsv/1 1 0,0,50,26#00000000 Super+
+result?pc?plus.hsv/2 1 0,0,50,34#00000000 Super+
+result?pc?plus.hsv/3 1 0,0,50,20#00000000 Super+
+super?plus.hsv/0 1 0,27,50,43#00000000 Super+
+super?plus.hsv/1 1 0,0,50,26#00000000 Super+
+super?plus.hsv/2 1 0,0,50,34#00000000 Super+
+super?plus.hsv/3 1 0,0,50,20#00000000 Super+
+result_averagespeed_bonus.hsv/0 1 5,5,33,21#00000000 Speed
+tip_text.hsv/0 1 0,0,125,71#00000000 @11 <Pieces turn clockwise\nwith the key Up\nand the other way\nwith the key Ctrl.
+tip_text.hsv/1 1 0,0,179,58#00000000 @11 <The hold key (Shift)\nputs a piece aside. You can use\nit later, when you need it.
+tip_text.hsv/2 1 0,0,159,57#00000000 @11 <The ghost piece (key G)\nshows in advance where\nthe piece will land.
+tip_text.hsv/3 1 0,0,148,58#00000000 @11 <Every 10 lines that you\nclear make the game\none level faster.
+tip_text.hsv/4 1 0,0,148,41#00000000 @11 <There are about 50 maps\nwith and without items.
+tip_text.hsv/5 1 0,0,143,60#00000000 @11 <With a T-spin\nyou get\nmore points.
+tip_text.hsv/6 1 0,0,154,78#00000000 @11 <Two Tetrises or T-spins\nin a row give a\nback-to-back bonus:\nan extra attack.
+tip_text.hsv/7 1 0,0,140,58#00000000 @11 <When you win a game\nyou win rating, when you\nlose you lose rating.
+tip_text.hsv/8 1 0,0,153,64#00000000 @11 <To use an item on a\nplayer, press the number\nof that player.
+tip_text.hsv/9 1 0,0,158,60#00000000 @11 <Items are used one after\nthe other: the first one\nin the row goes first.
+tip_text.hsv/10 1 0,0,166,60#00000000 @11 <The key ~ uses the next item\nby itself on the right player:\nto attack or to defend.
+tip_text.hsv/11 1 0,0,174,42#00000000 @11 <The key Tab changes\nthe order of your items.
+tip_text.hsv/12 1 0,0,181,60#00000000 @11 <Marathon: score\nas many points\nas you can.
+tip_text.hsv/13 1 0,0,168,60#00000000 @11 <In Marathon every 10 lines\nthat you clear\nmake the game faster.
+tip_text.hsv/14 1 0,0,137,62#00000000 @11 <Ultra: score as many\npoints as you can\nin two minutes.
+tip_text.hsv/15 1 0,0,114,61#00000000 @11 <In Ultra the speed\nis always that\nof level 1.
+tip_text.hsv/16 1 0,0,170,60#00000000 @11 <40 lines: clear\n40 lines as fast\nas you can.
+tip_text.hsv/17 1 0,0,159,78#00000000 @11 <In 40 lines you choose\nthe speed before\nthe game. It does not\nchange after that.
+tip_text.hsv/18 1 0,0,148,60#00000000 @11 <With a T-spin\nyou get\nmore points.
+tip_text.hsv/19 1 0,0,138,60#00000000 @11 <Two Tetrises or\nT-spins in a row give\n50% more points.
+tip_text.hsv/20 1 0,0,132,42#00000000 @11 <The key Esc\npauses the game.
+tip_text.hsv/21 1 0,0,152,43#00000000 @11 <Items are used by\nthemselves (key ~: stop).
+tip_text.hsv/22 1 0,0,126,60#00000000 @11 <In the options you\nchoose which way\nthe pieces turn.
+tip_text.hsv/23 1 0,0,148,41#00000000 @11 <There are about 50 maps\nwith and without items.
+tip_text.hsv/24 1 0,0,179,62#00000000 @11 <The first player\nwho fills the grey shape\nexactly wins.
+tip_text.hsv/25 1 0,0,152,60#00000000 @11 <If you do not want\na piece, skip it\nwith the key Shift.
+tip_text.hsv/26 1 0,0,147,43#00000000 @11 <A game of Painting takes\nthree minutes at most.
+tip_text.hsv/27 1 0,0,200,61#00000000 @11 <To keep the match you have\nand wait for the end of the game\npress Stop (or F1).
+
+[Tet4/Images/remode]
+R_endingback.png 1 24,98,79,114 @10 <Speed
+R_endingback.png 1 24,121,79,136 @10 <Rating
+R_endingback.png 1 150,98,183,114 @10 LPM
+R_endingback.png 1 160,121,183,136
+R_gaugeback.png 1 12,20,92,44- My place
+R_my_number.png 1 3,2,16,15 @8 Me
+Remode_tip.png 1 97,16,180,39+ @15 Race mode
+Remode_tip.png 1 20,48,118,67< <Clear all star blocks
+Remode_tip.png 1 141,48,190,67>
+Remode_tip.png 1 20,67,205,85 <on your field before the others
+Remode_tip.png 1 20,85,205,103 <do, and you win.
+Remode_tip.png 1 85,134,180,157+ @15 Survival mode
+Remode_tip.png 1 18,167,205,185 <The lines rise faster and faster:
+Remode_tip.png 1 18,185,205,203 <clear them and stay alive longer
+Remode_tip.png 1 18,203,205,221 <than the others to win.
+Remode_maplist.png 1x74 0,0,100,20#00000000 @11 Random (all)|Random (easy)|Random (normal)|Random (hard)
+|Capture the flag|Low four|Low double wall|Low two|Low three|Low single wall|Noodle bowl|Squares|Hats off
+|Octopus|Door|Star frog|Starland stairs|Fish bone|Clap|Star tower|Three stars|OTL|Two lanes|Zigzag
+|Cocktail glass|Triforce|4-storey house|Staggering|Cliff|Four stars|High four|High double wall|High two
+|High three|Double button|Prince of Starland|Vico green|Washboard|Three boxes|Trident|Star lines|Star bidet
+|Apartments|A cup of coffee|Crab returns|Big star|Targeting|Twelve stars|Five stars|Headphones|Skyscraper
+|Fill the corner|Take the base|Squeeze in|Chopsticks|Four cross|High single wall|Two cross|Love love
+|Mong mong mong|Morph centipede|Star candy|Crunchy|Trident (big)|Three cross|Star maze|Eiffel Tower
+|Go go go!|Crash landing|Line up|Tetris|Two-two stars|Wave|Every other star
+Remode_maplist_s.png 1x10 0,0,100,20#00000000 @11 Random (all)|Pattern A|Pattern B|Pattern C|Pattern D
+|Pattern E|Pattern F|Pattern G|Pattern H|Pattern I
+r_ani_mylist.hsv/0 1 0,0,47,31#00000000 1st
+r_ani_mylist.hsv/1 1 0,0,53,32#00000000 2nd
+r_ani_mylist.hsv/2 1 0,0,54,32#00000000 3rd
+r_ani_mylist.hsv/3 1 0,0,54,32#00000000 4th
+r_ani_mylist.hsv/4 1 0,0,53,31#00000000 5th
+r_ani_mylist.hsv/5 1 0,0,54,32#00000000 Last
+
+[Tet4/Images/shadowmode]
+ending_back_sha.png 1 24,33,79,49 @10 <Match
+ending_back_sha.png 1 24,55,79,71 @10 <Time
+ending_back_sha.png 1 150,55,183,71 @10 m:s
+ending_back_sha.png 1 160,77,183,93
+sha_btn_gameend.png 4 12,13,67,35< Stop
+sha_btnnoti.png 2 0,0,99,41#00000000 @10 Works from a\nmatch of 80%.|Click it to stop\nwith the match\nyou have now.
+maplist_shadow.png 1x44 0,0,100,20#00000000 @11 Random (all)|Random (easy)|Random (normal)|Random (hard)
+|Sweet potato|Treble clef|Campfire|Water drop|Mittens|Candle|Excalibur|Chair|Tetris|Heart|Hot dog
+|Mobile phone|Arrow|Dog house|Whale's dream|Butterfly|Romantic cat|Snowman|Run, run!|Lizard|Red cherry
+|Banana|White rabbit|Fish waffle|Gift box|Ice cream|Smiling Santa|One sheep|Electric guitar|Kangaroo rat
+|Cobra|Tree|Tulip|Pink monkey|Emperor|Evil dinosaur|Skate|Traffic light|Orange|A cup of coffee
+
+[Tet4/Images/Single]
+btn_ok.png 4 15,6,54,27 OK
+btn_rechallenge.png 4 11,9,60,28> @14 Again
+congratul.png 1 22,178,180,197 Enjoy the PC room bonus!
+gametip.png 1 77,48,146,69- <Shift or C
+gametip.png 1 77,77,318,113 <Puts the falling piece aside,\nso that you can use it later.
+gametip.png 1 75,129,138,152<- <The T-spin
+gametip.png 1 77,157,318,225 <A T piece is turned into a gap where\nit could not simply fall.\nEvery T-spin gives extra points\nand a line bonus.
+modesele_memo.png 1x3 15,1,138,53#00000000 <Score as much\nas you can up to\nlevel 15.|Clear 40 lines\nas fast\nas you can.
+|Score as much\nas you can\nin two minutes.
+pop_back_mylist.png 1 32,1,94,18 Record
+pop_back_mylist.png 1 99,1,190,18 Date
+score_back.png 1 66,4,150,22- Best record
+score_back.png 1 5,103,53,122- My rank
+sg_BACK.png 1 280,10,690,30 Single Mode: beat your own record today!
+sg_btn_start.png 4 28,14,122,48 Start
+sg_endingpop_jum.png 1 0,0,12,12#00000000 p
+sg_endingpopback.png 1 118,55,180,76 Result
+sg_endingpopback.png 1 20,121,173,139 @12 <Rank
+sg_endingpopback.png 1 20,151,173,169 @12 <Top                                       %
+sg_jum.png 1 0,0,11,12#00000000 p
+sg_mode_name.png 1x3 15,11,82,38 @14 Marathon|40 lines|Ultra
+sg_modeselec_speedback.png 1 68,2,131,22 Game speed
+sg_pansoono_gage_back.png 1 14,10,195,28 Practise at your own pace!
+sg_start_40line.png 8 20,6,98,29 40 lines
+sg_start_maraton.png 8 20,6,98,29 Marathon
+sg_start_woultra.png 8 20,6,98,29 Ultra
+sg_ul_pop.png 1 18,20,117,38 <Games played:
+sg_ul_pop.png 1 163,20,182,38
+sg_ul_pop.png 1 17,39,183,71 @11 Opens after 500 games\n(multiplayer and single).
+ef_endingpop.hsv/[02-6] 1 0,0,98,33#00000000 New record
+ef_endingpop.hsv/[02-6] 1 98,0,139,33#00000000 set!
+ef_endingpop.hsv/1 1 0,0,98,33#00000000 The record
+ef_endingpop.hsv/1 1 98,0,139,33#00000000 stands
+ef_endingpop.hsv/7 1 0,0,42,25#00000000 set!
+ef_endingpop.hsv/8 1 0,0,39,31#00000000 stands
+
+[Tet4/Images/levelup]
+level_notice_popup.png 1 20,8,120,26 <Notice
+level_notice_popup.png 1 225,53,290,69 @12 <'s grade
+level_notice_popup.png 1 104,73,290,89 @12 <does not fit this arena,
+level_notice_popup.png 1 104,93,290,110 @12 <so your rating did not change.
+level_notice_popup.png 1 141,128,290,145 @12 <is the arena for your grade.
+levelup_gage_txt.png 1 44,0,70,11#00000000 @10 in
+levelup_gage_txt.png 1 99,0,163,11#00000000 @10 <points.
+levelup_gage_txt_God.png 1 0,0,64,11#00000000 @10 <Almighty:
+levelup_gage_txt_God.png 1 101,0,140,11#00000000 @10 <points.
+levelup_level_txt.png 1x25 0,0,79,25#00000000 @15 Citizen 1|Citizen 2|Citizen 3|Skilled 1|Skilled 2|Skilled 3
+|Expert 1|Expert 2|Expert 3|Hero 1|Hero 2|Hero 3|Master 1|Master 2|Master 3|Titan 1|Titan 2|Titan 3
+|Overlord|Emperor|Demon|God 1|God 2|God 3|Almighty
+levelup_level_txt_back.png 1 90,0,278,20#00000000 <reached! Congratulations!!!
+
+[Tet4/Shop/ItemShop]
+Shop_Bg.png 1 133,57,190,92 Shop
+Shop_Bg.png 1 895,147,960,163 Happy Cube
+Shop_Bg.png 1 681,181,723,197 <Hancoin:
+Shop_Bg.png 1 681,217,715,233 <Mission:
+Shop_Btn_HappyCube.png 4 20,6,84,22 Happy Cube
+Shop_coupon_back.png 1 8,4,200,21 <* Got an online coupon?
+Shop_coupon_back.png 1 8,23,200,40 <* Got a paper coupon?
+Shop_coupon_regist_btn.png 4 21,1,88,15 Register it
+Shop_coupon_use_btn.png 4 21,1,88,15 Use it
+Shop_ItemElem_MissionIcon.png 2 3,2,29,14 Mission
+Shop_MyInfo_Btn_Mission.PNG 4 6,2,57,15 Missions
+Shop_MyInfo_Btn_RefillHancoin.PNG 4 4,2,39,15 Refill
+Shop_TabBtn_Emblem.png 8 6,8,85,25 Titles/emblems
+Shop_TabBtn_SkillItem.png 8 6,8,85,25 Items
+Shop_TabBtn_SponsorItem.png 8 6,8,85,25 Sponsors
+Shop_TabBtn_TicketItem.png 8 6,8,85,25 Passes
+
+[Tet4/Shop/Frame]
+Frame_Btn_ExitMyItem.png 4 9,11,104,32 Leave my items
+Frame_Btn_ExitShop.png 4 11,11,98,32 Leave the shop
+Frame_Btn_Help_HappyCube.png 4 19,3,63,19 Cubes
+Frame_Btn_Help_Season2.png 4 6,3,101,19 Season 2 news
+Frame_Btn_MyItem.png 4 14,13,89,38 My items
+Frame_Btn_Shop.png 4 30,13,78,40 Shop
+
+[Tet4/Shop/NewGiftAlarm]
+NewGiftAlarm_Btn_Close.png 4 18,6,54,22 Close
+NewGiftAlarm_Bg.png 1 40,54,99,70 You have
+NewGiftAlarm_Bg.png 1 123,54,165,70 <new
+NewGiftAlarm_Bg.png 1 30,71,175,88 gifts in the box.
+NewGiftAlarm_Btn_GiftBox.png 4 8,5,65,24 Gift box
+
+[Tet4/Shop/Dialog]
+Popup_Btn_Cancel.png 4 18,6,56,22 Cancel
+Popup_Billing_Title.png 1x3 12,6,122,27 <Refill Hancoin|Club: payment|Club: payment
+Popup_Btn_Ok.png 4 15,6,58,23 OK
+Popup_HappyCube_Btn_BuyHammer.png 4 6,2,52,18 Buy
+Popup_HappyCube_Btn_Open.png 4 10,11,104,34 Open a cube
+Popup_HappyCube_Btn_OpenAgain.png 4 10,6,104,28 Open another
+Popup_HappyCube_Btn_ResultClose.png 4 14,6,60,28 Close
+Popup_HappyCube_CheckMyItemMsg.png 1 0,0,275,17#00000000- You find it in My items > Gift box.
+Popup_HappyCube_GetItemMsg.png 1 0,0,208,26#00000000- is your new item!
+Popup_HappyCube_Info.png 1 13,8,150,26 <My Happy Cubes
+Popup_HappyCube_Info.png 1 44,49,365,75 <Open the Happy Cubes you collected!
+Popup_HappyCube_Info.png 1 44,75,365,94 <They hold all kinds of items for Tetris.
+Popup_HappyCube_Info.png 1 80,357,201,376 <Happy Cubes:
+Popup_HappyCube_Info.png 1 80,377,201,396 <Hammers:
+Popup_HappyCube_InfoMsg.png 1 25,11,331,30 Useful items for the game are hidden inside!
+Popup_HappyCube_InfoMsg.png 1 50,31,300,47 Keep this window open until the cube breaks!
+Popup_HappyCube_Open.png 1 13,8,150,26 <Open a Happy Cube
+Popup_HappyCube_OpenMessage.png 1 14,12,208,42- Click the Happy Cube!
+Popup_HappyCube_OpenMessage.png 1 22,75,200,101- Click the Happy Cube!
+Popup_HappyCube_Result.png 1 13,8,150,26 <Congratulations!
+Popup_Message_Bg.png 1 13,6,120,26 <Notice
+
+[Tet4/Shop/BuyWnd]
+AutoPayInfo_Bg.png 1 14,8,130,27 <Join the club
+AutoPayInfo_Btn_Join.png 4 8,3,68,21 Join
+AutoPayInfo_Btn_RewardDetail.png 4 3,3,55,17 Refunds
+AutoPayInfo_Btn_Upgrade.png 4 8,3,68,21 Change
+AutoPayInfo_Notice_Reward.png 1 12,0,310,12 <* When you join the club, your items with
+AutoPayInfo_Notice_Reward.png 1 18,12,310,24 <the same benefits end and are refunded.
+AutoPayInfo_Panel_Bottom.png 1 21,4,160,20 <Discount in the first month
+AutoPayInfo_Panel_RewardHelp.png 1 7,6,200,23 <What are refunds?
+AutoPayInfo_Panel_RewardHelp.png 1 8,36,318,53 @11 <* Only for products paid automatically, like the club.
+AutoPayInfo_Panel_RewardHelp.png 1 12,62,200,78 <1. The same benefits
+AutoPayInfo_Panel_RewardHelp.png 1 12,79,316,137 @11 <If the new product has the benefits of one you still\nuse, the days left are taken off its price.\nThis is for the first month only: after it\nyou pay the normal price.
+AutoPayInfo_Panel_RewardHelp.png 1 12,149,200,165 <2. Credit
+AutoPayInfo_Panel_RewardHelp.png 1 12,166,316,237 @11 <If an error keeps you from using a product\nthat is paid automatically, you get those days\nback as credit.\nThe credit is used up first when you\nbuy or pay the next time.
+AutoPayInfo_Panel_RewardList.png 1 7,6,200,23 <Refunds
+AutoPayInfo_Panel_Top.png 1 121,38,138,55
+AutoPayInfo_Panel_Top.png 1 170,38,260,55 <won a month
+AutoPayInfo_RewardDetail_Bottom.png 1 11,5,71,20 <2. Credit:
+AutoPayInfo_RewardDetail_Top.png 1 11,11,140,27 <1. Same benefits:
+AutoPayInfo_RewardDetail_Top.png 1 11,28,254,44 <These items end when you join:
+AutoPayPrice_Bg.png 1 14,8,150,27 <Check the payment
+AutoPayPrice_Panel_Bottom.png 1 34,4,100,21 <Refund
+AutoPayPrice_Panel_Bottom.png 1 268,4,288,21 @10 won
+AutoPayPrice_Panel_Bottom.png 1 34,43,116,60 <Pay today:
+AutoPayPrice_Panel_Bottom.png 1 268,43,288,60 @10 won
+AutoPayPrice_Panel_Bottom.png 1 23,78,310,94 @11 <This product cannot be returned.
+AutoPayPrice_Panel_Bottom.png 1 23,94,310,141 @11 <Unless you cancel it, you pay every 30 days\nby the means you registered now.\nCancel it in My items > Club.
+AutoPayPrice_Panel_Bottom.png 1 21,141,310,173 @11 <By law, players under 16 cannot use it\nbetween 00:00 and 06:00.
+AutoPayPrice_Panel_Bottom.png 1 34,187,120,204 <Next payment
+AutoPayPrice_Panel_Bottom.png 1 268,187,288,204 @10 won
+AutoPayPrice_Panel_Bottom.png 1 43,216,260,233 <I agree to automatic payment.
+AutoPayPrice_Panel_Discount.png 1 34,4,100,20 <Coupon
+AutoPayPrice_Panel_Top.png 1 34,57,100,74 <Price
+AutoPayResult_Bg.png 1 14,8,150,27 <Welcome to the club
+AutoPayResult_Bg.png 1 72,237,126,253 <Period:
+AutoPayResult_Bg.png 1 72,255,151,271 <Next price:
+AutoPayResult_Bg.png 1 72,273,161,289 <Next payment:
+btn_ruleinfo.png 4 1,0,64,11 The rules
+BuyInfo_Bg.PNG 1 14,8,150,27 <About the item
+BuyInfo_Btn_Buy.png 4 8,3,68,21 Buy
+BuyInfo_Total_Panel.png 1 19,23,75,40 <Price:
+Common_Btn_Cancel.png 4 8,3,68,21 Back
+Common_Btn_CouponList.png 4 3,3,55,17 Coupons
+Common_Btn_MyItem.png 4 8,3,68,21 My items
+Common_Btn_Ok.png 4 8,3,68,21 OK
+Common_Btn_OkPanel.png 4 8,2,55,18 OK
+Common_Btn_Pay.png 4 32,3,68,21 <Pay
+Common_Btn_Send.png 4 8,3,68,21 Give
+Common_Panel_SelectCoupon.png 1 7,6,150,23 <Choose a coupon
+Common_Price_DiscountPanel.png 1 34,14,100,31 <Total
+Common_Price_DiscountPanel.png 1 34,38,100,55 <Coupon
+PayPrice_Bg.png 1 14,8,170,27 <Check your purchase
+PayPrice_Bottom.png 1 34,12,90,29 <Price:
+PayPrice_Bottom.png 1 25,63,310,79 @11 <This item cannot be returned.
+PayPrice_Bottom.png 1 25,79,310,111 @11 <If you buy the same item again, the time adds up:\n3 days x 2 = 6 days.
+PayPrice_Bottom.png 1 25,111,310,127 @11 <The time starts as soon as you buy it.
+PayPrice_Bottom.png 1 25,127,310,158 @11 <By law, players under 16 cannot use this item\nbetween 00:00 and 06:00.
+PayResult_Bg.png 1 14,8,120,27 <Thank you!
+PayResult_Bg.png 1 80,49,255,66 You have bought the item.
+PayResult_Btn_EmblemInventory.png 4 4,3,71,21 My emblems
+PayResult_Btn_TitleInventory.png 4 4,3,71,21 My titles
+SendGift_Bg.png 1 14,8,120,27 <Give an item
+SendGift_Bottom.png 1 34,12,90,29 <Price:
+SendGift_Bottom.png 1 24,67,180,84 <Who gets the gift
+SendGift_Btn_CheckNickname.png 4 3,3,66,17 Check it
+SendGift_Btn_FriendsList.png 4 3,3,44,17 Friends
+SendGift_Panel_FriendsList.PNG 1 6,6,150,23 <Friends
+SendGift_Panel_FriendsList.PNG 1 15,38,110,54 <Nickname
+SendGift_Panel_FriendsList.PNG 1 118,38,150,54 Sex
+SendGift_Panel_FriendsList.PNG 1 160,38,195,54 Grade
+SendResult_Bg.png 1 14,8,120,27 <Sent
+SendResult_Bg.png 1 192,49,230,65 <  gets
+SendResult_Bg.png 1 90,64,245,80 the gift you sent.
+
+[Tet4/Shop/MyItem]
+MyItem_AutoPayItem_BtnIcon_FreeClub.gif 1 25,28,63,46- @14 Free
+MyItem_AutoPayItem_BtnIcon_RoyalClub.gif 1 25,28,63,46- @14 Royal
+MyItem_AutoPayItem_DetailInfo.png 1 5,0,91,13#00000000 @11 <Club:
+MyItem_AutoPayItem_DetailInfo.png 1 5,23,91,37#00000000 @11 <Next payment:
+MyItem_AutoPayItem_DetailInfo.png 1 5,47,91,59#00000000 @11 <Next price:
+MyItem_AutoPayItem_MailGuide.png 1 5,0,335,26#00000000 @11 <The bill comes by e-mail to the address you gave Hangame.\nYou can change it on Hangame's home page.
+MyItem_AutoPayItem_UpgradeGuide.png 1 5,0,373,30#00000000 @11 <If you change to the Royal Club, a part of the price of the\nFree Club is refunded: see the window for joining.
+MyItem_AutoPayItem_UpgradeGuide.png 1 5,32,373,58#00000000 @11 <The bill comes by e-mail to the address you gave Hangame.\nYou can change it on Hangame's home page.
+MyItem_AutoPayItem_Withdraw_Guide.png 1 5,0,84,13#00000000 @11 <You leave on
+MyItem_AutoPayItem_Withdraw_Guide.png 1 138,0,445,13#00000000 @11 <. Until then you can still cancel this and stay.
+MyItem_AutoPayItem_Withdraw_Guide.png 1 5,15,445,42#00000000 @11 <The bill comes by e-mail to the address you gave Hangame.\nYou can change it on Hangame's home page.
+MyItem_AutoPayItem_WithdrawInfo.png 1 5,0,95,13#00000000 @11 <Club:
+MyItem_AutoPayItem_WithdrawInfo.png 1 5,22,95,35#00000000 @11 <You leave on:
+MyItem_Bg.png 1 133,57,250,92 <My items
+MyItem_Bg.png 1 677,311,721,328 @10 Cubes
+MyItem_Bg.png 1 806,274,881,291 <Hammers:
+MyItem_Btn_CancelWithdraw.PNG 4 2,3,88,18 @11 Stay in the club
+MyItem_Btn_ChangePayMethod.png 4 2,3,88,18 @11 Payment
+MyItem_Btn_EmblemList.png 4 4,2,110,17 @11 Emblems and titles
+MyItem_Btn_FreeClubJoin.PNG 4 67,40,102,58- @14 Free
+MyItem_Btn_FreeClubJoin.PNG 4 30,94,140,112 Free Club
+MyItem_Btn_FreeClubJoin.PNG 4 25,111,164,128 @10.5 <5,500 won (30 days, auto)
+MyItem_Btn_HappyCube.png 4 6,3,75,18 Open a cube
+MyItem_Btn_Prepay.png 4 2,1,56,15 My credit
+MyItem_Btn_ReserveWithdraw.PNG 4 2,3,88,18 @11 Leave the club
+MyItem_Btn_RoyalClubJoin.PNG 4 67,40,102,58- @14 Royal
+MyItem_Btn_RoyalClubJoin.PNG 4 30,94,140,112 Royal Club
+MyItem_Btn_RoyalClubJoin.PNG 4 25,111,164,128 @10.5 <9,900 won (30 days, auto)
+MyItem_Btn_Upgrade_RoyalClub.PNG 4 10,9,100,42- Change to the\nRoyal Club
+MyItem_Btn_UseCoupon.png 4 6,3,34,18 Use
+MyItem_Btn_UseGift.png 4 6,3,34,18 Use
+MyItem_ListTitle_Coupon.png 1 100,4,180,21 Coupon
+MyItem_ListTitle_Coupon.png 1 350,4,440,21 Valid until
+MyItem_ListTitle_Coupon.png 1 510,4,550,21 Use
+MyItem_ListTitle_Gift.png 1 60,4,143,21 Item
+MyItem_ListTitle_Gift.png 1 182,4,239,21 From
+MyItem_ListTitle_Gift.png 1 283,4,343,21 Message
+MyItem_ListTitle_Gift.png 1 410,4,490,21 Valid until
+MyItem_ListTitle_Gift.png 1 518,4,558,21 Use
+MyItem_ListTitle_UsingItem.png 1 88,4,167,21 Item
+MyItem_ListTitle_UsingItem.png 1 300,4,400,21 Time or number
+MyItem_ListTitle_UsingItem.png 1 480,4,531,21 Notes
+MyItem_Msg_AutoPayItem.png 1 0,0,265,16#4AA8E5 Meet the Tetris Club: twice the fun!
+MyItem_Panel_AutoPayItemInfo.png 1 13,294,120,311 <Payments
+MyItem_Panel_AutoPayItemInfo.png 1 11,311,280,327 @11 <What you paid in the last 12 months.
+MyItem_Panel_AutoPayItemInfo.png 1 55,335,138,352 Date
+MyItem_Panel_AutoPayItemInfo.png 1 153,335,235,352 Price
+MyItem_Panel_AutoPayItemInfo.png 1 250,335,323,352 Paid by
+MyItem_Panel_AutoPayItemInfo.png 1 340,335,420,352 Club
+MyItem_Panel_AutoPayItemInfo.png 1 460,335,551,352 Period
+MyItem_Panel_NoneAutoPayList.png 1 180,45,400,63 No payments in the last 12 months.
+MyItem_Panel_Prepay.png 1 8,7,80,25 <My credit:
+MyItem_Panel_Prepay.png 1 7,26,197,57 @11 <It is used up first when you join\nthe club or pay for it.
+MyItem_TabBtn_AutoPayItemList.png 8 6,8,85,25 Club
+MyItem_TabBtn_CouponList.png 8 6,8,85,25 Coupons
+MyItem_TabBtn_GiftList.png 8 6,8,85,25 Gift box
+MyItem_TabBtn_MyItemList.png 8 6,8,85,25 My items
+
+[Tet4/Shop/Icons]
+ChangeNick.gif 1 21,28,64,52#FFA3D0+ @15 Nick
+Eraser.gif 1 26,18,62,39<- @17 <2 W
+Eraser.gif 1 26,41,52,61<- @17 <1 L
+Emblem39.gif 1 37,39,51,51
+Emblem39.gif 1 27,51,61,64 Prize
+Emblem39_S.gif 1 16,21,27,29
+Emblem39_S.gif 1 11,29,33,39 Prize
+Emblem40.gif 1 27,46,61,61 Prize
+Emblem40_S.gif 1 11,25,33,37 Prize
+Free.gif 1 25,28,63,46- @14 Free
+Free_S.gif 1 3,6,41,24#00000000- @14 Free
+Royal.gif 1 25,28,63,46- @14 Royal
+Royal_S.gif 1 3,6,41,24#00000000- @14 Royal
+Title.gif 1 8,20,79,62-= @14 10,000\nwins
+Title[034]*.gif 1 9,20,78,58>+= @12 *
+Title1[!2].gif 1 9,20,78,58>+= @12 *
+Title[25]*.gif 1 9,27,78,58>+= @12 *
+
+[Tet4/Shop/Banner]
+Banner_MyItem.PNG 1 90,20,240,48 Tetris: Season 2
+Banner_MyItem.PNG 1 20,47,307,82 The Royal Club: even richer!
+Banner_MyItem.PNG 1 18,152,88,168 @10 Plus host
+Banner_MyItem.PNG 1 87,152,163,168 @10 Unlimited hold
+Banner_MyItem.PNG 1 164,152,238,168 @10 Six next pieces
+Banner_MyItem.PNG 1 246,152,310,168 @10 Bonus TP
+Banner_MyItem.PNG 1 114,186,131,205>
+Banner_MyItem.PNG 1 163,184,302,209 @15 <9,900 won (30 days)
+Banner_MyItem.PNG 1 30,226,297,243 All the items you need in one Royal Club!
+Banner_MyItem.PNG 1 113,257,212,281 See the details
+Banner_Shop.PNG 1 80,33,245,62 Tetris: Season 2
+Banner_Shop.PNG 1 14,62,313,100 The Royal Club: even richer!
+Banner_Shop.PNG 1 24,196,91,212 @10 Plus host
+Banner_Shop.PNG 1 91,196,167,212 @10 Unlimited hold
+Banner_Shop.PNG 1 168,196,242,212 @10 Six next pieces
+Banner_Shop.PNG 1 244,196,304,212 @10 Bonus TP
+Banner_Shop.PNG 1 101,246,122,272>
+Banner_Shop.PNG 1 163,245,304,273 @15 <9,900 won (30 days)
+Banner_Shop.PNG 1 18,305,310,326 All the items you need in one Royal Club!
+Banner_Shop.PNG 1 113,347,212,371 See the details
+
+[Tet4/Shop/WithdrawDlg]
+Withdraw_Btn_No.png 4 8,3,68,21 No
+Withdraw_Btn_Ok.png 4 8,3,68,21 OK
+Withdraw_Btn_Yes.png 4 8,3,68,21 Yes
+Withdraw_CancelDlg_Bg.png 1 14,8,150,27 <Stay in the club
+Withdraw_CancelInfo_Panel.png 1 49,17,115,34 <Club:
+Withdraw_CancelInfo_Panel.png 1 49,41,115,58 <Valid until:
+Withdraw_CancelInfo_Panel.png 1 49,65,115,82 <State:
+Withdraw_ReserveDlg_Bg.png 1 14,8,150,27 <Leave the club
+Withdraw_ReserveDlg_Text.png 1 40,0,177,13#FFFFFF @11 <: if you leave it now,
+Withdraw_ReserveDlg_Text.png 1 0,15,177,30#FFFFFF @11 <is the last day with all of this:
+
+[common/images]
+_Popup_OKBtn.him 4 12,3,60,20 OK
+_Splash_ExitBtn.him 4 8,3,47,18 Cancel
+
+[Tet4/Images/happycube]
+tp_notiani.hsv/0 1 64,12,118,30< TP today
+tp_notiani.hsv/1 1 35,12,149,30< No more TP today
+tp_notiani.hsv/* 1 14,39,172,87 @11 <You can win 2,000 TP a day.\nAfter that you get\none TP for each game.
+
+[Tet4/Tet4Channel/images/Dlg/ChannelPopup/March]
+bg_LvCh_Notice*.png 1 95,38,275,74 Please note!
+bg_LvCh_Notice*.png 1 130,120,262,138 <'s new rating and grade:
+bg_LvCh_Notice*.png 1 42,166,86,182 Rating
+bg_LvCh_Notice*.png 1 42,189,86,205 Grade
+bg_LvCh_Notice*.png 1 101,229,242,246 <may play here:
+bg_LvCh_Notice.png 1 147,252,167,269 and
+bg_LvCh_Notice.png 1 274,252,300,269
+bg_LvCh_Notice2.png 1 149,252,175,269
+bg_LvCh_Notice*.png 1 38,275,330,292- @12 <There you get rating, win or lose.
+BtnClose.png 4 33,5,62,23- Close
+
+[Tet4/Tet4Channel/images/Dlg/ChannelPopup/Season2Help]
+menu_close.png 4 18,6,56,24 Close
+bg_tp.png 1 26,5,158,25 <What is TP?
+bg_tp.png 1 205,68,605,119- Play and get rich: TP!
+bg_tp.png 1 60,166,98,182 @10 Rating
+bg_tp.png 1 111,166,137,182 @9 Speed
+bg_tp.png 1 141,164,168,184 @9 Sent
+bg_tp.png 1 177,164,201,184 @8 Most\ncombo
+bg_tp.png 1 170,191,206,204 @8 999 left
+bg_tp.png 1 235,199,260,209 @8 PC+
+bg_tp.png 1 50,323,99,338 @11 Cubes
+bg_tp.png 1 281,192,368,242 <The results show\nthe TP that you\nwon in the game.
+bg_tp.png 1 281,331,380,396 <The room shows\nthe TP that you won\ntoday and all TP\nthat you have.
+bg_tp.png 1 422,164,560,181 <What is TP?
+bg_tp.png 1 422,183,750,200 <Tetris points: win them in games and buy items with them.
+bg_tp.png 1 422,216,560,232 <How to get TP
+bg_tp.png 1 422,234,455,250< @11 <Basic:
+bg_tp.png 1 466,234,760,250 <by your place at the end of a game
+bg_tp.png 1 422,251,464,267< @11 <Bonus:
+bg_tp.png 1 466,251,760,267 <as a plus host, as a super host or in a PC room
+bg_tp.png 1 422,284,560,300 <How to use TP
+bg_tp.png 1 422,303,760,319 <Buy items for TP in the shop, or use them in events.
+bg_tp.png 1 422,320,760,337 @11 <[For TP] hold, next, host passes, emblems, titles, hammers
+bg_happycube.png 1 26,5,200,25 <What are Happy Cubes?
+bg_happycube.png 1 180,68,640,119- An exciting present: Happy Cubes!
+bg_happycube.png 1 58,159,320,184 <How to win a cube
+bg_happycube.png 1 215,192,345,258 @11 <When a Happy Cube\nappears, clear its line\nand another one at once.\n(One line is not enough.)
+bg_happycube.png 1 215,272,345,323 @11 <In Painting, put all blocks\nof the cube into\nthe grey shape.
+bg_happycube.png 1 372,159,560,184 <How to open a cube
+bg_happycube.png 1 576,186,729,217 @11 You need a hammer: buy one\nin the shop for TP.
+bg_happycube.png 1 393,255,475,271 @11 <Grade: Titan 1
+bg_happycube.png 1 428,300,470,316 Cubes
+bg_happycube.png 1 397,325,430,340 @9 Mission
+bg_happycube.png 1 437,325,472,340 @9 Emblem
+bg_happycube.png 1 480,325,512,340 @9 Title
+bg_happycube.png 1 397,361,500,396 <Click your cubes\nin the lobby.
+bg_happycube.png 1 581,361,745,396 <Open them with a hammer\nand win items for the game.
+
+[Tet4/Tet4Channel/images/Dlg/ChannelPopup/Queen]
+PopupAlertBG01.png 1 14,7,60,26 <Notice
+
+[Tet4/Tet4Channel/images/Event]
+0116_Popup*.png 1 14,7,60,26 <Notice
+0116_Popup*.png 1 139,60,154,76
+0116_Popup*.png 1 44,80,135,95 @12 You have lost
+0116_Popup*.png 1 163,80,262,95 @12 <points of rating.
+0116_Popup_plus.png 1 40,131,194,164< @12 <Do you miss them?\nAn item "Rating plus"
+0116_Popup_plus.png 1 40,164,179,181< @12 <brings some back.
+0116_Popup_x2.png 1 40,131,188,164< @11 <The item "Rating plus 200"\nbrings you
+0116_Popup_x2.png 1 40,164,179,181< @11 <200 points.
+btn200.png 4 8,6,104,23 @12 Rating +200
+btn200.png 4 8,23,104,39 @11 See the item
+btn400.png 4 8,6,104,23 @12 Rating +400
+btn400.png 4 8,23,104,39 @11 See the item
+0106_Btnitemshow.png 4 14,9,96,26 See the items
+
+[Tet4/Tet4Channel/images/Event/0224_tpack]
+0224tpack_topbtn.png 4 24,3,82,18 @10 PC super pack

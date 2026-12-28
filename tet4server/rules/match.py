@@ -80,8 +80,13 @@ class Match:
 
     @property
     def void(self) -> bool:
-        """It ended before it really began."""
-        return self.seconds < SHORTEST_GAME
+        """It ended before it really began, or the client's own rule for teams: together they
+        must clear more lines than there are players, or a block of the race."""
+        known = [figures for figures in self.out.values() if figures]
+        return self.seconds < SHORTEST_GAME or (
+            0 not in self.teams.values()
+            and sum(figures.lines for figures in known) <= len(self.teams)
+            and not (self.mode is Mode.RACE and any(figures.cleared for figures in known)))
 
     def places(self) -> dict:
         """Everyone's place, the winner first. Those still playing are ahead of those out,

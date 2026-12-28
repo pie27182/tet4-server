@@ -30,6 +30,8 @@ tet4server/
     views.py        what the players see of the server's state, as messages
 tools/
   client.py         the launcher
+  english.py        makes an English copy of the game, with the texts in english/
+  captions.py       and its pictures
   loadtest.py       many players at once
 ```
 
@@ -72,9 +74,24 @@ shared with the test's own players:
 | 300 | 1 | 3,600 | 1.6 ms | 4 ms | 29% of a core |
 | 1,200 | 4 | 7,300 | 2 ms | 17 ms | 17% of a core |
 
+## The English copy
+
+The server and the client always speak Korean with each other. [`english.py`](../tools/english.py)
+changes only what a copy of the client shows, so both kinds of players meet in the same rooms. None of
+the game's files is in this repository, only our texts and the places they belong to:
+
+| In [`tools/english/`](../tools/english) | |
+|---|---|
+| `windows.txt`, `shop.txt` | the texts in the XML files: the windows, by name, and the products |
+| `program.txt` | the texts inside `Tet4.exe` and its libraries, by address. One that is too long for its old place goes into a new section, `.english`, and whatever pointed to it is changed |
+| `arriving.txt` | the texts that come from the server and the names of the maps, each beside the short Korean text it replaces. The client looks them up when it draws, with `look_up.asm` |
+| `pictures.txt` | the captions in nearly 500 pictures, painted over by [`captions.py`](../tools/captions.py) |
+| `line_break.asm` | long texts break between words. The client broke them anywhere, as Korean allows |
+
 ## To change something
 
 - **A number**: `settings.py`. **A product or its price**: `goods.txt`. **A mission**: `missions.py`.
+- **An English text of the game**: its list in `tools/english/`, which explains itself.
 - **Another message**: its layout into `messages.txt`, then a function marked `@on("…")`, or a `pack`
   where the server has something to say.
 - **Another client**: if it speaks the protocol of `Tet4.exe`, nothing changes here. If it has one of its

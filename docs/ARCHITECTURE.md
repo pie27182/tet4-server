@@ -10,7 +10,8 @@ tet4server/
   server.py         options, processes, sockets
   settings.py       every number that this server decides for itself
   accounts.py       the account service, for the launcher
-  database.py       one SQLite file with a row for each player
+  friends.py        friends and whispers, also for the launcher
+  database.py       one SQLite file: a row for each player, who is where, who are friends
   upgrade.py        takes over the database of version 0.1.6 or older
   rules/
     lobby.py        Player, Room, Lobby
@@ -30,6 +31,7 @@ tet4server/
     views.py        what the players see of the server's state, as messages
 tools/
   client.py         the launcher
+  friends.py        and its part in friends and whispers; mailbox.asm is a small program for Wine
   english.py        makes an English copy of the game, with the texts in english/
   captions.py       and its pictures
   loadtest.py       many players at once
@@ -59,7 +61,8 @@ def wear(player: Client, request) -> None:
 ## Processes
 
 A channel is a process with one event loop and nothing shared but the database. The first one also
-has the directory and the account service. Handlers never wait, so none sees another's work half
+has the directory, the account service and, on the same port, a line to every launcher: there it looks
+in the database where the friends are, whichever channel that is. Handlers never wait, so none sees another's work half
 done. Only the hashing of passwords, slow on purpose, runs in threads.
 
 Every five seconds a channel calls the roll: players who have logged in to another channel are let go,

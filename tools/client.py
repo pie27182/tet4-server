@@ -2,10 +2,11 @@
 """Tet4 Launcher: logs in to a Tet4 server and starts your copy of the original game.
 
 It needs the folder of the original Hangame Tetris 1.3.4, in which it writes only the file with
-your keys; english.py makes an English copy of it. The settings are in %LOCALAPPDATA%\\Tet4 on
-Windows and in ~/.local/share/tet4 elsewhere.
+your keys and those of friends.py; english.py makes an English copy of it. The settings are in
+%LOCALAPPDATA%\\Tet4 on Windows and in ~/.local/share/tet4 elsewhere.
 """
 import argparse
+import asyncio
 import getpass
 import hashlib
 import json
@@ -34,6 +35,7 @@ if WINDOWS:
     FOLDER = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "Tet4"
 else:
     FOLDER = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "tet4"
+WINE = {"WINEDEBUG": "-all", **os.environ, "LANG": "ko_KR.UTF-8", "LC_ALL": "ko_KR.UTF-8"}
 
 
 class LaunchError(Exception):
@@ -70,7 +72,7 @@ def start_string(server: str, account: str, ticket: str) -> str:
         f"{key}:{len(value)}={value}" for key, value in fields.items())
 
 
-def start_game(game: Path, argument: str) -> None:
+def start_game(game: Path, argument: str) -> subprocess.Popen:
     """Start the game, under Wine outside Windows. Fails if it ends at once."""
     if WINDOWS:
         command = [str(game / "Tet4.exe"), argument]
@@ -78,8 +80,7 @@ def start_game(game: Path, argument: str) -> None:
                        | subprocess.CREATE_NEW_PROCESS_GROUP)
     elif shutil.which("wine"):
         command = ["wine", "Tet4.exe", argument]
-        options = dict(start_new_session=True, env={
-            "WINEDEBUG": "-all", **os.environ, "LANG": "ko_KR.UTF-8", "LC_ALL": "ko_KR.UTF-8"})
+        options = dict(start_new_session=True, env=WINE)
     else:
         raise LaunchError("The game needs Wine here: install it first.")
     with open(FOLDER / "game.log", "ab") as log:
@@ -88,6 +89,13 @@ def start_game(game: Path, argument: str) -> None:
     time.sleep(2)
     if process.poll():
         raise LaunchError(f"The game stopped at once. Its log is {log.name}.")
+    return process
+
+
+def machine_code(listing: Path) -> bytes:
+    """The bytes on the left of a listing in assembler."""
+    return bytes.fromhex("".join(line.split()[0] for line in listing.read_text().splitlines()
+                                 if line and line[0] != ";"))
 
 
 # ---- Keys and speed -----------------------------------------------------------------------
@@ -232,8 +240,17 @@ def save(file: str, settings: dict) -> None:
     (FOLDER / file).write_text(json.dumps(settings, indent=2), "utf-8")
 
 
-def play(settings: dict, password: str, secure: bool, gender: str = "", report=print) -> None:
-    """Log in, or with a gender create the account, and start the game."""
+def play(settings: dict, password: str, secure: bool, gender: str = "", report=print,
+         started=lambda: None) -> None:
+    """Log in, or with a gender create the account, and start the game. Returns when it ends."""
+    from friends import attend
+
+    def start() -> subprocess.Popen:
+        process = start_game(game, start_string(server, name, ticket))
+        report("The game is starting. Have fun!")
+        started()
+        return process
+
     game, server, name = check_game(settings["game"]), settings["server"], settings["name"]
     save("launcher.json", settings)
     try:
@@ -246,7 +263,7 @@ def play(settings: dict, password: str, secure: bool, gender: str = "", report=p
     ticket = request_ticket(server, secure, name=name, password=password, **request)
     saved = save_password(server, name, password)
     report("Starting the game..." + ("" if saved else " (No keyring: the password is not saved.)"))
-    start_game(game, start_string(server, name, ticket))
+    asyncio.run(attend(game, start, server, secure, name, ticket))
 
 
 def console(settings: dict, given: dict, secure: bool) -> None:
@@ -266,7 +283,6 @@ def console(settings: dict, given: dict, secure: bool) -> None:
         if getpass.getpass("Password again: ") != password:
             raise LaunchError("The passwords are not the same.") from None
         play(settings, password, secure, ask("Gender, M or F", "M").upper())
-    print("Have fun!")
 
 
 # ---- The window ---------------------------------------------------------------------------
@@ -335,14 +351,14 @@ def window(settings: dict, secure: bool) -> None:
     def work(chosen: dict, password: str, gender: str) -> None:
         """In a thread."""
         try:
-            play(chosen, password, secure, gender, lambda text: tell(status.set, text))
+            play(chosen, password, secure, gender, lambda text: tell(status.set, text),
+                 lambda: tell(root.after, 3000, root.withdraw))
         except WrongPassword:
             tell(offer_account, chosen["name"], password)
         except (LaunchError, OSError) as error:
             tell(fail, str(error))
         else:
-            tell(status.set, "The game is starting. Have fun!")
-            tell(root.after, 3000, root.destroy)
+            tell(root.destroy)
 
     def translate() -> None:
         if not fields["game"].get():

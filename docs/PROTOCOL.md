@@ -49,7 +49,7 @@ Without any of them but the last the client does not get into the lobby.
 | `p139` | 1 lets another copy run beside this one |
 
 The ticket comes from the server's own account service, which only the launcher uses: port 10455,
-TLS, a line of JSON each way.
+TLS, a line of JSON each way. (With `"op": "friends"` the connection stays open: section 12.)
 
 ```
 {"op": "register", "name": "alice", "password": "…", "gender": "F"}
@@ -338,7 +338,41 @@ The code of a product is `P`, a letter, `0`, two letters, a number and a period:
 seven days of the item `T10003`. The client has names, pictures and descriptions in its
 `Tet4/Shop/Data/ShopDataList.xml`, and the prices from the server.
 
-## 12. What the client does alone
+## 12. Friends and whispers
+
+These go through Hangame's messenger, a service of its own (`CasualComm.dll`), which is gone: its
+address, `gms.hangame.com`, is fixed (0x004D4D90). But this `Tet4.exe`, the fans' build, takes a
+program on the same computer in its place (0x00659AB0 to 0x0065A2A8). Here that is the launcher
+(`tools/friends.py`), which has the rest from the server, in lines of JSON (`tet4server/friends.py`).
+
+Before the client starts, the launcher writes `social.runtime.bin` into its folder: "HSM1", the number
+of a window (u32), and 16 bytes of its choice, the session. From then on
+
+- **what the player does** comes to that window: WM_COPYDATA, `dwData` "HSM1", 597 bytes:
+  u32 what, session, char name[64], char text[513]. The window answers 1.
+  What: 1 ask to be friends, 2 remove a friend, 4 whisper `text`, 5 accept a request, 6 decline it;
+  0x63: the client has read the file whose number (u32) `text` begins with;
+- **what is new** goes into `social.response.bin`, for which the client looks every 100 ms: "HSM1",
+  session, u32 number, u32 kind, u32 size, record. A number counts once. The next record has to wait
+  until the client has read this one, and then the file has to go.
+
+| Kind | | Record |
+| ---: | --- | --- |
+| 1 | a friend, new or changed | char key[21], name[21], name[21], u8 0, char gender; at 0x44 u32 rating, char '1' online or '0'; at 0x4A u16 room (0: the lobby, above 100: Single Mode), char channel_id[31], options[16]; 0x7C bytes |
+| 2 | no friend any more | the same |
+| 3 | a whisper | char key[21], name[21], receiver's key[21] and name[21], text[4096] |
+| 4 | a player asks | char key[21], name[21], text[21], '0', gender, 21 bytes 0 |
+| 5 | not any more | the same |
+| 6 | the player has asked `name` | as 1 |
+
+The key tells friends apart. `options` are the room's: the client lets nobody follow a friend into a
+friends' room, by the 7th of them. The column 위치 shows the text that begins at the 2nd.
+
+The client asks this program for nothing else. So it cannot block a player, nor set who may whisper
+(`/r`, `/f`, `/a`), and the buttons below the list of friends stay off; and it learns of no failure,
+which therefore comes as a whisper from the other player.
+
+## 13. What the client does alone
 
 Nothing is needed from the server for:
 
@@ -358,7 +392,7 @@ Nothing is needed from the server for:
   in the start string, a developers' build, every O piece is one;
 - opening Ultra after 500 games, or with item T10006 (0x00460230).
 
-## 13. What this server leaves out
+## 14. What this server leaves out
 
 Known, and with its layouts in `messages.txt`:
 
@@ -373,5 +407,4 @@ Known, and with its layouts in `messages.txt`:
 - **Coupons**, which a page of Hangame's site took, and **operators' messages**: notices, a countdown.
 
 This client has no way to watch a room from the lobby, and no button for the speed level, whose place
-the watch mode took. Friends, whispers and blocking are not the server's: they go through Hangame's
-messenger, a service with a protocol of its own (`CasualComm.dll`).
+the watch mode took.

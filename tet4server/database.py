@@ -18,13 +18,18 @@ CREATE TABLE IF NOT EXISTS players (
     ticket TEXT, expires REAL,                          -- of the last login
     gender TEXT NOT NULL,                               -- M or F
     nickname TEXT UNIQUE,                               -- NULL until the player chose one
-    channel INTEGER,                                    -- where the player is, NULL: offline
     profile TEXT NOT NULL DEFAULT '{}',                 -- rules/profile.py, as JSON
     marathon INTEGER, forty_lines INTEGER, ultra INTEGER);  -- its best results, for the ranks
-CREATE INDEX IF NOT EXISTS online ON players (channel) WHERE channel IS NOT NULL;
 CREATE INDEX IF NOT EXISTS marathon ON players (marathon);
 CREATE INDEX IF NOT EXISTS forty_lines ON players (forty_lines);
 CREATE INDEX IF NOT EXISTS ultra ON players (ultra);
+CREATE TABLE IF NOT EXISTS places (                     -- of the players who are online
+    account TEXT PRIMARY KEY, channel INTEGER NOT NULL,
+    room INTEGER, options TEXT);                        -- NULL: in the lobby; room 0: Single Mode
+CREATE TABLE IF NOT EXISTS friends (                    -- who has asked whom, or agreed: friends
+    friend TEXT NOT NULL, account TEXT NOT NULL,        -- stand here both ways
+    PRIMARY KEY (friend, account)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS asked ON friends (account);
 CREATE TABLE IF NOT EXISTS reports (                    -- of players by players (신고)
     time REAL NOT NULL, channel INTEGER NOT NULL, reporter TEXT NOT NULL,
     reported TEXT NOT NULL, reason TEXT NOT NULL,
@@ -75,6 +80,9 @@ class Database:
     def account_of(self, nickname: str) -> str | None:
         return self._one("SELECT account FROM players WHERE nickname = ?", nickname)[0]
 
+    def nickname(self, account: str) -> str | None:
+        return self._one("SELECT nickname FROM players WHERE account = ?", account)[0]
+
     def rename(self, account: str, nickname: str) -> bool:
         """False if another player has the nickname."""
         return self._changed("UPDATE players SET nickname = ? WHERE account = ?", nickname, account)
@@ -89,25 +97,63 @@ class Database:
     # ---- who is where
 
     def arrive(self, account: str, channel: int) -> None:
-        self.db.execute("UPDATE players SET channel = ? WHERE account = ?", (channel, account))
+        self.db.execute("INSERT OR REPLACE INTO places (account, channel) VALUES (?, ?)",
+                        (account, channel))
+
+    def move(self, account: str, room: int | None = None, options: str | None = None) -> None:
+        """Into a room, or back to the lobby."""
+        self.db.execute("UPDATE places SET room = ?, options = ? WHERE account = ?",
+                        (room, options, account))
+
+    def room(self, account: str) -> int | None:
+        """None: in the lobby, or offline."""
+        return self._one("SELECT room FROM places WHERE account = ?", account)[0]
 
     def depart(self, account: str, channel: int) -> None:
         """Unless the player is in another channel by now."""
-        self.db.execute("UPDATE players SET channel = NULL WHERE account = ? AND channel = ?",
-                        (account, channel))
+        self.db.execute("DELETE FROM places WHERE account = ? AND channel = ?", (account, channel))
 
     def present(self, channel: int) -> set[str]:
         return {account for account, in self.db.execute(
-            "SELECT account FROM players WHERE channel = ?", (channel,))}
+            "SELECT account FROM places WHERE channel = ?", (channel,))}
 
     def clear(self, channel: int) -> None:
         """Nobody is there: the channel starts or stops."""
-        self.db.execute("UPDATE players SET channel = NULL WHERE channel = ?", (channel,))
+        self.db.execute("DELETE FROM places WHERE channel = ?", (channel,))
 
     def counts(self) -> dict[int, int]:
         """The players in each channel that has any."""
-        return dict(self.db.execute("SELECT channel, count(*) FROM players "
-                                    "WHERE channel IS NOT NULL GROUP BY channel"))
+        return dict(self.db.execute("SELECT channel, count(*) FROM places GROUP BY channel"))
+
+    # ---- friends
+
+    def befriend(self, account: str, friend: str) -> bool:
+        """Ask another player, or agree to being asked; whether they are friends now."""
+        self.db.execute("INSERT OR IGNORE INTO friends VALUES (?, ?)", (friend, account))
+        return self._one("SELECT count(*) FROM friends WHERE friend = ? AND account = ?",
+                         account, friend)[0] > 0
+
+    def part(self, account: str, friend: str) -> None:
+        """No friends any more, or never."""
+        self.db.execute("DELETE FROM friends WHERE (friend, account) IN (VALUES (?, ?), (?, ?))",
+                        (account, friend, friend, account))
+
+    def asked(self, account: str) -> int:
+        """How many a player has asked, or agreed to."""
+        return self._one("SELECT count(*) FROM friends WHERE account = ?", account)[0]
+
+    def friends(self, account: str) -> list[dict]:
+        """Who has asked this player, or agreed to, and where they are."""
+        found = self.db.execute("""
+            SELECT iif(EXISTS (SELECT * FROM friends AS mine WHERE mine.account = friends.friend
+                               AND mine.friend = friends.account), 'friend', 'request') AS event,
+                   players.rowid AS id, nickname AS name, gender,
+                   coalesce(json_extract(profile, '$.record.rating'), 0) AS rating,
+                   channel, room, options
+            FROM friends JOIN players USING (account) LEFT JOIN places USING (account)
+            WHERE friends.friend = ?""", (account,))
+        names = [name for name, *_ in found.description]
+        return [dict(zip(names, row)) for row in found]
 
     # ---- profiles
 

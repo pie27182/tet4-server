@@ -19,8 +19,9 @@ piece: DAS, ARR and SDF, as in h-tetra's launcher.
 **Make it English** copies your game into a folder beside it, `…-english`, translates the copy, its
 pictures too, and chooses it. The original stays as it is, and players of both meet in the same rooms.
 
-The launcher writes a single file into the game's folder, `controls.runtime.bin` with your keys. It
-remembers everything else, the password in the password store of your system.
+The launcher stays in the background until you leave the game, and brings your friends and whispers into
+it. In the game's folder it writes only `controls.runtime.bin`, your keys, and while you play the two files
+`social.*.bin`. It remembers the password in the password store of your system.
 
 ## Play on Linux
 
@@ -58,15 +59,16 @@ Use a password that you use nowhere else.
 ## What works
 
 - The lobby: players, chat, rooms, quick join, profiles, invitations, several channels, reports.
+- Friends: click a name in the list of players to add one, and you see where your friends are and can
+  join them. `/w name text` whispers to any player.
 - Rooms of two to six, alone or in teams: items, no items, race, survival and painting; maps, passwords,
   the watch mode, sending a player away.
 - Single Mode with your records and your rank among all players.
 - 내공 and the 26 grades, wins, streaks and speeds; TP, the shop with everything in it for TP, gifts,
   missions and Happy Cubes.
 
-What the original had and this server has not: arenas by grade, coupons, real money, and friends and
-whispers, for which Hangame had another server. More is in
-[`docs/PROTOCOL.md`](docs/PROTOCOL.md#13-what-this-server-leaves-out).
+What the original had and this server has not: arenas by grade, coupons and real money. More is in
+[`docs/PROTOCOL.md`](docs/PROTOCOL.md#14-what-this-server-leaves-out).
 
 ## Run a server
 

@@ -1,17 +1,19 @@
 """The server as the clients meet it: accounts, the lobby, rooms, games and the shop."""
 import asyncio
+import json
 import unittest
 from dataclasses import replace
 from unittest import mock
 
+from tet4server import friends
 from tet4server.client import channel
 from tet4server.client.codec import U32, Message, pack
 from tet4server.client.connection import read_frame
 from tet4server.client.players import FAILED
 from tet4server.rules import match
 from tet4server.rules.profile import Item, Record
-from tet4server.settings import (DAILY_POINTS, DAILY_ROOMS, DIRECTORY_PORT, FAILED_LOGINS,
-                                 LEAVE_LOSS, START_POINTS)
+from tet4server.settings import (ACCOUNTS_PORT, DAILY_POINTS, DAILY_ROOMS, DIRECTORY_PORT,
+                                 FAILED_LOGINS, LEAVE_LOSS, START_POINTS)
 
 from .support import SOCKETS, TIMEOUT, ServerTest, Socket
 
@@ -88,6 +90,77 @@ class AccountTest(ServerTest):
         newer.lobby.say("Channel_GetMemberListToS")
         members = (await newer.lobby.hear("Channel_GetMemberListToC")).members
         self.assertEqual([member.member for member in members], ["alice"])
+
+
+class FriendsTest(ServerTest):
+    async def line(self, player):
+        """What the launcher of a player keeps open: a function that says something there and one
+        that waits for the next event."""
+        ticket = self.lobby.database.new_ticket(player.account)
+        reader, writer = await asyncio.open_connection(self.host, ACCOUNTS_PORT)
+        self.addCleanup(writer.close)
+
+        def say(**request):
+            writer.write(json.dumps(request).encode() + b"\n")
+
+        async def hear():
+            while not (line := await asyncio.wait_for(reader.readline(), TIMEOUT)).strip():
+                self.assertTrue(line, "the line was closed")
+            event = json.loads(line)
+            return {key: event[key] for key in event if event[key] is not None and key != "id"}
+
+        say(op="friends", name=player.account, ticket=ticket)
+        self.assertTrue((await hear())["ok"])
+        return say, hear
+
+    async def test_friends(self):
+        with mock.patch.object(friends, "ROLL_CALL", 0.1):
+            alice, bob = await self.player("alice", gender="F"), await self.player("bobby")
+            say, hear = await self.line(alice)
+            bob_says, bob_hears = await self.line(bob)
+            say(op="add", name="bobby")
+            self.assertEqual(await hear(), dict(event="asked", name="bobby"))
+            known = dict(name="alice", gender="F", rating=0, channel=1)
+            self.assertEqual(await bob_hears(), dict(event="request", **known))
+            bob_says(op="add", name="alice")
+            self.assertEqual((await bob_hears())["event"], "no request")
+            self.assertEqual(await bob_hears(), dict(event="friend", **known))
+            self.assertEqual((await hear())["name"], "bobby")
+
+            await alice.create_room(options="R000NNN")
+            self.assertEqual(await bob_hears(),
+                             dict(event="friend", **known, room=1, options="R000NNN"))
+            alice.room.say("Room_AlterRoomToS", title="room", options="R000NNF")
+            self.assertEqual((await bob_hears())["options"], "R000NNF")
+            alice.room.say("Room_ExitRoomToS")
+            self.assertEqual(await bob_hears(), dict(event="friend", **known))
+            alice.lobby.close()
+            del known["channel"]
+            self.assertEqual(await bob_hears(), dict(event="friend", **known))
+
+            say(op="add", name="bobby")
+            self.assertEqual((await hear())["text"], "is your friend already")
+            say(op="remove", name="bobby")
+            self.assertEqual((await hear())["event"], "no friend")
+            self.assertEqual(await bob_hears(), dict(event="no friend", **known))
+
+    async def test_whispers(self):
+        alice, bob = await self.player("alice"), await self.player("bobby")
+        say, hear = await self.line(alice)
+        for request, error in ((dict(op="whisper", name="bobby", text="hi"),
+                                "cannot get whispers now"),
+                               (dict(op="add", name="carol"), "is not a player"),
+                               (dict(op="add", name="alice"), "is you")):
+            say(**request)
+            self.assertEqual(await hear(), dict(event="error", name=request["name"], text=error))
+        _, bob_hears = await self.line(bob)
+        say(op="whisper", name="bobby", text="안녕")
+        self.assertEqual(await bob_hears(), dict(event="whisper", name="alice", text="안녕"))
+        self.lobby.database.move("bobby", 0)
+        say(op="whisper", name="bobby", text="are you there?")
+        self.assertEqual((await hear())["text"], "is in Single Mode, where no whispers arrive")
+        reply = await self.account(op="friends", name="alice", ticket="A" * 32)
+        self.assertEqual(reply, dict(ok=False, error="log in again"))
 
 
 class LobbyTest(ServerTest):

@@ -403,7 +403,7 @@ Btnfriend.png 8 25,5,55,20< Friends
 comm_btn_add.png 4 5,4,66,19 Add
 comm_btn_ok.png 4 5,4,66,19 OK
 comm_btn_rejection.png 4 5,4,66,19 Decline
-comm_btn_submit.png 4 5,4,66,19 Save
+comm_btn_submit.png 4 5,4,66,19 Accept
 comm_ConnectListBg01.png 1 6,24,104,39 Name
 comm_ConnectListBg01.png 1 109,24,145,39 Place
 comm_ConnectListBg01.png 1 149,24,172,39 Sex

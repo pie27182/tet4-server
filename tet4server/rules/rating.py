@@ -15,7 +15,6 @@ GRADES = [                  # and the lowest 내공 of each
 ]
 NAMES = [name for name, _ in GRADES]
 LOWEST = [rating for _, rating in GRADES]
-HIGHEST = 299_999
 HERO, SUPERMAN, KING, DEMON, GOD = map(
     NAMES.index, ("영웅(하)", "초인(하)", "패왕", "마왕", "절대신"))
 

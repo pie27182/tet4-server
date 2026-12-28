@@ -160,7 +160,7 @@ def friend(name: str, id: int = 0, gender: str = "M", rating: int = 0, channel: 
            room: int | None = None, options: str | None = None) -> bytes:
     names, options = name.encode("cp949"), options or ""
     place = {None: "대기실", 0: "싱글"}.get(room, str(room)) if channel else ""
-    about = ((options[:1] or "\0") + place).encode("cp949").ljust(6, b"\0") + options[6:7].encode()
+    about = ((options[:1] or "\0") + place).encode("cp949")
     return struct.pack("<21s21s21sxcxxxIcxH31s16sx", str(id).encode(), names, names,
                        gender.encode(), rating, b"1" if channel else b"0",
                        101 if room == 0 else room or 0, b"TET40015A%03d" % (channel or 1), about)

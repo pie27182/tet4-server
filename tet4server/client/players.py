@@ -31,9 +31,18 @@ class ClientLobby(Lobby):
         broadcast([player.channel for player in self.players.values() if player is not but], *batch)
 
     def show(self, room: Room) -> None:
-        """A room as it is now, in everyone's list."""
-        if room.number:
-            self.tell(pack("Channel_RoomInfoToC", info=views.room(room)))
+        """A room as it is now, in everyone's list. The client lets nobody into one for friends,
+        so the host's friends see it as an open one."""
+        if not room.number:
+            return
+        self.tell(pack("Channel_RoomInfoToC", info=views.room(room)))
+        if room.friends_only:
+            friends = {row["name"] for row in self.database.friends(room.host.account)
+                       if row["event"] == "friend"}
+            info = views.room(room)
+            info["options"] = info["options"].replace("F", "N")
+            broadcast([player.channel for player in self.players.values()
+                       if player.name in friends], pack("Channel_RoomInfoToC", info=info))
 
     def close(self, room: Room) -> None:
         if self.rooms.pop(room.number, None):

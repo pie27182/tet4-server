@@ -101,7 +101,7 @@ def main() -> None:
     add = parser.add_argument
     add("--host", default="127.0.0.1")
     add("--channels", type=int, default=1, help="spread the rooms over so many")
-    add("--players", type=int, default=60, help="altogether; a channel holds 300")
+    add("--players", type=int, default=60, help="altogether; the rooms of a channel hold 600")
     add("--rate", type=float, default=2, help="pieces a second for each player")
     add("--seconds", type=float, default=20)
     add("--processes", type=int, default=max(1, (os.cpu_count() or 2) - 1))

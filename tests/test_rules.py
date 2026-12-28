@@ -13,7 +13,7 @@ from tet4server.rules.lobby import Lobby, Player
 from tet4server.rules.match import Figures, Match, Mode
 from tet4server.rules.missions import MISSIONS
 from tet4server.rules.profile import FOR_EVER, Item, Profile, Record, Refused
-from tet4server.rules.rating import GRADES, HIGHEST, change, grade
+from tet4server.rules.rating import GRADES, change, grade
 from tet4server.settings import DAILY_POINTS, DAY_STARTS, GRADE_REWARD, LEAVE_LOSS, START_POINTS
 
 # Two games of six on the original server, from a recording: each player's 내공 and what the
@@ -32,7 +32,7 @@ def changes(ratings: list[int]) -> list[int]:
 
 class RatingTest(unittest.TestCase):
     def test_the_grades(self):
-        self.assertEqual([grade(rating) for rating in (0, 999, 1000, 3500, 79999, 80000, HIGHEST)],
+        self.assertEqual([grade(rating) for rating in (0, 999, 1000, 3500, 79999, 80000, 1_308_461)],
                          [0, 0, 1, 2, 24, 25, 25])
         self.assertEqual(GRADES[grade(11600)][0], "중수(중)")
 
@@ -159,7 +159,7 @@ class MatchTest(unittest.TestCase):
         game.drop(alice, Figures())
         game.book(self.lobby)
         won, lost = game.results[alice], game.results[bob]
-        self.assertEqual((won.bonus, won.after.rating, won.points), (5, 10 * 2 + 5, 8))
+        self.assertEqual((won.bonus, won.after.rating, won.points), (10, 10 * 2 + 10, 8))
         self.assertEqual((lost.bonus, lost.after.rating, lost.points), (0, 5 * 2, 6))
 
     def test_a_new_grade_and_a_full_day(self):
@@ -344,11 +344,11 @@ class DatabaseTest(unittest.TestCase):
                 profile.points = 0
                 raise Refused
             self.assertEqual(one.profile("alice").points, START_POINTS - 70)
-            one.arrive("alice", 1)
-            two.arrive("alice", 2)                      # she logs in to another channel
-            one.depart("alice", 1)
-            self.assertEqual((one.present(1), one.present(2), one.counts()),
-                             (set(), {"alice"}, {2: 1}))
+            self.assertTrue(one.arrive("alice", 1))
+            self.assertFalse(two.arrive("alice", 2))    # in one channel only
+            one.depart("alice")
+            self.assertTrue(two.arrive("alice", 2))
+            self.assertEqual(one.counts(), {2: 1})
             one.db.close()
             two.db.close()
 

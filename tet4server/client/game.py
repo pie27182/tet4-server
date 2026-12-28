@@ -59,7 +59,8 @@ async def enter(client: Connection, lobby: ClientLobby) -> Client | None:
     player = lobby.find(request.member)
     room = player and player.admitted
     if (not room or room.number != request.room or room.full or player.room
-            or player.channel.address != client.address):
+            or player.channel.address != client.address
+            or room.number and lobby.rooms.setdefault(room.number, room) is not room):
         log.info("%s: %r may not enter room %d", client.name, request.member, request.room)
         client.send(pack("Room_EnterRoomToC", result=FAILED))
         return None

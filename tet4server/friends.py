@@ -50,6 +50,7 @@ class Friends:
         line = self.lines[account] = Line(writer)
         try:
             while True:
+                self.lines.setdefault(account, line)    # after a second login was refused
                 self.show(account)
                 try:
                     request = await asyncio.wait_for(reader.readline(), ROLL_CALL)

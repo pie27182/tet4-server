@@ -8,7 +8,7 @@ CHANNEL_PORT = 15001            # of the first channel. Each has two, for its lo
 
 # Capacity.
 MAX_CHANNELS = 99
-MAX_PLAYERS = 300               # in a channel: news of its lobby goes to every one of them
+MAX_PLAYERS = 2000              # in a channel: news of its lobby goes to every one of them
 MAX_FRAME = 1 << 16             # bytes in a message from a client: real ones have a few hundred
 MAX_BACKLOG = 1 << 20           # bytes that a client may leave unread before it is cut off
 ROLL_CALL = 5                   # seconds between looks for players who are no longer here

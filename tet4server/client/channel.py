@@ -17,7 +17,8 @@ from .players import FAILED, Client, ClientLobby, report
 BAD_TICKET, NO_NICKNAME = 1, 20005          # results of a login
 WRONG_PASSWORD = "비밀번호가 틀렸습니다."
 NO_PLACE = "게임 중이거나 빈자리가 없는 방입니다."
-# Two texts of Hangame's (10110 and 10123 in HgKor3.dll), in lines as wide as the notice.
+# Texts of Hangame's (10106, 10110 and 10123 in HgKor3.dll), in lines as wide as the notice.
+FULL = "제한인원수가 넘어서\n참여할 수 없습니다.\n다른 경기장을 이용해\n주시기 바랍니다."
 IN_USE = ("고객님의 ID가 사용중입니다.\nID도용의 우려가 있으니\n"
           "비밀번호를 확인한 후\n변경하시기 바랍니다.")
 STOPS = "현재 임시 점검관계로 곧\n서비스가 중지됩니다.\n이용에 불편을 드려서\n죄송합니다."
@@ -67,16 +68,24 @@ async def log_in(client: Connection, lobby: ClientLobby) -> Client | None:
                 client.send(pack("Channel_MakeUserIdToC", member=request.member,
                                  result=int(not nickname)))
             case "Channel_EnterChannelByUserIdToS" if nickname:
-                if len(lobby.players) >= MAX_PLAYERS and account not in lobby.players:
-                    client.send(pack("Channel_EnterChannelToC", result=FAILED))
-                    return None
-                return enter(client, lobby, account, nickname, gender)
+                error = FULL if len(lobby.players) >= MAX_PLAYERS else (
+                    None if await arrive(lobby, account) else IN_USE)
+                if not error:
+                    return enter(client, lobby, account, nickname, gender)
+                client.send(pack("Channel_BanishToC", reason=error))    # and the client ends
     return None
 
 
+async def arrive(lobby: ClientLobby, account: str) -> bool:
+    """A player is in one channel only. Who comes from another may still be leaving that."""
+    for _ in range(10):
+        if lobby.database.arrive(account, lobby.number):
+            return True
+        await asyncio.sleep(0.2)
+    return False
+
+
 def enter(client: Connection, lobby: ClientLobby, account: str, name: str, gender: str) -> Client:
-    if account in lobby.players:
-        replace(lobby.players[account])
     client.name = name
     profile = lobby.database.profile(account)
     player = Client(account, name, gender, profile, guild=profile.guild, lobby=lobby,
@@ -87,7 +96,6 @@ def enter(client: Connection, lobby: ClientLobby, account: str, name: str, gende
     client.send(views.day(player))
     lobby.tell(*views.arrival(player))
     lobby.players[account] = player
-    lobby.database.arrive(account, lobby.number)
     log.info("%s has come: %d here", name, len(lobby.players))
     return player
 
@@ -101,15 +109,9 @@ def leave(player: Client) -> None:
         game.leave(player)
     forget_room(player)
     del lobby.players[player.account]
-    lobby.database.depart(player.account, lobby.number)
+    lobby.database.depart(player.account)
     lobby.tell(views.departure(player))
     log.info("%s has gone: %d here", player.name, len(lobby.players))
-
-
-def replace(player: Client) -> None:
-    """The player has logged in again, with another client."""
-    leave(player)
-    send_away([player], IN_USE)
 
 
 def send_away(players: list[Client], reason: str, times: int = 3) -> None:
@@ -131,14 +133,10 @@ async def close(lobby: ClientLobby) -> None:
 
 
 def call_the_roll(lobby: ClientLobby) -> None:
-    """Who has logged in to another channel goes. The others hear what has run out, that a new
-    day has begun, and what the operators have to say, and are asked for a word: a client that
-    is there says one by itself."""
-    here = lobby.database.present(lobby.number)
-    for player in list(lobby.players.values()):
-        if player.account not in here:
-            replace(player)
-        elif player.profile.outdated:
+    """The players hear what has run out, that a new day has begun, and what the operators have
+    to say, and are asked for a word: a client that is there says one by itself."""
+    for player in lobby.players.values():
+        if player.profile.outdated:
             old = player.profile
             with lobby.changing(player.account):
                 pass                            # loading it has brought it up to date
@@ -163,6 +161,9 @@ def list_players(player: Client, _) -> None:
 @on("Channel_GetRoomListToS")
 def list_rooms(player: Client, _) -> None:
     player.channel.send(views.rooms(player.lobby))
+    for room in player.lobby.rooms.values():
+        if room.friends_only:
+            player.lobby.show(room)
 
 
 @on("Item_GetItemStateToS")
@@ -214,10 +215,18 @@ def forget_room(player: Client) -> None:
 
 @on("Channel_AutoEnterRoomToS", "Channel_CreateRoomToS")
 def create_room(player: Client, request) -> None:
-    """By the button of the lobby, or in a free place of the list. For Single Mode the options are
-    empty: they came with the request before."""
-    lobby, room = player.lobby, None
+    """By the button of the lobby, or in a free place of the list: if somebody was faster there,
+    the player joins that room. For Single Mode the options are empty: they came with the request
+    before."""
+    lobby = player.lobby
     forget_room(player)
+    room = lobby.rooms.get(request.room)
+    if (room and refusal(player, room, "") is None and not request.password
+            and "F" not in room.options + request.options):
+        player.admitted = room
+        player.channel.send(pack("Channel_CreateRoomToC", **entrance(player, room)))
+        return
+    room = None
     if not request.options:
         room = player.admitted = Room(0, player, request.title, "", player.solo_options, 1)
     elif player.profile.may_create_room:
@@ -240,15 +249,19 @@ def single_mode(player: Client, request) -> None:
         **vars(request), **player.lobby.game_socket, "member": ""}))
 
 
+def refusal(player: Client, room: Room | None, password: str) -> str | None:
+    """Why the player may not join, if so."""
+    if room is None or player.account in room.banished:
+        return ""                           # the client has words of its own for that
+    if room.password not in ("", password):
+        return WRONG_PASSWORD
+    return NO_PLACE if room.full or room.match else None
+
+
 @on("Channel_GameJoinRoomToS")
 def join_room(player: Client, request) -> None:
-    room, error = player.lobby.rooms.get(request.room), None
-    if room is None or player.account in room.banished:
-        error = ""                          # the client has words of its own for that
-    elif room.password not in ("", request.password):
-        error = WRONG_PASSWORD
-    elif room.full or room.match:
-        error = NO_PLACE
+    room = player.lobby.rooms.get(request.room)
+    error = refusal(player, room, request.password)
     if error is not None:
         player.channel.send(pack("Channel_GameJoinRoomToC", result=FAILED, error=error))
         return

@@ -180,7 +180,7 @@
 5f23f0 In the practice arena you start as Citizen 1 (1400)!\nGames here do not change your record.\n
 5f2668  This invitation does not let you into the room.
 5f27f8 No open room fits your options for quick join
-5f2b20 The friends' room is open. Press Invite to make a link for your friends. Have fun!
+5f2b20 The friends' room is open. Your friends can join it. Press Invite to ask others. Have fun!
 5f2c1c The Dice emblem brings 5% more Happy Cubes.
 5f2c54 The Golden Coin emblem brings 5% more TP.
 5f2dec None

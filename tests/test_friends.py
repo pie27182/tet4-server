@@ -175,7 +175,7 @@ class FriendsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(place(), (b"0", 0, b"TET40015A001", b"\0", "", b"\0"))
         self.assertEqual(place(channel=2)[:4], (b"1", 0, b"TET40015A002", b"\0"))
         self.assertEqual(place(channel=1, room=100, options="R000NNF"),
-                         (b"1", 100, b"TET40015A001", b"R", "100", b"F"))
+                         (b"1", 100, b"TET40015A001", b"R", "100", b"\0"))
         self.assertEqual(place(channel=1, room=0, options="N000S"),
                          (b"1", 101, b"TET40015A001", b"N", "싱글", b"\0"))
 

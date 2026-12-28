@@ -96,6 +96,7 @@ class Profile:
     items: dict[str, Item] = field(default_factory=dict)
     emblem: str = GRADE_EMBLEM  # the ones it shows
     title: str = ""
+    guild: str = ""             # its name; whoever has the same is in it, too
     record: Record = field(default_factory=Record)
     solo: list[Solo] = field(default_factory=lambda: [Solo(), Solo(), Solo()])
     cubes: int = 0              # Happy Cubes to open

@@ -86,6 +86,9 @@ class Database:
     def nickname(self, account: str) -> str | None:
         return self._one("SELECT nickname FROM players WHERE account = ?", account)[0]
 
+    def gender(self, account: str) -> str | None:
+        return self._one("SELECT gender FROM players WHERE account = ?", account)[0]
+
     def rename(self, account: str, nickname: str) -> bool:
         """False if another player has the nickname."""
         return self._changed("UPDATE players SET nickname = ? WHERE account = ?", nickname, account)

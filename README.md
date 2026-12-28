@@ -20,8 +20,8 @@ piece: DAS, ARR and SDF, as in h-tetra's launcher.
 pictures too, and chooses it. The original stays as it is, and players of both meet in the same rooms.
 
 The launcher stays in the background until you leave the game, and brings your friends and whispers into
-it. In the game's folder it writes only `controls.runtime.bin`, your keys, and while you play the two files
-`social.*.bin`. It remembers the password in the password store of your system.
+it. In the game's folder it writes only `controls.runtime.bin`, your keys, and while you play three files,
+`social.*.bin` and `tet4serverhgc3.cfg`. It remembers the password in the password store of your system.
 
 ## Play on Linux
 
@@ -61,6 +61,8 @@ Use a password that you use nowhere else.
 - The lobby: players, chat, rooms, quick join, profiles, invitations, several channels, reports.
 - Friends: click a name in the list of players to add one, and you see where your friends are and can
   join them. `/w name text` whispers to any player.
+- Guilds: the flag beside your name opens a page to enter one. From the next start on its members have a
+  tab with each other, and a chat.
 - Rooms of two to six, alone or in teams: items, no items, race, survival and painting; maps, passwords,
   the watch mode, sending a player away.
 - Single Mode with your records and your rank among all players.

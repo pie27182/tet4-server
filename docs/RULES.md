@@ -16,6 +16,8 @@ Every rule says where it comes from:
   see: 4 to 12 bytes of letters, digits and Hangul, a syllable being two. *client*
 - A player is in one place only: another login ends the first, whose client says why. *ours*
 - A new player has 1,000 TP (*client*: what Season 2 gave everyone) and 0 내공 (*video*).
+- A guild is its name: whoever enters the same one is in it, too. *ours*: how a guild was founded and
+  joined, only Hangame's web site told.
 - What counts by the day begins anew at midnight by the server's clock, for those who are online
   too. *ours*, the hour
 

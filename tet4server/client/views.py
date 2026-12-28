@@ -36,7 +36,7 @@ def record(record: Record) -> dict:
 def member(player: Player) -> dict:
     """A row of the lobby's list."""
     return dict(record(player.profile.record), member=player.name, gender=player.gender,
-                room=player.room.number if player.room else 0)
+                guild=player.guild, room=player.room.number if player.room else 0)
 
 
 def shown(player: Player) -> dict:
@@ -89,11 +89,13 @@ def own_record(player) -> list[Message]:
 
 def profile(database, name: str, kind: int) -> Message:
     """Anybody's profile. kind says which window asked."""
-    profile = database.profile(database.account_of(name))
+    account = database.account_of(name)
+    profile = database.profile(account)
     own = profile.record
     basic = dict(best_grade=own.best_grade, wins=own.wins, losses=own.losses, rating=own.rating,
                  grade=own.grade, grade_name=GRADES[own.grade][0], max_combo=own.max_combo,
-                 speed=round(own.speed * 1000), attack_speed=round(own.attack_speed * 1000))
+                 speed=round(own.speed * 1000), attack_speed=round(own.attack_speed * 1000),
+                 gender=database.gender(account) or "", guild=profile.guild)
     return pack("Channel_OrderTypeGetDisplayMemberInfoTetrisToC", member=name, kind=kind,
                 basic=basic, profile=tetris(database, name, profile), **belongings(profile))
 

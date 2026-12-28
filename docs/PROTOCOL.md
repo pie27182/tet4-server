@@ -25,27 +25,29 @@ is marked *(code)*. Numbers like 0x60903110 are the evidence, addresses in the c
 9. [Games](#9-games)
 10. [Single Mode](#10-single-mode)
 11. [Profiles and the shop](#11-profiles-and-the-shop)
-12. [What the client does alone](#12-what-the-client-does-alone)
-13. [What this server leaves out](#13-what-this-server-leaves-out)
+12. [Friends, whispers and guilds](#12-friends-whispers-and-guilds)
+13. [What the client does alone](#13-what-the-client-does-alone)
+14. [What this server leaves out](#14-what-this-server-leaves-out)
 
 ## 1. Starting the client
 
 `Tet4.exe` takes one argument, which names the server and the player:
 
 ```
-metp://SERVER:15000//go/go;k22e:4=TET4&k140e:5=0015A&k60e:6=Tetris&k3e:5=alice&k300e:32=TICKET&k10e:2=31&k11e:1=M&k31e:1=0&k87e:3=hgc&k126e:6=urlhgc&p139:1=1
+metp://SERVER:15000//go/go;k22e:4=TET4&k140e:5=0015A&k60e:6=Tetris&k3e:5=alice&k300e:32=TICKET&k10e:2=31&k11e:1=M&k31e:1=0&k87e:3=hgc&k126e:10=tet4server&k111e:4=none&k37e:0=&p139:1=1
 ```
 
 `SERVER:15000` is the directory of channels. The fields are `key:length=value`, joined by `&`.
-Without any of them but the last the client does not get into the lobby.
+Without any of the first ten the client does not get into the lobby.
 
 | Field | |
 |---|---|
 | `k22e`, `k140e` | the game, and the arena to play in (section 3) |
 | `k3e`, `k300e` | the account, and the ticket to log in with (section 6): there is no password |
 | `k60e` | the title of the window |
-| `k87e`, `k126e` | name the file with the addresses of Hangame's web pages |
+| `k87e`, `k126e` | name the file with the addresses of web pages (section 12) |
 | `k10e`, `k11e`, `k31e` | have to be there; what the client shows comes from the server |
+| `k111e`, `k37e` | have to be there for web pages to open: a password and a date for Hangame's log-in |
 | `p139` | 1 lets another copy run beside this one |
 
 The ticket comes from the server's own account service, which only the launcher uses: port 10455,
@@ -352,12 +354,13 @@ The code of a product is `P`, a letter, `0`, two letters, a number and a period:
 seven days of the item `T10003`. The client has names, pictures and descriptions in its
 `Tet4/Shop/Data/ShopDataList.xml`, and the prices from the server.
 
-## 12. Friends and whispers
+## 12. Friends, whispers and guilds
 
-These go through Hangame's messenger, a service of its own (`CasualComm.dll`), which is gone: its
-address, `gms.hangame.com`, is fixed (0x004D4D90). But this `Tet4.exe`, the fans' build, takes a
-program on the same computer in its place (0x00659AB0 to 0x0065A2A8). Here that is the launcher
-(`tools/friends.py`), which has the rest from the server, in lines of JSON (`tet4server/friends.py`).
+Friends and whispers go through Hangame's messenger, a service of its own (`CasualComm.dll`), which is
+gone: its address, `gms.hangame.com`, is fixed (0x004D4D90). But this `Tet4.exe`, the fans' build,
+takes a program on the same computer in its place (0x00659AB0 to 0x0065A2A8). Here that is the
+launcher (`tools/friends.py`), which has the rest from the server, in lines of JSON
+(`tet4server/friends.py`).
 
 Before the client starts, the launcher writes `social.runtime.bin` into its folder: "HSM1", the number
 of a window (u32), and 16 bytes of its choice, the session. From then on
@@ -386,6 +389,24 @@ The client asks this program for nothing else. So it cannot block a player, nor 
 (`/r`, `/f`, `/a`), and the buttons below the list of friends stay off; and it learns of no failure,
 which therefore comes as a whisper from the other player.
 
+**Guilds** (길드). To the client a guild is a text of 2 to 20 bytes that a player's data have, its own
+from when it enters the channel (0x6011C440). The tab 길드 lists who has the same one, and has a chat
+for them. All else was on Hangame's web site.
+
+**Web pages.** The client has their addresses from a file in its folder, without which it does not
+start. Its name is `k126e`, `k87e` unless that is in it already, and `3.cfg` (0x60105490): here
+`tet4serverhgc3.cfg`. Of what the file does not name, a click opens nothing.
+
+| `[URLs]` | |
+|---|---|
+| `ids=` | the log-in, by way of which every page opens: it gets the account as `strmemberid`, `k111e` as `strpassword`, and the page's address as `nxtURL` (0x60156A10, 0x00528B70) |
+| `gdhome=`, `gdurl=` | what the flag beside the player's name opens in Internet Explorer: the first for one without a guild, the second, with `?guildid=GUILD`, for its members (0x6090D5A0) |
+| `gdtitle=` | asked for a profile, with `&guildid=GUILD&gameid=TET4&size=86`: the answer, in cp949, is the guild's name, a comma and the address of its mark, a GIF of 86 × 86 (0x00496470). If there is none the client has its own |
+
+The launcher writes this file, answers at these addresses while the client runs (`tools/pages.py`), and
+tells the server which guild the player entered. The button 충전 of the shop opens a page of
+`bill.hangame.com` (0x00544420), also by way of `ids`, which therefore can answer in its place.
+
 ## 13. What the client does alone
 
 Nothing is needed from the server for:
@@ -412,15 +433,18 @@ Nothing is needed from the server for:
 
 Known, and with its layouts in `messages.txt`:
 
-- **Real money.** The `currency` HANCOIN is the original's second one. The button 충전, and a purchase
-  answered with `result` 0, `status` "R" and an address in `notice`, open a web page in a window of the
-  client (0x005573F0). The file named by `k126e`, `urlhgc3.cfg`, has the address of that window.
+- **Real money.** The `currency` HANCOIN is the original's second one, for goods whose code has HT where
+  others have TT. The catalogue of the fans' build has their prices in TP. A purchase answered with
+  `result` 0, `status` "R" and an address in `notice` opens that page in the window of the button 충전
+  (0x005573F0).
 - **Arenas by grade.** The client knows fourteen (0x005DCC80), and tells a player who gets no 내공
-  because its grade does not fit (`no_rating` on the result board) *(code)*. Here is one arena, so item
-  T10007, which opens the next higher one, is of no use yet.
+  because its grade does not fit (`no_rating` on the result board) *(code)*. But the fans' build has one
+  only: in its list, `tet4hgc.hsp`, and in the window for choosing, which it made to end after the first
+  (0x004B2BC7, 0x004B3117, 0x004B31E8). So item T10007, which opens the next higher one, is of no use.
 - **A gift for a player who comes back** after a long time: `Channel_GaeaPrizeDataSvcKorToC`, `event`
   0x111. How long that was is not known.
-- **Coupons**, which a page of Hangame's site took.
+- **Coupons.** The client hides their tab (0x00526710), and the buttons in it open addresses of
+  Hangame's site that are fixed (0x005207B0).
 - **No games from midnight to six** for players under 16, a law of Korea from 2011 to 2021. A first number
   of 2330 in `Channel_ShutdownTimeToC` is the warning, and with 0 the client ends.
 

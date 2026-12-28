@@ -44,6 +44,7 @@ class ClientLobby(Lobby):
 class Client(Player):
     lobby: ClientLobby
     channel: Connection
+    guild: str                              # as the client knows it: it learns no other one
     game: Connection | None = None          # while it is in a room
     solo_options: str = ""                  # what the Single Mode button asked for
     unseen: bool = False                    # those not in its match have not got its field yet

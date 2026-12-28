@@ -78,7 +78,8 @@ def enter(client: Connection, lobby: ClientLobby, account: str, name: str, gende
     if account in lobby.players:
         replace(lobby.players[account])
     client.name = name
-    player = Client(account, name, gender, lobby.database.profile(account), lobby=lobby,
+    profile = lobby.database.profile(account)
+    player = Client(account, name, gender, profile, guild=profile.guild, lobby=lobby,
                     channel=client)
     client.send(pack("Channel_EnterChannelToC", **views.channel(lobby), room_size=SEATS))
     client.send(*views.own_record(player))
@@ -183,8 +184,13 @@ def send_goods(newcomers: list[Connection]) -> None:
 
 @on("Chatting_HanChatStringToS")
 def chat(player: Client, request) -> None:
-    request.chat.member = player.name
-    player.lobby.tell(pack("Chatting_HanChatStringToC", chat=request.chat))
+    """For everybody, or from the tab Guild for the members of that."""
+    line, players = request.chat, player.lobby.players.values()
+    line.member = player.name
+    if line.guild:
+        line.guild = player.guild
+        players = [each for each in players if each.guild == player.guild]
+    broadcast([each.channel for each in players], pack("Chatting_HanChatStringToC", chat=line))
 
 
 on("Channel_ComplaintSvcKorToS")(report)

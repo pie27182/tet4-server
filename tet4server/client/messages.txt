@@ -80,7 +80,7 @@ Channel_EnterChannelToC 0x00C0FC8A 0                        # 0x60139620
 Channel_GetMemberInfoToC 0x060BC39A 0                       # 0x601391A0
     member:str k7e:str k8e:str gender:str k10e:u32 k12e:str k13e:u64 k14e:u32 plays:u32
     wins:u32 losses:u32 k29e:u32 k30e:u32 rating:u32 grade_name:str grade:u32 k131e:u32
-    k102e:str k34e:u64 k35e:u32 k154e:u32 k37e:str k38e:str room:u32 k201e:str k153e:[u32]
+    k102e:str k34e:u64 k35e:u32 k154e:u32 k37e:str k38e:str room:u32 guild:str k153e:[u32]
     result:str
 Channel_OrderTypeGetMemberInfoTetrisToC 0x060BC39A 3        # 0x00459E20
     profile:_TetrisMemberInfo emblems:_EmblemInventoryInfo titles:_AliasInventoryInfo
@@ -112,7 +112,7 @@ Channel_GaeaPrizeDataSvcKorToC 0x0BAE4A1A 1                 # 0x004414F0
 _MemberInfo
     member:str k7e:str k8e:str gender:str k10e:u32 k12e:str k13e:u64 plays:u32 wins:u32
     losses:u32 k29e:u32 k30e:u32 rating:u32 grade_name:str grade:u32 k102e:str k34e:u64
-    k37e:str k38e:str k35e:u32 room:u32 k201e:str k153e:[u32]
+    k37e:str k38e:str k35e:u32 room:u32 guild:str k153e:[u32]
 
 # Everyone in the channel, and in the same batch their Tetris profiles, of which the list
 # takes member, emblem and title.
@@ -128,7 +128,7 @@ Channel_OrderTypeGetMemberListTetrisToC 0x06B816EA 3        # 0x00457FE0
 Channel_AddMemberToC 0x0AB84D0A 0                           # 0x60139BC0
     game_id:str sub_id:str channel_id:str member:str k7e:str k8e:str gender:str k10e:u32
     k12e:str plays:u32 wins:u32 losses:u32 k29e:u32 k30e:u32 rating:u32 k13e:u64 k34e:u64
-    grade_name:str grade:u32 k102e:str k37e:str k38e:str k35e:u32 room:u32 k201e:str
+    grade_name:str grade:u32 k102e:str k37e:str k38e:str k35e:u32 room:u32 guild:str
     k153e:[u32] result:str
 Channel_OrderTypeAddMemberTetrisToC 0x0AB84D0A 3            # 0x00456BC0
     profile:_TetrisMemberInfo
@@ -168,11 +168,12 @@ Item_GetItemStateToS 0x075BAC2A 0                           # 0x60136CC0
 Item_GetItemStateToC 0x0C446ADA 0                           # 0x6013BCD0
     u8 str [_ItemState]
 
-# Lobby chat, for everyone, the sender too: it shows its own line when it comes back.
+# Lobby chat, for everyone, the sender too: it shows its own line when it comes back. guild is
+# set in the chat of the tab Guild, which only that guild's members see.
 _HanchatTextFormat
     message:str u32 u8 u32 str
 _HanchatFormat
-    u32 str member:str str str u32 text:_HanchatTextFormat
+    u32 str member:str guild:str str u32 text:_HanchatTextFormat
 Chatting_HanChatStringToS 0x08054C3A 0                      # HgModel3.dll 0x6091C260
     chat:_HanchatFormat
 Chatting_HanChatStringToC 0x035CFC1A 0                      # 0x6013F120
@@ -514,8 +515,8 @@ _TetrisMissionUserInfo
 # Any player's profile, for the window that shows it. The speeds are in thousandths. The
 # lobby asks for its own player's (kind 4) as it opens.
 _BasicMemberInfo
-    best_grade:u32 wins:u32 losses:u32 rating:u32 grade:u32 grade_name:str str age:u32
-    speed:u32 attack_speed:u32 max_combo:u32 str
+    best_grade:u32 wins:u32 losses:u32 rating:u32 grade:u32 grade_name:str gender:str age:u32
+    speed:u32 attack_speed:u32 max_combo:u32 guild:str
 Channel_OrderTypeGetDisplayMemberInfoTetrisToS 0x0E4772BA 3 # 0x004E85C0
     member:str kind:u32
 Channel_OrderTypeGetDisplayMemberInfoTetrisToC 0x0C3B49AA 3 # 0x00459EF0

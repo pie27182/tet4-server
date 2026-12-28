@@ -181,6 +181,31 @@ class FriendsTest(ServerTest):
         reply = await self.account(op="friends", name="alice", ticket="A" * 32)
         self.assertEqual(reply, dict(ok=False, error="log in again"))
 
+    async def test_a_guild(self):
+        players = alice, bob, carol = [await self.player(name) for name in (
+            "alice", "bobby", "carol")]
+        for player, guild in (alice, "Night Owls"), (bob, "Night Owls!"), (carol, "올빼미단" * 5):
+            say, hear = await self.line(player)
+            say(op="guild", name=guild)
+            say(op="add", name="nobody")
+            await hear()                                        # so that is done, too
+            await player.enter_lobby(self.lobby.database.new_ticket(player.account))
+        carol.lobby.say("Channel_GetMemberListToS")
+        listed = await carol.lobby.hear("Channel_GetMemberListToC")
+        self.assertEqual([each.guild for each in listed.members],
+                         ["Night Owls", "Night Owls", "올빼미단올빼미단올빼"])
+        carol.lobby.say("Channel_OrderTypeGetDisplayMemberInfoTetrisToS", member="alice")
+        basic = (await carol.lobby.hear("Channel_OrderTypeGetDisplayMemberInfoTetrisToC")).basic
+        self.assertEqual((basic.gender, basic.guild), ("M", "Night Owls"))
+
+        for text, guild in ("to us", "Night Owls"), ("to all", ""):
+            alice.lobby.say("Chatting_HanChatStringToS", chat=dict(guild=guild, text=dict(
+                message=text)))
+        for player, *texts in (alice, "to us", "to all"), (bob, "to us", "to all"), (carol, "to all"):
+            for text in texts:
+                heard = (await player.lobby.hear("Chatting_HanChatStringToC")).chat
+                self.assertEqual(heard.text.message, text)
+
 
 class LobbyTest(ServerTest):
     async def test_players_and_chat(self):

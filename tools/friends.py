@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import AsyncIterator, Callable
 
 from client import ACCOUNTS_PORT, WINDOWS, WINE, machine_code
+from pages import web_pages
 
 MARK = b"HSM1"
 RECORD = struct.Struct("<I16s64s513s")      # from the game: what, session, name, text
@@ -33,9 +34,10 @@ async def attend(game: Path, start: Callable[[], subprocess.Popen], *login) -> N
         tasks = [asyncio.create_task(work) for work in (messenger.hear_game(mailbox),
                                                         messenger.hear_server(*login))]
     try:
-        process = start()
-        while process.poll() is None:
-            await asyncio.sleep(1)
+        async with web_pages(game, lambda name: messenger.tell_server(op="guild", name=name)):
+            process = start()
+            while process.poll() is None:
+                await asyncio.sleep(1)
     finally:
         for task in tasks:
             task.cancel()
@@ -64,7 +66,7 @@ class Messenger:
             what, _, name, text = RECORD.unpack(record)
             if what == SEEN and text[:4] == struct.pack("<I", self.count):
                 self.seen.set()
-            elif what in REQUESTS and self.server:
+            elif what in REQUESTS:
                 name, text = (field.split(b"\0")[0].decode("cp949", "replace")
                               for field in (name, text))
                 self.tell_server(op=REQUESTS[what], name=name, text=text)
@@ -86,7 +88,8 @@ class Messenger:
             await asyncio.sleep(5)
 
     def tell_server(self, **line) -> None:
-        self.server.write(json.dumps(line).encode() + b"\n")
+        if self.server:
+            self.server.write(json.dumps(line).encode() + b"\n")
 
     async def tell_game(self, event: str, **about) -> None:
         """Through the file, which stays until the game has read it."""

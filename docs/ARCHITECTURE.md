@@ -65,8 +65,9 @@ has the directory, the account service and, on the same port, a line to every la
 in the database where the friends are, whichever channel that is. Handlers never wait, so none sees another's work half
 done. Only the hashing of passwords, slow on purpose, runs in threads.
 
-Every five seconds a channel calls the roll: players who have logged in to another channel are let go,
-and so are those whose client has not said a word for a minute.
+Every five seconds a channel calls the roll: players who have logged in to another channel are sent
+away, those whose client has not said a word for a minute have gone, and the rest hear what is new, such
+as a notice of the operators.
 
 The cost of the server is the cipher: every byte is encrypted for every receiver. `encrypt_all` does
 that for many at once in one big number, nearly five times as fast for a room of six. On four cores,

@@ -14,6 +14,7 @@ MAX_BACKLOG = 1 << 20           # bytes that a client may leave unread before it
 ROLL_CALL = 5                   # seconds between looks for players who are no longer here
 SILENCE = 60                    # seconds without a word from a client, which is asked for one
                                 # at every roll call, until it counts as gone
+FAREWELL = 10                   # seconds for the players to go when the server stops
 
 # Accounts.
 ACCOUNT_NAME = r"[a-z0-9_]{3,12}"

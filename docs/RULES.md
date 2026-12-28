@@ -14,7 +14,7 @@ Every rule says where it comes from:
 
 - An account has a name, a password and a gender. Its player has a nickname, which is what others
   see: 4 to 12 bytes of letters, digits and Hangul, a syllable being two. *client*
-- A player is in one place only: another login ends the first. *ours*
+- A player is in one place only: another login ends the first, whose client says why. *ours*
 - A new player has 1,000 TP (*client*: what Season 2 gave everyone) and 0 내공 (*video*).
 - What counts by the day begins anew at midnight by the server's clock, for those who are online
   too. *ours*, the hour
@@ -54,6 +54,15 @@ with it. *client*
 
 First place is a win, for a whole team too, and any other a loss. *ours* The figures of a game (lines,
 speed, combo …) are those that the player's client reports.
+
+**The pieces** are each client's own affair; the server only shows them to the others. *client*
+
+- A player's pieces come from a bag with one of each of the seven, filled anew when it is empty.
+- On level n a piece falls a row in (0.8 − 0.007 (n − 1))^(n − 1) seconds, the formula of the official
+  Tetris rules: 1 on level 1, 0.36 on level 5, 0.06 on level 10, 0.007 on level 15, the last.
+- The level goes up for everyone, with every ten lines of whoever has most among those still playing.
+- A piece locks half a second after it came to rest. Up to 15 moves start that time anew. The next one
+  comes 0.2 seconds later.
 
 ## 내공 and grades
 

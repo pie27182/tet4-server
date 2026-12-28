@@ -224,6 +224,14 @@ the player's room like any other.
 **Reports** (신고). `Channel_ComplaintSvcKorToS` from the lobby, `Room_ComplaintSvcKorToS` from a room.
 The client thanks for one by itself.
 
+**Notices.** `Notice_NoticeToC` runs `times` times through the field with the loudspeaker, above the list
+of rooms. In a room it is a line of the chat.
+
+**Sent away**, for another login or as the server stops: `Channel_BanishToC`, and leave the connection
+open. The client shows the reason, and ends at the click on OK. One in a room may only go back to the
+lobby (0x0049A0F0), so the server says it three times. If the connection is just closed, the client
+speaks of an unknown error, and stays open without a server.
+
 ## 8. Rooms
 
 A room has a number, 1 to 100, and `options`, a text of seven letters explained in `messages.txt`.
@@ -412,7 +420,9 @@ Known, and with its layouts in `messages.txt`:
   T10007, which opens the next higher one, is of no use yet.
 - **A gift for a player who comes back** after a long time: `Channel_GaeaPrizeDataSvcKorToC`, `event`
   0x111. How long that was is not known.
-- **Coupons**, which a page of Hangame's site took, and **operators' messages**: notices, a countdown.
+- **Coupons**, which a page of Hangame's site took.
+- **No games from midnight to six** for players under 16, a law of Korea from 2011 to 2021. A first number
+  of 2330 in `Channel_ShutdownTimeToC` is the warning, and with 0 the client ends.
 
 This client has no way to watch a room from the lobby, and no button for the speed level, whose place
 the watch mode took. And the fans' build shows the medal of the grade in the lobby and in rooms, where

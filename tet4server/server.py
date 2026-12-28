@@ -113,8 +113,9 @@ async def listening(number: int, options: argparse.Namespace):
     finally:
         for server in servers:
             server.close()
+        await channel.close(lobby)
         for player in lobby.players.values():
-            player.game = None                  # nobody loses a game that the server ends
+            player.game = None                  # no more news of rooms
         lobby.players.clear()
         database.clear(number)
         database.db.close()

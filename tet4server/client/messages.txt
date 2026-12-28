@@ -727,15 +727,21 @@ Channel_CouponCountToC 0x0B1B980A 1                         # 0x60148C60
 Channel_OrderTypeRefreshMemberToS 0x05F1155A 3              # 0x0042AD70
     member:str
 
-# Notices, countdowns and other means of an operator.
+# A notice of the operators. In the lobby it runs so many times through the field with the
+# loudspeaker (0x00499580), in a room it is a line of the chat.
 Notice_NoticeToC 0x0D2126EA 0                               # 0x6013F570
-    str str str str u32 u32
+    text:str colour:str k144e:str k145e:str k86e:u32 times:u32
+
+# Sent away. In the lobby the client shows the reason and ends at the click on OK; a client in a
+# room only goes back to the lobby (0x0049A0F0).
+Channel_BanishToC 0x0503600A 0                              # 0x6013E850
+    reason:str u32
+
+# Other means of an operator, and the countdown to midnight for players under 16.
 Channel_ShutdownTimeToC 0x0E33181A 0                        # 0x60140880
     u32 u32 u32
 Room_ShutdownTimeToC 0x046D8D0A 0                           # 0x60140940
     u32 u32 u32
-Channel_BanishToC 0x0503600A 0                              # 0x6013E850
-    str u32
 Channel_ReserveBanishToC 0x0478479A 0                       # 0x6013E920
     str u32
 Room_ReserveBanishToC 0x0378FE8A 0                          # 0x6013D7E0

@@ -47,8 +47,8 @@ class ProgramTest(PlayersTest):
             path = Path(folder) / "tet4.db"
             await self.start("--db", str(path), "--channels", "2")
             await self.log("ready", 2)
-            alice, _ = await self.in_room("alice", "bobby")
-            await self.player("carol", channel=2)
+            alice, bob = await self.in_room("alice", "bobby")
+            carol = await self.player("carol", channel=2)
             reader, writer = await asyncio.open_connection(self.host, DIRECTORY_PORT)
             body = pack("CDS_ReqSelect", transaction=1, table="COMMON").body
             writer.write(U32.pack(len(body)) + body)
@@ -61,6 +61,9 @@ class ProgramTest(PlayersTest):
                            players=["alice", "bobby", "", "", "", ""])
             await alice.room.hear("Room_OrderTypeLetsGameStartOkTetris")
             self.process.send_signal(signal.SIGTERM)
+            for player in alice, bob, carol:                    # it says so, and waits for them
+                self.assertTrue((await player.lobby.hear("Channel_BanishToC")).reason)
+                player.lobby.close()
             await self.log("stopped", 2)
             self.assertEqual(await asyncio.wait_for(self.process.wait(), 10), 0)
             with closing(Database(path).db) as db:              # nobody lost, and all have gone

@@ -85,13 +85,30 @@ class AccountTest(ServerTest):
 
     async def test_logging_in_again_ends_the_older_login(self):
         older = await self.player("alice")
+        await older.create_room()
         reply = await self.account(op="login", name="alice", password="test-pass-1")
         newer = type(older)(self, "alice", "alice")
         await newer.enter_lobby(reply["ticket"])
-        self.assertTrue(await older.lobby.is_closed())
+        self.assertTrue(await older.room.is_closed())
+        self.assertIn("ID", (await older.lobby.hear("Channel_BanishToC")).reason)
+        for player, text in (older, "older"), (newer, "newer"):     # only the newer one is heard
+            player.lobby.say("Chatting_HanChatStringToS", chat=dict(text=dict(message=text)))
+        reply = await newer.lobby.hear("Chatting_HanChatStringToC")
+        self.assertEqual(reply.chat.text.message, "newer")
         newer.lobby.say("Channel_GetMemberListToS")
         members = (await newer.lobby.hear("Channel_GetMemberListToC")).members
         self.assertEqual([member.member for member in members], ["alice"])
+
+    async def test_the_operators_notices(self):
+        alice = await self.player("alice")
+        write = "INSERT INTO notices (text) VALUES (?)"
+        self.lobby.database.db.execute(write, ("first",))
+        channel.call_the_roll(self.lobby)
+        self.assertEqual((await alice.lobby.hear("Notice_NoticeToC")).text, "first")
+        self.lobby.database.db.execute("DELETE FROM notices")
+        self.lobby.database.db.execute(write, ("second",))
+        channel.call_the_roll(self.lobby)                       # and not the first one again
+        self.assertEqual((await alice.lobby.hear("Notice_NoticeToC")).text, "second")
 
 
 class FriendsTest(ServerTest):

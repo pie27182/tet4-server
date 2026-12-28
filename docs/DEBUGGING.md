@@ -22,6 +22,10 @@ bob -> Channel_GameJoinRoomToC game_id='TET4' sub_id='0015A' channel_id='TET4001
 
 `unknown message` is one without an entry in [`messages.txt`](../tet4server/client/messages.txt).
 
+**An empty file named `jingjing`** in the game's folder makes Hangame's framework name its errors: a
+message box then says, for example, `Failed CMetpParserRet.GetString() key:k301e` instead of an unknown
+error (0x6010C9E0 in `HgCom3.dll`).
+
 Outside Windows the launcher keeps Wine's output in `~/.local/share/tet4/game.log`. To have more in it,
 set `WINEDEBUG`, for example to `+timestamp,+seh,+winsock`.
 
@@ -45,7 +49,8 @@ set `WINEDEBUG`, for example to `+timestamp,+seh,+winsock`.
 
 - It starts some seconds late if `tpacksvr.tp.casual.hangame.com` leads to a computer that does not
   answer ([PROTOCOL.md](PROTOCOL.md), section 1).
-- When the server stops, the game stays open with a still picture.
+- When it loses the connection, it speaks of an unknown error (알수 없는 오류) and stays open without a
+  server. It wants to renew a cookie of Hangame's site, which it never had: `k301e` of the start string.
 - From the second room of a session on it may crash as it enters one: `C:\hangamelog.txt` then says
   0x0066E54F. This is the part of the fans' build that shows the fields of others. It still uses the
   room before, which is gone. No server can prevent it.

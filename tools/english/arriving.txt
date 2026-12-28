@@ -27,6 +27,14 @@
 비밀번호가 틀렸습니다. = Wrong password.
 게임 중이거나 빈자리가 없는 방입니다. = This room is playing, or it is full.
 위 닉네임은 사용하실 수 없습니다. = You cannot use this nickname.
+고객님의 ID가 사용중입니다. = Your ID is in use elsewhere.
+도용의 우려가 있으니 = \stheft is possible:
+비밀번호를 확인한 후 = check your password
+변경하시기 바랍니다. = and change it.
+현재 임시 점검관계로 곧 = The server is closing now
+서비스가 중지됩니다. = for maintenance.
+이용에 불편을 드려서 = Sorry for the
+죄송합니다. = inconvenience.
 
 최다 콤보 10 이상 달성하기 = Reach a combo of 10
 최다 콤보 13 이상 달성하기 = Reach a combo of 13

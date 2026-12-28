@@ -25,6 +25,7 @@ class ClientLobby(Lobby):
         super().__init__(number, database)
         self.game_socket = dict(game_host=host, game_port=ports(number)[1])
         self.newcomers: list[Connection] = []       # who has not got the shop's goods yet
+        self.notice = max(database.notices(0), default=0)   # the last that was shown
 
     def tell(self, *batch: Message, but: Player | None = None) -> None:
         broadcast([player.channel for player in self.players.values() if player is not but], *batch)

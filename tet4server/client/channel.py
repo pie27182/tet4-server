@@ -2,12 +2,13 @@
 import asyncio
 import logging
 import re
+import time
 
 from ..rules.goods import EMBLEM, NICKNAME_CHANGE, PRODUCTS, TITLE
 from ..rules.lobby import SEATS, Room
 from ..rules.profile import Profile, Refused
 from ..rules.rating import GRADES
-from ..settings import GRADE_REWARD, MAX_PLAYERS, SILENCE
+from ..settings import FAREWELL, GRADE_REWARD, MAX_PLAYERS, SILENCE
 from . import game, views
 from .codec import Message, pack
 from .connection import Connection, Handlers, broadcast
@@ -16,6 +17,10 @@ from .players import FAILED, Client, ClientLobby, report
 BAD_TICKET, NO_NICKNAME = 1, 20005          # results of a login
 WRONG_PASSWORD = "비밀번호가 틀렸습니다."
 NO_PLACE = "게임 중이거나 빈자리가 없는 방입니다."
+# Two texts of Hangame's (10110 and 10123 in HgKor3.dll), in lines as wide as the notice.
+IN_USE = ("고객님의 ID가 사용중입니다.\nID도용의 우려가 있으니\n"
+          "비밀번호를 확인한 후\n변경하시기 바랍니다.")
+STOPS = "현재 임시 점검관계로 곧\n서비스가 중지됩니다.\n이용에 불편을 드려서\n죄송합니다."
 
 log = logging.getLogger("tet4")
 on = Handlers()
@@ -29,7 +34,8 @@ async def serve(lobby: ClientLobby, reader, writer) -> None:
         return
     try:
         while message := await asyncio.wait_for(client.receive(), SILENCE):
-            on.handle(player, message)
+            if lobby.players.get(player.account) is player:     # and not sent away
+                on.handle(player, message)
     finally:
         leave(player)
 
@@ -70,7 +76,7 @@ async def log_in(client: Connection, lobby: ClientLobby) -> Client | None:
 
 def enter(client: Connection, lobby: ClientLobby, account: str, name: str, gender: str) -> Client:
     if account in lobby.players:
-        leave(lobby.players[account])           # the player has logged in again
+        replace(lobby.players[account])
     client.name = name
     player = Client(account, name, gender, lobby.database.profile(account), lobby=lobby,
                     channel=client)
@@ -96,22 +102,48 @@ def leave(player: Client) -> None:
     del lobby.players[player.account]
     lobby.database.depart(player.account, lobby.number)
     lobby.tell(views.departure(player))
-    player.channel.close()
     log.info("%s has gone: %d here", player.name, len(lobby.players))
 
 
+def replace(player: Client) -> None:
+    """The player has logged in again, with another client."""
+    leave(player)
+    send_away([player], IN_USE)
+
+
+def send_away(players: list[Client], reason: str, times: int = 3) -> None:
+    """The clients show the reason, and end at a click. One in a room only goes back to the
+    lobby, and has to hear it again there."""
+    broadcast([player.channel for player in players], pack("Channel_BanishToC", reason=reason))
+    if times > 1:
+        asyncio.get_running_loop().call_later(2, send_away, players, reason, times - 1)
+
+
+async def close(lobby: ClientLobby) -> None:
+    """The server stops. Nobody loses a game by that."""
+    for room in lobby.rooms.values():
+        room.match = None
+    send_away(list(lobby.players.values()), STOPS)
+    end = time.monotonic() + FAREWELL
+    while lobby.players and time.monotonic() < end:
+        await asyncio.sleep(0.1)
+
+
 def call_the_roll(lobby: ClientLobby) -> None:
-    """Who has logged in to another channel goes. The others hear what has run out, or that a
-    new day has begun, and are asked for a word: a client that is there says one by itself."""
+    """Who has logged in to another channel goes. The others hear what has run out, that a new
+    day has begun, and what the operators have to say, and are asked for a word: a client that
+    is there says one by itself."""
     here = lobby.database.present(lobby.number)
     for player in list(lobby.players.values()):
         if player.account not in here:
-            leave(player)
+            replace(player)
         elif player.profile.outdated:
             old = player.profile
             with lobby.changing(player.account):
                 pass                            # loading it has brought it up to date
             show_changes(player, old)
+    for lobby.notice, text in lobby.database.notices(lobby.notice).items():
+        lobby.tell(pack("Notice_NoticeToC", text=text, times=3))
     lobby.tell(pack("Channel_DetectGhostToC"))
 
 

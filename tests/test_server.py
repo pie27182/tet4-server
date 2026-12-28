@@ -457,22 +457,22 @@ class GameTest(ServerTest):
         for player in players:
             records = (await player.room.hear("Room_GameReportToC")).members
             self.assertEqual([(each.member, each.wins, each.losses, each.rating)
-                              for each in records], [("alice", 0, 1, 22), ("bobby", 1, 0, 44)])
+                              for each in records], [("alice", 0, 1, 5), ("bobby", 1, 0, 10)])
             days = await player.room.hear("Room_OrderTypeGameReportTetrisToC")
             self.assertEqual((days.room, [(each.tp, each.tp_goal, each.rooms)
                                           for each in days.reports]),
-                             (1, [(10, DAILY_POINTS, 1), (20, DAILY_POINTS, 0)]))
+                             (1, [(5, DAILY_POINTS, 1), (6, DAILY_POINTS, 0)]))
             rows = (await player.room.hear("Room_OrderTypeLetsGameEndTetrisToC")).reports
             self.assertEqual(
                 [(row.member, row.rank, row.rating, row.rating_after, row.tp, row.speed,
                   row.attack_lines, row.attack_speed, row.max_combo, row.void) for row in rows],
-                [("bobby", 1, 0, 44, 20, 43.5, 3, 14.5, 10, 0),
-                 ("alice", 2, 0, 22, 10, 12.5, 0, 0, 0, 0)])
+                [("bobby", 1, 0, 10, 6, 43.5, 3, 14.5, 10, 0),
+                 ("alice", 2, 0, 5, 5, 12.5, 0, 0, 0, 0)])
         self.assertEqual((await bob.lobby.hear("Shop_ChangePointInfoToC")).amount,
-                         START_POINTS + 20)
+                         START_POINTS + 6)
         news = [await alice.lobby.hear("Channel_OrderTypeRefreshMemberToC") for _ in range(2)]
         self.assertEqual({each.member: (each.plays, each.wins, each.rating) for each in news},
-                         {"alice": (1, 0, 22), "bobby": (1, 1, 44)})
+                         {"alice": (1, 0, 5), "bobby": (1, 1, 10)})
 
     async def test_a_player_out_early_sees_its_rating(self):
         alice, bob, carol = players = await self.in_room("alice", "bobby", "carol")
@@ -480,18 +480,18 @@ class GameTest(ServerTest):
         await carol.die()
         report = await carol.room.hear("Room_OrderTypeMiniGameReportTetrisToC")
         self.assertEqual((report.member, report.room, report.rating, report.day.tp),
-                         ("carol", 1, 22, 10))
+                         ("carol", 1, 5, 4))
         carol.room.say("Room_ExitRoomToS")                      # she need not wait for the end
         self.assertEqual((await carol.lobby.hear("Shop_ChangePointInfoToC")).amount,
-                         START_POINTS + 10)
-        self.assertEqual((await carol.lobby.hear("Channel_OrderTypeRefreshMemberToC")).rating, 22)
+                         START_POINTS + 4)
+        self.assertEqual((await carol.lobby.hear("Channel_OrderTypeRefreshMemberToC")).rating, 5)
         alice.room.say("Room_ExitRoomToS")                      # this one leaves the game
         self.assertEqual((await alice.lobby.hear("Channel_OrderTypeRefreshMemberToC")).losses, 1)
         await bob.die()
         rows = (await bob.room.hear("Room_OrderTypeLetsGameEndTetrisToC")).reports
         self.assertEqual([(row.member, row.rank, row.left, row.tp, row.rating_after)
                           for row in rows],
-                         [("bobby", 1, 0, 30, 66), ("alice", 2, 1, 0, 0), ("carol", 3, 0, 10, 22)])
+                         [("bobby", 1, 0, 6, 15), ("alice", 2, 1, 0, 0), ("carol", 3, 0, 4, 5)])
         self.assertEqual(self.lobby.players["alice"].profile.record.rating, 0)
 
     async def test_leaving_costs(self):
@@ -504,7 +504,7 @@ class GameTest(ServerTest):
         await bob.die()
         records = [self.lobby.players[name].profile.record for name in ("alice", "bobby")]
         self.assertEqual([(each.wins, each.losses, each.rating) for each in records],
-                         [(0, 1, 100 - LEAVE_LOSS), (1, 0, 144)])
+                         [(0, 1, 100 - LEAVE_LOSS), (1, 0, 110)])
 
     async def test_a_short_game_is_void(self):
         with mock.patch.object(match, "SHORTEST_GAME", 999):
@@ -530,9 +530,9 @@ class GameTest(ServerTest):
             rows = (await player.room.hear("Room_OrderTypeLetsGameEndTetrisToC")).reports
             self.assertEqual([(row.member, row.rank, row.team, row.rating_after, row.tp)
                               for row in rows],
-                             [("alice", 1, 1, 110, 50), ("dave", 1, 1, 110, 50),
-                              ("carol", 2, 3, 66, 30), ("frank", 2, 3, 66, 30),
-                              ("erin", 3, 2, 22, 10), ("bobby", 3, 2, 22, 10)])
+                             [("alice", 1, 1, 25, 6), ("dave", 1, 1, 25, 6),
+                              ("carol", 2, 3, 15, 5), ("frank", 2, 3, 15, 5),
+                              ("erin", 3, 2, 5, 4), ("bobby", 3, 2, 5, 4)])
 
     async def test_a_happy_cube(self):
         alice, bob = players = await self.in_room("alice", "bobby")
@@ -658,7 +658,7 @@ class ShopTest(ServerTest):
         self.change(alice, points=10_000)
         self.assertEqual(await self.buy(alice, "PF0HT10017C001"), 0)        # 내공 +1000
         self.assertEqual((await alice.lobby.hear("Channel_OrderTypeRefreshMemberToC")).rating, 1000)
-        self.assertEqual((await alice.lobby.hear("Channel_LevelUpRewardToC")).tp, 100)
+        self.assertEqual((await alice.lobby.hear("Channel_LevelUpRewardToC")).tp, 50)
 
     async def test_a_gift(self):
         alice, bob = await self.player("alice"), await self.player("bobby")

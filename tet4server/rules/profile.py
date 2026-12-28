@@ -4,8 +4,8 @@ import random
 import time
 from dataclasses import dataclass, field, replace
 
-from ..settings import (CLUB_LEAST, DAILY_POINTS, DAILY_ROOMS, GIFT_DAYS, GRADE_REWARD,
-                        START_POINTS)
+from ..settings import (CLUB_LEAST, DAILY_POINTS, DAILY_ROOMS, DAY_STARTS, GIFT_DAYS,
+                        GRADE_REWARD, START_POINTS)
 from .goods import (ADDED_RATING, CUBE, EMBLEM, GRADE_EMBLEM, HAMMER, LIMITS, NO_RATING,
                     PRODUCTS, RECORD_ERASER, ROOM_HOSTS, SLOTS, THIRTY_DAYS, TITLE, Product)
 from .missions import MISSION_OF, MISSIONS
@@ -134,7 +134,7 @@ class Profile:
     def update(self) -> None:
         """Pay again for a club, drop what has run out, and begin a new day."""
         now = time.time()
-        today = time.strftime("%Y-%m-%d", time.localtime(now))
+        today = time.strftime("%Y-%m-%d", time.localtime(now - DAY_STARTS * 3600))
         while self.club and self.payments[-1].end <= now:
             try:
                 if self.leaving:

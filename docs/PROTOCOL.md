@@ -259,8 +259,9 @@ on the channel socket, from the same address.
 - **Leaving.** `Room_ExitRoomToS` → `Room_DeleteMemberToC` to everyone and to the one who leaves,
   whose client then closes the game socket. It names the host. A new host's client then sends the
   options that fit its own items.
-- **During a game** the exit button is dim, and closing the window only books a leave after the
-  game. Who goes has lost the connection.
+- **During a game** without teams the exit button is dim until the player is out. In one with teams it
+  books a leave after the game, and a second click takes that back; so does the window's cross in any
+  game (0x004C0330, 0x00574700). Who goes at once has lost the connection.
 - **The host changes the room.** `Room_AlterRoomToS` → `Room_GetRoomInfoToC` to the members.
 - **The host picks a map.** `Room_OrderTypeMapSetTetrisToS` has the map's place in the client's list,
   `Room_OrderTypeMapSetTetrisToC` to the members has its name. This is what the table is for.

@@ -376,7 +376,7 @@
 5111 The game begins!
 5112 The teams do not fit, the game cannot start.
 5113 %d seconds are over.
-5225 You will not leave after this game.
+5225 You stay after this game.
 5226 (sent back)
 5228 |Can you beat an old champion?|Go easy on me|Come in~ The fight is on~|Only the best of Tetris!|A room full of long bars|Come on, long bar!|Let us topple towers|A game of Tetris?|Tetris every day!|Our room is the best!|Tetris at every break~|Tetris cools the head~|After lunch~|Tetris against stress~
 5230 You were sent out of the room. See you next time~
@@ -435,7 +435,7 @@
 5503  - Ghost off.
 5600 The practice is over!
 5601 The practice begins!
-5703 You will leave after this game.
+5703 You leave after this game. Click again to stay.
 5704 You are leaving after this game already.
 5705 %d: lines to everyone: %d
 5707 [: Keys :]\n- Items by themselves [ ~ ]\n- Hold [ C, Shift ]\n- Ghost [ G ]

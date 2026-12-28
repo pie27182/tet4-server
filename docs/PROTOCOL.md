@@ -331,8 +331,14 @@ Room_OrderTypeSingleModeGameReportTetrisToS         the result
   `Shop_RequestCanPurchaseToS`, then `Shop_ReqBuyProductToS`, whose answer has `result` 0 and `status`
   "C"; after it the player's TP and inventory. **A gift** is the same with `gift` 1 and a receiver, whom
   `Channel_CheckCharacterIdExistToS` has found before.
-- **The gift box**: `Shop_RequestUseGiftToS` puts a gift to use. **A Happy Cube** is opened by
-  `Shop_RequestUseHappyCubeHammerToS`.
+- **The gift box**: `Shop_RequestUseGiftToS` puts a gift to use. T10021 and T10022 are bought as a gift
+  to oneself with the message "ExceptionItem": the client lists that among the items, with a button
+  to start it. **A Happy Cube** is opened by `Shop_RequestUseHappyCubeHammerToS`.
+- **A club** is a product with `monthly` 1. `Shop_ResponseCanPurchaseToC` says what comes off its price,
+  the inventory has the `membership` and the payments, `Shop_RequestReserveSurrenderToS` ends it with
+  the days paid, or takes that back.
+- **What runs out**: the client counts the time down, but asks for the inventory only once. So the
+  server sends it, the player's day and its emblem and title when an item ends or a day begins.
 
 The code of a product is `P`, a letter, `0`, two letters, a number and a period: `PU0HT10003D007` is
 seven days of the item `T10003`. The client has names, pictures and descriptions in its
@@ -383,6 +389,8 @@ Nothing is needed from the server for:
 - how often a player may hold: 5 times a game, 6 in a plus room, 7 in a super room, without a limit
   with the item (0x00591BD0);
 - the vote about sending a member away;
+- giving the room the kind that a new host's items allow (`Room_AlterRoomToS`, 0x004FEAA0), and leaving
+  a plus or super room after a game in which the host's item ran out (0x0045AD70);
 - refusing, in its own words, what the player may not buy: too little TP, the wrong grade or gender, a
   mission not accomplished, no slot left (0x00543D20, 0x00543CB0);
 - refusing another room when those of the day are used up, a password without the item for it, and
@@ -407,4 +415,5 @@ Known, and with its layouts in `messages.txt`:
 - **Coupons**, which a page of Hangame's site took, and **operators' messages**: notices, a countdown.
 
 This client has no way to watch a room from the lobby, and no button for the speed level, whose place
-the watch mode took.
+the watch mode took. And the fans' build shows the medal of the grade in the lobby and in rooms, where
+the original had the emblem that the player chose (0x00659880): only the profile shows that one.

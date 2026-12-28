@@ -133,14 +133,14 @@ class Match:
     def _book(self, lobby, player, places: dict) -> Result:
         place, figures, own = places[player], self.out[player], player.profile
         if self.void:
-            return Result(place, figures, own.record, own.record, 0, 0, 0, set(own.items),
+            return Result(place, figures, own.record, own.record, 0, 0, 0, own.effects,
                           own.emblem)
         sides = defaultdict(list)
         for other, its in places.items():
             sides[its].append(self.ratings[other])
         gain = change(self.ratings[player], place, sides, left=figures is None)
         with lobby.changing(player.account) as [profile]:
-            before, items, bonus, points = replace(profile.record), set(profile.items), 0, 0
+            before, items, bonus, points = replace(profile.record), profile.effects, 0, 0
             if figures:
                 percent = (0 if player is not self.host else SUPER_HOST_BONUS if SUPER_HOST in items
                            else PLUS_HOST_BONUS if PLUS_HOST in items else 0)

@@ -185,15 +185,65 @@ class ProfileTest(unittest.TestCase):
     def test_what_a_product_brings(self):
         now, profile = time.time(), Profile()
         profile.update()
-        self.have(profile, "PU0HT10003D007", "PU0HT10003D007", "PM0HT10001D030",    # a club
+        self.have(profile, "PF0HT10005D007", "PF0HT10005D007", "PP0HT10006D030",    # a pack
                   "PF0HT10020C001", "PF0HT10020C001", "PD0TT20062D000")
-        self.assertAlmostEqual(profile.items["T10003"].end, now + 44 * 86400, delta=1)
+        self.assertAlmostEqual(profile.items["T10005"].end, now + 44 * 86400, delta=1)
         self.assertEqual((profile.items["T10020"].count, profile.items["T20062"].end),
                          (2, FOR_EVER))
-        self.assertEqual(profile.points, START_POINTS + 1500)
+        self.assertEqual(profile.points, START_POINTS + 2000)
+        with self.assertRaises(Refused):
+            self.have(profile, "PD0TT20062D000")                    # it has that for ever
         self.assertEqual(Profile.load(profile.dump()), profile)
+        self.assertFalse(profile.outdated)
         with mock.patch.object(time, "time", lambda: now + 45 * 86400):
+            self.assertTrue(profile.outdated)
             self.assertEqual(sorted(Profile.load(profile.dump()).items), ["T10020", "T20062"])
+
+    def test_a_new_day(self):
+        profile = Profile()
+        profile.update()
+        profile.count_room()
+        profile.earn(30)
+        self.assertFalse(profile.outdated)
+        with mock.patch.object(time, "time", lambda now=time.time(): now + 86400):
+            self.assertTrue(profile.outdated)
+            profile.update()
+        self.assertEqual((profile.rooms, profile.earned), (0, 0))
+
+    def test_a_club(self):
+        now, day = time.time(), 86400
+        free, royal = PRODUCTS["PM0HT10002D030"], PRODUCTS["PM0HT10001D030"]    # 5500 and 9900
+        profile = Profile(points=15_000)
+        self.have(profile, "PU0HT10003D030", "PF0HT10005D007")
+        with mock.patch.object(time, "time") as clock:
+            clock.return_value = now + 15 * day                     # half of the first is left
+            profile.update()
+            refund = profile.refunds(free)["PU0HT10003D030"]
+            self.assertAlmostEqual(refund, 3500, delta=1)
+            profile.buy(free, 1)
+            self.assertEqual((profile.points, profile.items, profile.effects, profile.room_host),
+                             (15_000 - 5500 + refund + 1000, {}, {"T10003"}, True))
+            clock.return_value += 21 * day                          # 9 days are
+            self.assertEqual(profile.refunds(royal), {"PM0HT10002D030": 1650})
+            profile.buy(royal, 1)
+            self.assertEqual(sorted(profile.effects), ["T10003", "T10004", "T10005"])
+            self.assertEqual(profile.payments[0].end, profile.payments[1].start)
+            points = profile.points                                 # 5749 or 5750
+            clock.return_value += 31 * day                          # too few for a second month
+            profile.update()
+            self.assertEqual((profile.club, profile.effects, profile.points), ("", set(), points))
+            profile.points = 30_000
+            profile.update()
+            self.assertEqual(profile.club, "")                      # it does not come back
+            profile.buy(royal, 1)
+            clock.return_value += 61 * day
+            profile.update()                                        # has been away for two
+            self.assertEqual((len(profile.payments), profile.points), (5, 30_000 - 3 * 8400))
+            self.assertEqual(Profile.load(profile.dump()), profile)
+            profile.leaving = True
+            clock.return_value += 30 * day
+            profile.update()
+            self.assertEqual((len(profile.payments), profile.club, profile.leaving), (5, "", False))
 
     def test_items_that_act_at_once(self):
         profile = self.have(Profile(), "PF0HT10017C001", "PF0HT10018C001")

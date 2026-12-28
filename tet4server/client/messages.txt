@@ -523,7 +523,9 @@ Channel_OrderTypeGetDisplayMemberInfoTetrisToC 0x0C3B49AA 3 # 0x00459EF0
     emblems:_EmblemInventoryInfo titles:_AliasInventoryInfo missions:[_TetrisMissionMastInfo]
     mission_states:[_TetrisMissionUserInfo]
 
-# The player shows this emblem and this title, "" for none. The reply is for everyone.
+# The player shows this emblem and this title, "" for none. The reply is for everyone. Everyone
+# has the emblem T20000, the medal of its grade: the client puts it back when the player throws
+# the one it shows away, and its page of the profile never clears an emblem.
 Channel_OrderTypeChangeDisplayMemberInfoToS 0x08DB6E9A 3    # 0x004E8660
     emblem:str title:str
 Channel_OrderTypeChangeDisplayMemberInfoToC 0x0F6AFA1A 3    # 0x00456390
@@ -557,13 +559,16 @@ Channel_LevelUpRewardToC 0x0AE7C20A 3                       # 0x00450E20
 # The client has the names and pictures (ShopDataList.xml), and drops a group of which it knows
 # no product; the prices come from here.
 # currency is TP, HANCOIN or WON. gift: may be given to another player. per_piece: sold by the
-# number. missions: which mission a product needs.
+# number. monthly: a club, which has windows of its own. By items, what a product puts into the
+# inventory, the client says that the player has it already. missions: which mission a product
+# needs.
 _Board
     code:str name:str groups:[str]
 _ProductGroup
     code:str name:str products:[str] str
 _Product
-    code:str name:str currency:str price:u64 per_piece:u8 gift:u8 u8 [str] [str] str
+    code:str name:str currency:str price:u64 per_piece:u8 gift:u8 monthly:u8 coupons:[str]
+    items:[str] str
 _MissionProduct
     mission:u32 code:str
 Shop_GetShopInfoToS 0x06AE698A 3                            # 0x00527A50
@@ -571,7 +576,11 @@ Shop_GetShopInfoToC 0x04441EBA 3                            # 0x005420D0
     str boards:[_Board] groups:[_ProductGroup] products:[_Product] missions:[_MissionProduct]
 
 # What the player has. An item's kind is T, from start until end, or C, with a count of uses;
-# dates are YYYYMMDDHHMMSS. A gift from the player itself is one from the game.
+# dates are YYYYMMDDHHMMSS. The client counts the time down from now by itself, and the item
+# works no longer when it is over. A gift from the player itself is one from the game.
+# membership is the club that the player is in, id 0 for none, with all payments for clubs, the
+# date of the next one, and money kept for it. state is Y, or R for one that will not be paid
+# again; discount is the part of the price that was not paid.
 _ItemInfo
     code:str name:str kind:str start:str end:str str count:u32 u32
 _Inventory
@@ -583,9 +592,10 @@ _GiftInventory
 _Point
     kind:str str amount:u64
 _UserProductInfo
-    u64 str str str u64 u64 u8 u32 str u32 str
+    id:u64 code:str name:str paid_by:str price:u64 discount:u64 state:u8 u32 start:str
+    u32 end:str
 _MemberShipInfo
-    _UserProductInfo [_UserProductInfo] str u64
+    club:_UserProductInfo payments:[_UserProductInfo] next_payment:str credit:u64
 Shop_GetInventoryInfoToS 0x04762CEA 3                       # 0x00526E50
 Shop_GetInventoryInfoToC 0x00A1CEBA 3                       # 0x005421D0
     items:_Inventory emblems:_Inventory titles:_Inventory gifts:_GiftInventory
@@ -600,16 +610,18 @@ Shop_ChangePointInfoToC 0x0F62BA9A 3                        # 0x00536390
     kind:str str before:u64 amount:u64
 
 # Buying, for oneself or as a gift (gift 1) for the receiver. The client asks first whether it
-# may open the window. result 0 with status "C" is bought; with "R" the client opens the web
-# page in notice. Any other result is a "system error" to it: it words refusals itself before.
+# may open the window. refunds are what joining a club brings back, by products: the client takes
+# them off the price, down to 100. result 0 with status "C" is bought; with "R" the client opens
+# the web page in notice. Any other result is a "system error" to it: it words refusals itself
+# before.
 _CauseProduct
     str u32
 _RefundProduct
-    str str u64
+    code:str name:str amount:u64
 Shop_RequestCanPurchaseToS 0x0D166AFA 3                     # 0x00530CD0
     code:str
 Shop_ResponseCanPurchaseToC 0x05D4007A 3                    # 0x005423B0
-    code:str result:u32 u64 causes:[_CauseProduct] refunds:[_RefundProduct]
+    code:str result:u32 credit:u64 causes:[_CauseProduct] refunds:[_RefundProduct]
 Shop_ReqBuyProductToS 0x00ACFC7A 3                          # 0x005308A0
     code:str quantity:u32 str gift:u8 receiver:str message:str
 Shop_ResBuyProductToC 0x0808E5FA 3                          # 0x00536470
@@ -621,6 +633,18 @@ Channel_CheckCharacterIdExistToS 0x0384414A 3               # 0x00552320
     member:str
 Channel_CheckCharacterIdExistToC 0x0699B22A 3               # 0x00446E80
     member:str str result:u32 rating:u32 grade:u32 grade_name:str
+
+# The player leaves its club when the days paid are over (renew N), or stays after all (Y). The
+# window for another way of paying opens the page in url with result 0, or else says that it
+# failed.
+Shop_RequestReserveSurrenderToS 0x061406EA 3                # 0x00520600
+    id:u64 renew:u8
+Shop_ResponseReserveSurrenderToC 0x0A6CA6BA 3               # 0x00536750
+    id:u64 renew:u8 result:u32
+Shop_RequestChangeLiqidMethodToS 0x004B1C1A 3               # 0x0051F9A0
+    id:u64
+Shop_ResponseChangeLiqidMethodToC 0x058C2A9A 3              # 0x00536820
+    str url:str result:u32
 
 # A gift of the gift box is put to use.
 Shop_RequestUseGiftToS 0x040DDB8A 3                         # 0x00530C00
@@ -690,16 +714,6 @@ Channel_OrderTypeImsiCharacterIdTetrisToC 0x085113EA 3      # 0x004469D0
 # A mission accomplished outside a room: nothing to be seen in the lobby.
 Channel_OrderTypeMissionCompleteTetrisToC 0x0AA3643A 3      # 0x00446AA0
     mission:u32 text:str
-
-# The monthly clubs of the real money shop.
-Shop_RequestChangeLiqidMethodToS 0x004B1C1A 3               # 0x0051F9A0
-    u64
-Shop_ResponseChangeLiqidMethodToC 0x058C2A9A 3              # 0x00536820
-    str str u32
-Shop_RequestReserveSurrenderToS 0x061406EA 3                # 0x00520600
-    u64 u8
-Shop_ResponseReserveSurrenderToC 0x0A6CA6BA 3               # 0x00536750
-    u64 u8 u32
 
 # Coupons: the button opens a page of Hangame's site. The count was asked by such a page.
 _Coupon

@@ -40,6 +40,8 @@ SUPER_HOST_BONUS = 50           # and of a super room
 
 DAILY_ROOMS = 7                 # rooms a player may create without a room host item
 GIFT_DAYS = 365                 # how long the gift box keeps a gift; the client hides older ones
+CLUB_LEAST = 100                # TP that joining a club costs, whatever comes back for the days
+                                # left of what it replaces; the client shows no less
 REPORT_PAUSE = 10               # seconds between two reports of the same player
 MAX_FRIENDS = 200               # the original's limit, by a text of the client
 WHISPER_LENGTH = 200            # characters; the client's line has room for fewer

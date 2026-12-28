@@ -101,11 +101,17 @@ def leave(player: Client) -> None:
 
 
 def call_the_roll(lobby: ClientLobby) -> None:
-    """Who has logged in to another channel goes. The others are asked for a word: a client
-    that is there says one by itself."""
+    """Who has logged in to another channel goes. The others hear what has run out, or that a
+    new day has begun, and are asked for a word: a client that is there says one by itself."""
     here = lobby.database.present(lobby.number)
-    for player in [each for each in lobby.players.values() if each.account not in here]:
-        leave(player)
+    for player in list(lobby.players.values()):
+        if player.account not in here:
+            leave(player)
+        elif player.profile.outdated:
+            old = player.profile
+            with lobby.changing(player.account):
+                pass                            # loading it has brought it up to date
+            show_changes(player, old)
     lobby.tell(pack("Channel_DetectGhostToC"))
 
 
@@ -253,8 +259,7 @@ def throw_away(player: Client, request) -> None:
         done = profile.items.pop(request.code, None) is not None
     replies = {EMBLEM: "Channel_ResponseDeleteEmblemToC", TITLE: "Channel_ResponseDeleteAliasToC"}
     player.channel.send(pack(replies[request.code[:2]], code=request.code, done=done))
-    if (profile.emblem, profile.title) != (old.emblem, old.title):
-        player.lobby.tell(views.new_decorations(player))
+    show_changes(player, old)
 
 
 def valid(nickname: str) -> bool:
@@ -319,7 +324,9 @@ def show_points(player: Client, request) -> None:
 
 @on("Shop_RequestCanPurchaseToS")
 def open_purchase(player: Client, request) -> None:
-    player.channel.send(pack("Shop_ResponseCanPurchaseToC", code=request.code))
+    refunds = player.profile.refunds(PRODUCTS[request.code])
+    player.channel.send(pack("Shop_ResponseCanPurchaseToC", code=request.code, refunds=[
+        dict(code=code, amount=amount) for code, amount in refunds.items()]))
 
 
 @on("Channel_CheckCharacterIdExistToS")
@@ -341,12 +348,12 @@ def buy(player: Client, request) -> None:
         if not product or not owner or request.gift and not product.gift:
             raise Refused
         with lobby.changing(player.account, owner) as [buyer, receiver]:
-            buyer.pay(product, request.quantity)
-            for _ in range(request.quantity):
-                if request.gift:
+            if request.gift:
+                buyer.pay(product, request.quantity)
+                for _ in range(request.quantity):
                     receiver.give(product.code, player.name, request.message)
-                else:
-                    receiver.add(product)
+            else:
+                buyer.buy(product, request.quantity)
         done = True
     except Refused:
         pass
@@ -354,8 +361,9 @@ def buy(player: Client, request) -> None:
         "Shop_ResBuyProductToC", code=request.code, quantity=request.quantity, gift=request.gift,
         receiver=request.receiver, result=int(not done), status="C" if done else ""))
     show_changes(player, old)
-    if done and request.gift and owner in lobby.players:
-        lobby.players[owner].channel.send(views.inventory(lobby.players[owner]))
+    other = lobby.players.get(owner)
+    if done and other not in (None, player):
+        other.channel.send(views.inventory(other))
 
 
 @on("Shop_RequestUseGiftToS")
@@ -371,14 +379,33 @@ def use_gift(player: Client, request) -> None:
     show_changes(player, old)
 
 
+@on("Shop_RequestReserveSurrenderToS")
+def leave_club(player: Client, request) -> None:
+    """Once the days paid are over; or stay after all."""
+    with player.lobby.changing(player.account) as [profile]:
+        profile.leaving = request.renew == ord("N")
+    player.channel.send(pack("Shop_ResponseReserveSurrenderToC", **vars(request)))
+    player.channel.send(views.inventory(player))
+
+
+@on("Shop_RequestChangeLiqidMethodToS")
+def pay_otherwise(player: Client, _) -> None:
+    """There is nothing but TP."""
+    player.channel.send(pack("Shop_ResponseChangeLiqidMethodToC", result=1))
+
+
 def show_changes(player: Client, old: Profile) -> None:
-    """What a product changed, now that the player has it."""
+    """What a product or the time has changed."""
     new = player.profile
     if new is old:
         return
     player.channel.send(views.points(player))
-    player.channel.send(views.inventory(player))
+    if any(getattr(new, part) != getattr(old, part)
+           for part in ("items", "gifts", "payments", "club")):
+        player.channel.send(views.inventory(player))
     player.channel.send(views.day(player))
+    if (new.emblem, new.title) != (old.emblem, old.title):
+        player.lobby.tell(views.new_decorations(player))
     if new.record != old.record:
         player.lobby.tell(views.new_record(player))
         if new.record.best_grade > old.record.best_grade:

@@ -1,6 +1,7 @@
 """The server as the clients meet it: accounts, the lobby, rooms, games and the shop."""
 import asyncio
 import json
+import time
 import unittest
 from dataclasses import replace
 from unittest import mock
@@ -11,6 +12,7 @@ from tet4server.client.codec import U32, Message, pack
 from tet4server.client.connection import read_frame
 from tet4server.client.players import FAILED
 from tet4server.rules import match
+from tet4server.rules.goods import GRADE_EMBLEM
 from tet4server.rules.profile import Item, Record
 from tet4server.settings import (ACCOUNTS_PORT, DAILY_POINTS, DAILY_ROOMS, DIRECTORY_PORT,
                                  FAILED_LOGINS, LEAVE_LOSS, START_POINTS)
@@ -568,6 +570,48 @@ class ShopTest(ServerTest):
         self.assertEqual((await alice.lobby.hear("Shop_GetPointInfoToC")).amount,
                          START_POINTS - prices["PF0HT10004D007"])
 
+    async def test_what_runs_out_and_a_new_day(self):
+        alice, bob = await self.player("alice"), await self.player("bobby")
+        self.change(alice, items={code: Item(end=time.time() + 9) for code in ("T10004", "T20062")},
+                    emblem="T20062", rooms=DAILY_ROOMS, earned=5)
+        with mock.patch.object(time, "time", lambda now=time.time(): now + 86400):
+            channel.call_the_roll(self.lobby)
+        self.assertEqual((await alice.lobby.hear("Shop_GetInventoryInfoToC")).items.items, [])
+        day = await alice.lobby.hear("Channel_OrderTypeDayCntInfoTetrisToC")
+        self.assertEqual((day.hold, day.rooms, day.tp), (0, 0, 0))
+        change = await bob.lobby.hear("Channel_OrderTypeChangeDisplayMemberInfoToC")
+        self.assertEqual((change.member, change.emblem), ("alice", GRADE_EMBLEM))
+
+    async def test_a_club(self):
+        alice = await self.player("alice")
+        self.change(alice, points=6000, items={"T10003": Item(end=time.time() + 15 * 86400)})
+        alice.lobby.say("Shop_RequestCanPurchaseToS", code="PM0HT10002D030")
+        refund, = (await alice.lobby.hear("Shop_ResponseCanPurchaseToC")).refunds
+        self.assertEqual(refund.code, "PU0HT10003D030")
+        self.assertAlmostEqual(refund.amount, 3500, delta=1)
+        self.assertEqual(await self.buy(alice, "PM0HT10002D030"), 0)
+        inventory = await alice.lobby.hear("Shop_GetInventoryInfoToC")
+        club, (payment,) = inventory.membership.club, inventory.membership.payments
+        self.assertEqual((inventory.items.items, club, club.name, club.price),
+                         ([], payment, "자유Club", 5500))
+        self.assertAlmostEqual(club.discount, 3500, delta=1)
+        self.assertEqual(inventory.membership.next_payment, club.end)
+        self.assertEqual((await alice.lobby.hear("Channel_OrderTypeDayCntInfoTetrisToC")).plus, 1)
+        for renew, state in (b"NR", b"YY", b"NR"):              # leave; stay after all; leave
+            alice.lobby.say("Shop_RequestReserveSurrenderToS", id=club.id, renew=renew)
+            reply = await alice.lobby.hear("Shop_ResponseReserveSurrenderToC")
+            self.assertEqual((reply.id, reply.renew, reply.result), (club.id, renew, 0))
+            inventory = await alice.lobby.hear("Shop_GetInventoryInfoToC")
+            self.assertEqual(inventory.membership.club.state, state)
+        alice.lobby.say("Shop_RequestChangeLiqidMethodToS", id=club.id)     # only TP will do
+        self.assertEqual((await alice.lobby.hear("Shop_ResponseChangeLiqidMethodToC")).result, 1)
+        with mock.patch.object(time, "time", lambda now=time.time(): now + 30 * 86400):
+            channel.call_the_roll(self.lobby)
+        inventory = await alice.lobby.hear("Shop_GetInventoryInfoToC")
+        self.assertEqual((inventory.membership.club.code, len(inventory.membership.payments)),
+                         ("", 1))
+        self.assertEqual((await alice.lobby.hear("Channel_OrderTypeDayCntInfoTetrisToC")).plus, 0)
+
     async def test_an_item_that_brings_a_new_grade(self):
         alice = await self.player("alice")
         self.change(alice, points=10_000)
@@ -609,14 +653,15 @@ class ShopTest(ServerTest):
             self.assertEqual(await self.buy(alice, code), 0)
         bob.lobby.say("Channel_OrderTypeGetDisplayMemberInfoTetrisToS", member="alice", kind=4)
         shown = await bob.lobby.hear("Channel_OrderTypeGetDisplayMemberInfoTetrisToC")
-        emblem, = shown.emblems.items
-        self.assertEqual((shown.kind, emblem.code, emblem.name, emblem.mission,
-                          shown.emblems.slots, shown.titles.slots, len(shown.profile.single_modes)),
-                         (4, "T20062", "골목대장", 0xFFFFFFFF, 4, 8, 3))
+        grade, emblem = shown.emblems.items
+        self.assertEqual((shown.kind, grade.code, shown.emblems.shown), (4, *[GRADE_EMBLEM] * 2))
+        self.assertEqual((emblem.code, emblem.name, emblem.mission, shown.emblems.slots,
+                          shown.titles.slots, len(shown.profile.single_modes)),
+                         ("T20062", "골목대장", 0xFFFFFFFF, 4, 8, 3))
         alice.lobby.say("Channel_OrderTypeChangeDisplayMemberInfoToS", emblem="T20062",
                         title="T30077")
         alice.lobby.say("Channel_RequestDeleteEmblemToS", code="T20062")
-        for emblem in ("T20062", ""):
+        for emblem in ("T20062", GRADE_EMBLEM):
             change = await bob.lobby.hear("Channel_OrderTypeChangeDisplayMemberInfoToC")
             self.assertEqual((change.member, change.emblem, change.title),
                              ("alice", emblem, "T30077"))

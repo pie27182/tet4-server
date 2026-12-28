@@ -21,6 +21,8 @@
 
 대기실 = Lobby
 싱글 = Single
+자유Club = Free Club
+로열Club = Royal Club
 
 비밀번호가 틀렸습니다. = Wrong password.
 게임 중이거나 빈자리가 없는 방입니다. = This room is playing, or it is full.
@@ -32,6 +34,17 @@
 누적 승수 10000승 달성하기 = Win 10000 games
 콤보 = \scombo
 승 = \swins
+
+# Emblems and titles that shop.txt does not have, or not from their first Korean letter on
+
+게임등급 = Grade
+신인상수상자 = \srookie
+만승기록보유고객님 = 0,000 wins
+스핀의 달인 = -spin master
+달인 = expert
+쇼퍼홀릭 = \sshopaholic
+모범생 = \smodel student
+환경운동가 = \secologist
 
 # Grades
 

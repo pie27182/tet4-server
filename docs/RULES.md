@@ -8,13 +8,14 @@ Every rule says where it comes from:
 
 - **client**: its code, texts or pictures tell it;
 - **video**: recordings of the original show it;
+- **site**: the original's own web site of 2010 or 2012 tells it, as Common Crawl kept it;
 - **ours**: nothing found tells how the original did it.
 
 ## Players
 
 - An account has a name, a password and a gender. Its player has a nickname, which is what others
   see: 4 to 12 bytes of letters, digits and Hangul, a syllable being two. *client*
-- A player is in one place only: another login ends the first, whose client says why. *ours*
+- A player is in one place only: a second login is refused. *client*: a text of its (10110)
 - A new player has 1,000 TP (*client*: what Season 2 gave everyone) and 0 내공 (*video*).
 - A guild is its name: whoever enters the same one is in it, too. *ours*: how a guild was founded and
   joined, only Hangame's web site told.
@@ -24,9 +25,16 @@ Every rule says where it comes from:
 ## Rooms
 
 - A channel has 100 rooms of up to six seats. The lobby shows all of them, and a click on the button
-  of a free place makes a room there. *client* A channel takes 300 players. *ours*
+  of a free place makes a room there. A channel takes 2,000
+  players. *client*
+- Two who press the button of the same free place get one room: the slower one joins it. *ours* Who
+  wants a password or a friends' room gets another.
+- A friends' room is open to the friends of its host and to the invited. *ours*: the original had
+  links for it, which its web site made.
 - A player may create 7 rooms a day, and any number with one of the items T10003, T10006 and
   T10014. *client*
+- Only the host starts a game, even one who watches it. *client*: the others may vote to send away a
+  host who does not start (10166)
 - Who created the room is its host. When the host leaves, the next seat is (*ours*), and the room is
   a normal, a plus or a super one by the items of the new host. *client*
 - A host whose item for the room runs out during a game leaves the room after it. *client*
@@ -40,9 +48,9 @@ Every rule says where it comes from:
 | race (레이스) | who first clears the blocks that are the goal |
 | painting (페인팅) | who has most of the picture when somebody finished it or the time is up |
 
-It takes two sides: a team, or a player without one. *client* A game that is over within 3 seconds,
-before the client asks whether it counts, does not. *ours* Nor does one between teams that all together
-cleared no more lines than there are players, except a race in which somebody cleared a block. *client*
+It takes two sides: a team, or a player without one. *client* A game that is over within 3 seconds
+does not count: that is when the host's client asks. *client* Nor does one between teams that all
+together cleared no more lines than there are players, except a race in which somebody cleared a block. *client*
 
 **Places.** The client judges for itself while the game lasts, and the server's result has to agree
 with it. *client*
@@ -69,7 +77,8 @@ speed, combo …) are those that the player's client reports.
 
 ## 내공 and grades
 
-내공 is a number from 0 to 299,999, and stands for one of 26 grades. *client*
+내공 is a number from 0 up, and stands for one of 26 grades. *client*, *site*: the best had 1,308,461
+in 2012
 
 | | from | | from | | from |
 |---|---|---|---|---|---|
@@ -83,7 +92,8 @@ speed, combo …) are those that the player's client reports.
 | 고수(하) | 18,300 | 지존(상) | 47,200 | 상급신 | 76,000 |
 | | | 초인(하) | 52,200 | 절대신 | 80,000 |
 
-What a game brings depends on the grade. *client*
+What a game brings depends on the grade. *client*, *site*: there the graded arenas had this rule, and
+the free one took from everybody who lost. The one arena here stands for all of them.
 
 - **초보 to 고수** win in every place. 5, and 5 more for each player behind: the first of six
   has the 30 that a [guide of 2010](https://harddrop.com/forums/index.php?topic=2737) tells.
@@ -102,7 +112,7 @@ That is 11 for each pair of six equal players, and 33 between two equal teams of
 ([1](https://www.youtube.com/watch?v=oXihc5tuE4M), [2](https://www.youtube.com/watch?v=v_4iwqAFT1M)).
 
 - The host wins 20% more with the item T10003, 50% more with T10006. *client*
-- T10021 and T10022 double what a game brings (*client*), the host's part excepted (*ours*).
+- T10021 and T10022 double what a game brings, the host's part too. *client*
 - Leaving a game counts as a loss, wins nothing and costs 50 more. *client*, the number *ours*
 
 ## TP
@@ -158,8 +168,8 @@ number of uses, or lasts for ever. One more of it adds to the time or the uses. 
 
 **Clubs** (자유Club, 로열Club) give the effects of their items, and some TP, for 30 days, and are paid
 again every 30 days until the player leaves. Joining one ends the club before it and the items that it
-has too; what these were worth is taken off the price, down to 100 TP. *client* The worth is the price
-of 30 days for the time left, and too little TP ends a club. *ours*
+has too; what these were worth is taken off the price, down to 100 TP. The worth is the price
+of 30 days for the days not used. *client* Too little TP for the next 30 days ends the club.
 
 **Gifts.** What the original sold for real money, but for the clubs, may be given to another player. It
 waits in the receiver's gift box for up to a year. *client*

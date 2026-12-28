@@ -144,9 +144,9 @@ class Match:
             if figures:
                 percent = (0 if player is not self.host else SUPER_HOST_BONUS if SUPER_HOST in items
                            else PLUS_HOST_BONUS if PLUS_HOST in items else 0)
-                bonus = max(gain, 0) * percent // 100
                 if gain > 0 and items & RATING_TIME:
                     gain *= 2
+                bonus = max(gain, 0) * percent // 100
                 points = WIN_TP + 1 - place + (HOST_TP if percent else 0)
                 if profile.emblem == GOLD_COIN:
                     points = math.ceil(points * (100 + GOLD_COIN_TP) / 100)

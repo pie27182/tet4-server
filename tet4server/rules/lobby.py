@@ -37,7 +37,13 @@ class Room:
     def full(self) -> bool:
         return len(self.players) >= self.limit
 
+    @property
+    def friends_only(self) -> bool:
+        return self.options[6:7] == "F"
+
     def add(self, player: Player) -> None:
+        if not self.players:
+            self.host = player              # somebody may be faster than the creator
         player.room, player.watching, player.admitted = self, False, None
         player.seat = min(set(range(self.limit)) - {other.seat for other in self.players})
         self.players.append(player)

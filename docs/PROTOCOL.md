@@ -93,7 +93,7 @@ Plain frames, one message in each. `CDS_ReqSelect` is answered by `CDS_AnsSelect
 
 | GameID | SubID | ChannelID | ChannelIP | ChannelPort | ChannelName | MaxMember | MaxRoom | MemberCnt |
 |---|---|---|---|---|---|---|---|---|
-| TET4 | 0015A | TET40015A001 | 203.0.113.5 | 15001 | 자유서버1 | 300 | 100 | 42 |
+| TET4 | 0015A | TET40015A001 | 203.0.113.5 | 15001 | 자유서버1 | 2000 | 100 | 42 |
 
 The client goes by the order of the columns, not by their names (0x60903600).
 
@@ -229,8 +229,8 @@ The client thanks for one by itself.
 **Notices.** `Notice_NoticeToC` runs `times` times through the field with the loudspeaker, above the list
 of rooms. In a room it is a line of the chat.
 
-**Sent away**, for another login or as the server stops: `Channel_BanishToC`, and leave the connection
-open. The client shows the reason, and ends at the click on OK. One in a room may only go back to the
+**Sent away**, or not let in for a second login or a full channel: `Channel_BanishToC`, in place of
+`Channel_EnterChannelToC`, which has no room for a reason. Leave the connection open. The client shows the reason, and ends at the click on OK. One in a room may only go back to the
 lobby (0x0049A0F0), so the server says it three times. If the connection is just closed, the client
 speaks of an unknown error, and stays open without a server.
 
@@ -241,7 +241,8 @@ Its state is 0 for no room, 4 waiting, 5 playing or full.
 
 ```
 Channel_AutoEnterRoomToS            the button; any number
-Channel_CreateRoomToS               a click on a free place of the list; that number
+Channel_CreateRoomToS               a click on a free place of the list; that number. The reply may as
+                                    well lead into a room that somebody else has made there
     Channel_CreateRoomToC           the room, and the address of the game socket
 Channel_GameJoinRoomToS             the list, quick join, a visit, an invitation
     Channel_GameJoinRoomToC         the same
@@ -393,7 +394,8 @@ then ignored (0x0065A1AE). To ask again it is taken away by kind 5, and comes ba
 as the list goes by names (0x004D9310), another name: with a blank at its end.
 
 The key tells friends apart. `options` are the room's: the client lets nobody follow a friend into a
-friends' room, by the 7th of them. The column 위치 shows the text that begins at the 2nd.
+friends' room, by the 7th of them, so the launcher leaves that out. The column 위치 shows the text that
+begins at the 2nd.
 
 The client asks this program for nothing else. So it cannot block a player, nor set who may whisper
 (`/r`, `/f`, `/a`), and the buttons below the list of friends stay off; and it learns of no failure,
@@ -433,7 +435,8 @@ Nothing is needed from the server for:
 - refusing, in its own words, what the player may not buy: too little TP, the wrong grade or gender, a
   mission not accomplished, no slot left (0x00543D20, 0x00543CB0);
 - refusing another room when those of the day are used up, a password without the item for it, and
-  a friends' room (친구끼리방) to all but the invited;
+  a friends' room (친구끼리방) to all but the invited: in its list the host's friends get the room with N
+  for F;
 - Happy Cubes in a game: in 4% of the games, or 5% with emblem T20041, one may fall, and then the O
   piece of each bag is one with 4%, until one was *(code: 0x004C49D0, 0x004E7840)*. With `p189` 1 to 4
   in the start string, a developers' build, every O piece is one;

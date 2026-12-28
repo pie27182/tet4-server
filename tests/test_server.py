@@ -30,7 +30,7 @@ class FrontTest(ServerTest):
         reply = Message(None, await asyncio.wait_for(read_frame(reader), TIMEOUT)).fields()
         self.assertEqual((reply.transaction, reply.error, len(reply.columns)), (1, 0, 9))
         self.assertEqual(reply.rows, [["TET4", "0015A", "TET40015A001", self.host, "15001",
-                                       "자유서버1", "300", "100", "1"]])
+                                       "자유서버1", "2000", "100", "1"]])
 
 
 class AccountTest(ServerTest):
@@ -83,21 +83,19 @@ class AccountTest(ServerTest):
         socket.say("Channel_EnterChannelByUserIdToS", member="테트zed")
         self.assertEqual((await socket.hear("Channel_GetMemberInfoToC")).member, "테트zed")
 
-    async def test_logging_in_again_ends_the_older_login(self):
-        older = await self.player("alice")
-        await older.create_room()
+    async def test_a_second_login_is_refused(self):
+        alice = await self.player("alice")
         reply = await self.account(op="login", name="alice", password="test-pass-1")
-        newer = type(older)(self, "alice", "alice")
-        await newer.enter_lobby(reply["ticket"])
-        self.assertTrue(await older.room.is_closed())
-        self.assertIn("ID", (await older.lobby.hear("Channel_BanishToC")).reason)
-        for player, text in (older, "older"), (newer, "newer"):     # only the newer one is heard
-            player.lobby.say("Chatting_HanChatStringToS", chat=dict(text=dict(message=text)))
-        reply = await newer.lobby.hear("Chatting_HanChatStringToC")
-        self.assertEqual(reply.chat.text.message, "newer")
-        newer.lobby.say("Channel_GetMemberListToS")
-        members = (await newer.lobby.hear("Channel_GetMemberListToC")).members
-        self.assertEqual([member.member for member in members], ["alice"])
+        second = await Socket.connect(self, SOCKETS[0])
+        second.say("AuthToS", key=dict(member="alice", game_id="TET4"), ticket=reply["ticket"])
+        second.say("Channel_GetUserIdByMemberIdToS", member="alice")
+        second.say("Channel_EnterChannelByUserIdToS", member="alice", game_id="TET4")
+        self.assertIn("ID", (await second.hear("Channel_BanishToC")).reason)
+        alice.lobby.say("Chatting_HanChatStringToS", chat=dict(text=dict(message="still here")))
+        await alice.lobby.hear("Chatting_HanChatStringToC")
+        third = type(alice)(self, "alice", "alice")
+        alice.lobby.close()
+        await third.enter_lobby(reply["ticket"])
 
     async def test_the_operators_notices(self):
         alice = await self.player("alice")
@@ -189,6 +187,7 @@ class FriendsTest(ServerTest):
             say(op="guild", name=guild)
             say(op="add", name="nobody")
             await hear()                                        # so that is done, too
+            player.lobby.close()
             await player.enter_lobby(self.lobby.database.new_ticket(player.account))
         carol.lobby.say("Channel_GetMemberListToS")
         listed = await carol.lobby.hear("Channel_GetMemberListToC")
@@ -232,8 +231,7 @@ class LobbyTest(ServerTest):
 
     async def test_who_is_no_longer_here(self):
         with mock.patch.object(channel, "SILENCE", 0.4):
-            alice, bob, _ = [await self.player(name) for name in ("alice", "bobby", "carol")]
-            self.lobby.database.arrive("carol", 2)              # has logged in to channel 2
+            alice, bob = [await self.player(name) for name in ("alice", "bobby")]
             for _ in range(5):                                  # and bob has hung up
                 channel.call_the_roll(self.lobby)
                 await alice.lobby.hear("Channel_DetectGhostToC")
@@ -241,7 +239,7 @@ class LobbyTest(ServerTest):
                 await asyncio.sleep(0.15)
         self.assertEqual(list(self.lobby.players), ["alice"])
         self.assertTrue(await bob.lobby.is_closed())
-        self.assertEqual(self.lobby.database.counts(), {1: 1, 2: 1})
+        self.assertEqual(self.lobby.database.counts(), {1: 1})
 
     async def test_the_lobby_opens(self):
         alice = await self.player("alice")
@@ -358,6 +356,41 @@ class RoomTest(ServerTest):
         bob = await self.player("bobby")
         bob.lobby.say("Channel_GetRoomListToS")
         self.assertEqual((await bob.lobby.hear("Channel_GetRoomListToC")).rooms, [])
+
+    async def test_two_in_the_same_free_place(self):
+        alice, bob, carol = [await self.player(name) for name in ("alice", "bobby", "carol")]
+        for player, options, password, room in (
+                (alice, "Y000MNN", "", 5), (bob, "R000MNN", "", 5),     # one room for both
+                (carol, "Y000MNN", "pw", 1)):                           # not for this one
+            player.lobby.say("Channel_CreateRoomToS", room=5, title=player.name, limit=3,
+                             options=options, password=password)
+            created = await player.lobby.hear("Channel_CreateRoomToC")
+            self.assertEqual(created.room, room)
+        for player in (bob, alice):                             # the faster one is the host
+            player.room = await Socket.connect(self, SOCKETS[1])
+            player.room.say("Room_EnterRoomToS", room=5, member=player.name)
+            self.assertEqual((await player.room.hear("Room_AddMemberToC")).host, "bobby")
+        self.assertEqual(self.lobby.rooms[5].title, "alice")
+        carol.lobby.say("Channel_GameJoinRoomToS", room=5)
+        entrance = await carol.lobby.hear("Channel_GameJoinRoomToC")
+        for player in (bob, alice):
+            player.room.say("Room_ExitRoomToS")
+            await player.room.hear("Room_DeleteMemberToC")
+        await carol.enter_room(entrance)                        # has closed, and opens again
+        self.assertEqual(self.lobby.rooms[5].host.name, "carol")
+
+    async def test_a_room_for_friends(self):
+        alice, bob, carol = [await self.player(name) for name in ("alice", "bobby", "carol")]
+        self.lobby.database.befriend("alice", "bobby")
+        self.lobby.database.befriend("bobby", "alice")
+        await alice.create_room(options="Y000MNF")
+        for player, letters in ((bob, "FN"), (carol, "F")):     # the client keeps the last one
+            player.lobby.say("Channel_GetRoomListToS")
+            await player.lobby.hear("Channel_GetRoomListToC")
+            for letter in letters:
+                info = (await player.lobby.hear("Channel_RoomInfoToC")).info
+                self.assertEqual(info.options[6], letter)
+        await bob.join_room(1)
 
     async def test_invitations(self):
         alice, bob = await self.player("alice"), await self.player("bobby")

@@ -9,7 +9,7 @@ from ..settings import (CLUB_LEAST, DAILY_POINTS, DAILY_ROOMS, DAY_STARTS, GIFT_
 from .goods import (ADDED_RATING, CUBE, EMBLEM, GRADE_EMBLEM, HAMMER, LIMITS, NO_RATING,
                     PRODUCTS, RECORD_ERASER, ROOM_HOSTS, SLOTS, THIRTY_DAYS, TITLE, Product)
 from .missions import MISSION_OF, MISSIONS
-from .rating import HIGHEST, grade
+from .rating import grade
 
 MARATHON, FORTY_LINES, ULTRA = range(3)     # the Single Modes
 FOR_EVER = time.mktime((2099, 12, 31, 23, 59, 59, 0, 0, -1))
@@ -177,7 +177,7 @@ class Profile:
     def add_rating(self, change: int) -> int:
         """Change the 내공; the TP that a new grade brought."""
         record = self.record
-        record.rating = min(max(record.rating + change, 0), HIGHEST)
+        record.rating = max(record.rating + change, 0)
         reward = GRADE_REWARD * max(record.grade - record.best_grade, 0)
         record.best_grade = max(record.grade, record.best_grade)
         self.points += reward

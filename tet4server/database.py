@@ -102,9 +102,10 @@ class Database:
 
     # ---- who is where
 
-    def arrive(self, account: str, channel: int) -> None:
-        self.db.execute("INSERT OR REPLACE INTO places (account, channel) VALUES (?, ?)",
-                        (account, channel))
+    def arrive(self, account: str, channel: int) -> bool:
+        """False if the player is in some channel already."""
+        return self._changed("INSERT INTO places (account, channel) VALUES (?, ?)",
+                             account, channel)
 
     def move(self, account: str, room: int | None = None, options: str | None = None) -> None:
         """Into a room, or back to the lobby."""
@@ -115,13 +116,8 @@ class Database:
         """None: in the lobby, or offline."""
         return self._one("SELECT room FROM places WHERE account = ?", account)[0]
 
-    def depart(self, account: str, channel: int) -> None:
-        """Unless the player is in another channel by now."""
-        self.db.execute("DELETE FROM places WHERE account = ? AND channel = ?", (account, channel))
-
-    def present(self, channel: int) -> set[str]:
-        return {account for account, in self.db.execute(
-            "SELECT account FROM places WHERE channel = ?", (channel,))}
+    def depart(self, account: str) -> None:
+        self.db.execute("DELETE FROM places WHERE account = ?", (account,))
 
     def clear(self, channel: int) -> None:
         """Nobody is there: the channel starts or stops."""

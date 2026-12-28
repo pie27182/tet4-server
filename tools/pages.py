@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import parse_qs, quote
 
-FILE = "tet4serverhgc3.cfg"         # the game adds the ending
+ENDING = "hgc3.cfg"             # what the game adds to the name of the file
 PAGE = """<!doctype html>
 <title>Tetris</title>
 <style>
@@ -37,7 +37,7 @@ SAVED = "Saved. The game shows it when you start it the next time."
 
 @contextlib.asynccontextmanager
 async def web_pages(game: Path, join: Callable[[str], None]):
-    """join gets the name of the guild that the player enters."""
+    """The name of the file, one for each game; join gets the guild that the player enters."""
     def answer(method: bytes, path: str, fields: dict[str, bytes]) -> tuple[str, bytes]:
         if path == f"/{secret}/log-in":         # where the game sends the browser first
             if not fields["nxtURL"].startswith(site.encode()):
@@ -70,12 +70,13 @@ async def web_pages(game: Path, join: Callable[[str], None]):
 
     secret = secrets.token_hex(8)               # so that no other page finds this one
     server = await asyncio.start_server(serve, "127.0.0.1", 0)
-    site = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}/{secret}"
-    file = game / FILE
+    port = server.sockets[0].getsockname()[1]
+    site, name = f"http://127.0.0.1:{port}/{secret}", f"tet4server{port}"
+    file = game / (name + ENDING)
     file.write_text(f"[URLs]\nids={site}/log-in\ngdhome={site}/guild\ngdurl={site}/guild\n"
                     f"gdtitle={site}/name?\n")
     try:
-        yield
+        yield name
     finally:
         server.close()
         file.unlink(missing_ok=True)

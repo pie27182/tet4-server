@@ -61,7 +61,7 @@ C21000                                ignored:  ret 16
 
 ; (address, size)
 6A00                                  write:    push 0
-68FD014000                                      push window
+6862014000                                      push message            ; for how much was written
 FF742410                                        push dword [esp+16]
 FF742410                                        push dword [esp+16]
 6AF5                                            push -11                ; STD_OUTPUT_HANDLE

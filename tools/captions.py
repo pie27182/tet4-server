@@ -6,6 +6,7 @@ one line for all its states: normal, off, under the mouse and pressed.
 """
 import functools
 import io
+import itertools
 import re
 import struct
 import textwrap
@@ -14,7 +15,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 try:
-    from PIL import Image, ImageDraw, ImageFont, ImageSequence
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageSequence
     ImageFont.load_default(12)          # with a size since 10.1
 except (ImportError, TypeError):
     raise ImportError("The English copy needs Pillow 10.1 or newer: "
@@ -51,24 +52,63 @@ def read_captions(file: Path) -> dict[str, list[Caption]]:
 
 # ---- The old caption --------------------------------------------------------------------
 
+def pixels(picture: Image.Image) -> list[tuple[int, ...]]:
+    return list(zip(*[iter(picture.tobytes())] * len(picture.getbands())))
+
+
+def rows_of(picture: Image.Image) -> list[list[tuple[int, ...]]]:
+    colours, width = pixels(picture), picture.width
+    return [colours[start:start + width] for start in range(0, len(colours), width)]
+
+
+def difference(one: tuple, other: tuple) -> float:
+    return max(abs(a - b) for a, b in zip(one, other))
+
+
+def fade(first: tuple, last: tuple, between: int) -> list[tuple[float, ...]]:
+    return [tuple(a + (b - a) * step / (between + 1) for a, b in zip(first, last))
+            for step in range(1, between + 1)]
+
+
 def wiped(picture: Image.Image, area: tuple, flags: str) -> Image.Image:
-    """The area without its caption: each row fades from its left neighbour to its right one."""
+    """The area without its caption. Where letters are, or close, each line fades from what is
+    before them to what is behind them. The lines go across, or down if their ends are more alike
+    then."""
     left, top, right, bottom = area
     if flat := re.search(r"#\w+", flags):
         return Image.new("RGBA", (right - left, bottom - top), flat[0])
-    first, last = left - 1, right
-    if "<" in flags:
-        last = first
-    elif ">" in flags:
-        first = last
-    ends = Image.new("RGBA", (2, bottom - top))
-    for number, column in enumerate((first, last)):
-        ends.paste(picture.crop((column, top, column + 1, bottom)), (number, 0))
-    return ends.resize((right - left, bottom - top), Image.Resampling.BILINEAR)
-
-
-def pixels(picture: Image.Image) -> list[tuple[int, ...]]:
-    return list(zip(*[iter(picture.tobytes())] * len(picture.getbands())))
+    turn = Image.Transpose.TRANSPOSE
+    around = picture.crop((left - 1, top - 1, right + 1, bottom + 1)).convert("RGBa")
+    across, down = rows_of(around)[1:-1], rows_of(around.transpose(turn))[1:-1]
+    lines = min(across, down, key=lambda lines: sum(
+        difference(line[0], line[-1]) for line in lines) / len(lines))
+    width, height = len(lines[0]), len(lines)
+    steps = [tuple(b - a for a, b in zip(line[0], line[-1])) for line in lines]
+    usual = min(steps, key=lambda step: max(map(abs, step)))
+    changes = []
+    for line, step in zip(lines, steps):
+        before, behind = difference(*line[:2]), difference(*line[-2:])
+        if difference(step, usual) > 12 < max(before, behind):  # an icon touches one of the ends
+            if before < behind:
+                line[-1] = tuple(a + b for a, b in zip(line[0], usual))
+            else:
+                line[0] = tuple(a - b for a, b in zip(line[-1], usual))
+        changes += map(difference, line, [line[0], *fade(line[0], line[-1], width - 2), line[-1]])
+    least = max(6, max(changes) / 4)
+    letters = Image.new("L", (width, height))
+    letters.putdata([255 * (change > least) for change in changes])
+    near = letters.filter(ImageFilter.MaxFilter(13)).tobytes()
+    for number, line in enumerate(lines):
+        start = 1
+        for close, run in itertools.groupby(near[number * width + 1:(number + 1) * width - 1]):
+            end = start + len(list(run))
+            if close:
+                line[start:end] = fade(line[start - 1], line[end], end - start)
+            start = end
+    new = Image.new("RGBa", (width - 2, height))
+    new.putdata([tuple(map(round, colour)) for line in lines for colour in line[1:-1]])
+    new = new.convert("RGBA")
+    return new.transpose(turn) if lines is down else new
 
 
 def letters(old: Image.Image, new: Image.Image, flags: str):

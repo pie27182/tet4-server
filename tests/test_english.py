@@ -128,6 +128,17 @@ class CaptionsTest(unittest.TestCase):
         new = captions.paint(self.old, self.caption(""))
         self.assertEqual(set(captions.pixels(new)), {(0, 0, 128, 255)})
 
+    def test_what_is_behind_the_letters(self):
+        shades = [Image.linear_gradient("L").resize((60, 60))] * 3
+        plain = Image.merge("RGBA", shades + [Image.new("L", (60, 60), 255)])
+        for plain in plain, plain.transpose(Image.Transpose.TRANSPOSE):
+            ImageDraw.Draw(plain).rectangle((4, 20, 19, 40), "red")     # it touches the caption
+            old = plain.copy()
+            ImageDraw.Draw(old).rectangle((24, 26, 44, 34), "yellow")
+            new = captions.paint(old, [captions.Caption("*", 1, 1, (20, 10, 52, 50), "", 0, [""])])
+            for channel in ImageChops.difference(new, plain).split():
+                self.assertLess(channel.getextrema()[1], 3)
+
     def test_an_animation(self):
         file = io.BytesIO()
         self.old.save(file, "PNG")

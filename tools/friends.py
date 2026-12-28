@@ -181,3 +181,4 @@ async def wine_mailbox() -> AsyncIterator:
                 yield await process.stdout.readexactly(RECORD.size)
         finally:
             process.kill()
+            await process.wait()

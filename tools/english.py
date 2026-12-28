@@ -219,6 +219,8 @@ def translate(game: Path) -> None:
     captions.repaint_all(game, TEXTS / "pictures.txt", icons)
 
     arriving, = read("arriving.txt", " = ").values()
+    arriving = {name: shop["names"][code] for code, name in re.findall(     # emblems and titles
+        r"<Code>(T[23]\d+)</Code>\s*<Name>\(\w+\)([가-힣][^<]*)", xml)} | arriving
     programs = {}
     for section, texts in read("program.txt").items():
         name = section.removeprefix("strings of ")

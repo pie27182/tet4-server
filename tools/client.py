@@ -2,8 +2,8 @@
 """Tet4 Launcher: logs in to a Tet4 server and starts your copy of the original game.
 
 It needs the folder of the original Hangame Tetris 1.3.4, in which it writes only the file with
-your keys and those of friends.py; english.py makes an English copy of it. The settings are in
-%LOCALAPPDATA%\\Tet4 on Windows and in ~/.local/share/tet4 elsewhere.
+your keys and those of friends.py and pages.py; english.py makes an English copy of it. The
+settings are in %LOCALAPPDATA%\\Tet4 on Windows and in ~/.local/share/tet4 elsewhere.
 """
 import argparse
 import asyncio
@@ -66,8 +66,8 @@ def check_game(folder: str) -> Path:
 def start_string(server: str, account: str, ticket: str) -> str:
     """What the game is started with (docs/PROTOCOL.md, section 1)."""
     fields = {"k22e": "TET4", "k140e": "0015A", "k60e": "Tetris", "k3e": account, "k300e": ticket,
-              "k10e": "31", "k11e": "M", "k31e": "0", "k87e": "hgc", "k126e": "urlhgc",
-              "p139": "1"}
+              "k10e": "31", "k11e": "M", "k31e": "0", "k87e": "hgc", "k126e": "tet4server",
+              "k111e": "none", "k37e": "", "p139": "1"}
     return f"metp://{server}:{DIRECTORY_PORT}//go/go;" + "&".join(
         f"{key}:{len(value)}={value}" for key, value in fields.items())
 

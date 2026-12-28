@@ -72,15 +72,15 @@ ts_sendgift_txt_static_lackprice Missing Hancoin
 [Tet4/Shop/tetshop.xml]
 autopayitem_txt_state_normal is in use.
 autopayitem_txt_state_withdraw will be cancelled.
-autopayitem_usestate_date (Period:                              )
+autopayitem_usestate_date (Period:                                         )
 autopayitem_usestate_useitem You have now
 autopayiteminfo_txt_noautopayitem You have no Club now.
 coupon_txt_notice Paper coupons are entered on the Tetris web site.
 ts_shop_tabbtn_ticketitem Passes
 
 [Tet4/Shop/withdraw.xml]
-withdraw_cancel_staticmsg_1 If you stop the cancellation,
-withdraw_cancel_staticmsg_2 you keep                 and
+withdraw_cancel_staticmsg_1 If you stop the cancellation, you keep
+withdraw_cancel_staticmsg_2             and on
 withdraw_cancel_staticmsg_3               it is paid for again.
 withdraw_cancel_txt_message Stop the cancellation?
 withdraw_cancel_txt_status To be cancelled

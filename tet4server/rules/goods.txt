@@ -1,6 +1,6 @@
 # What the shop sells for TP, by its tabs, and what a Happy Cube may hold. The codes and the
-# names of emblems and titles are the client's (Tet4/Shop/Data/ShopDataList.xml), which shows
-# the prices given here.
+# names of clubs, emblems and titles are the client's (Tet4/Shop/Data/ShopDataList.xml), which
+# shows the prices given here.
 #
 #   code  period:TP ...  [items +TP]  name
 #
@@ -8,11 +8,11 @@
 # coins, and may be given to other players; TT was sold for TP; FT was free. The product puts
 # the item T and its number into the inventory, or else the items named here, with TP back:
 # PU0HT10003 D007 is seven days of T10003. Periods: D days, H hours, C uses; D000 and U000
-# last for ever.
+# last for ever. A club (PM) is paid again every 30 days.
 
 [tickets]
-PM0HT10002  D030:5500  T10003 +1000  Free Club
-PM0HT10001  D030:9900  T10003 T10004 T10005 +1500  Royal Club
+PM0HT10002  D030:5500  T10003 +1000  자유Club
+PM0HT10001  D030:9900  T10003 T10004 T10005 +1500  로열Club
 PP0HT10006  D030:19800  T10006 T10004 T10005 T10007 +2000  Super Pack
 PU0HT10003  D001:1500 D007:3500 D030:7000  plus room host
 PU0TT10014  D001:400 D007:2000  room host

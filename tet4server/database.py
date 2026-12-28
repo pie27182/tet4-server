@@ -34,6 +34,9 @@ CREATE TABLE IF NOT EXISTS reports (                    -- of players by players
     time REAL NOT NULL, channel INTEGER NOT NULL, reporter TEXT NOT NULL,
     reported TEXT NOT NULL, reason TEXT NOT NULL,
     chat TEXT NOT NULL);                                -- JSON: [time, player, text], ...
+CREATE TABLE IF NOT EXISTS notices (                    -- of the operators, each shown once to
+    id INTEGER PRIMARY KEY AUTOINCREMENT,               -- everyone online
+    text TEXT NOT NULL);
 """
 
 
@@ -82,6 +85,9 @@ class Database:
 
     def nickname(self, account: str) -> str | None:
         return self._one("SELECT nickname FROM players WHERE account = ?", account)[0]
+
+    def gender(self, account: str) -> str | None:
+        return self._one("SELECT gender FROM players WHERE account = ?", account)[0]
 
     def rename(self, account: str, nickname: str) -> bool:
         """False if another player has the nickname."""
@@ -192,3 +198,9 @@ class Database:
                chat: list[list[str]]) -> None:
         self.db.execute("INSERT INTO reports VALUES (?, ?, ?, ?, ?, ?)", (
             time.time(), channel, reporter, reported, reason, json.dumps(chat)))
+
+    # ---- notices
+
+    def notices(self, last: int) -> dict[int, str]:
+        """Those after the last one."""
+        return dict(self.db.execute("SELECT id, text FROM notices WHERE id > ?", (last,)))

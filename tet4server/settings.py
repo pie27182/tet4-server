@@ -14,6 +14,7 @@ MAX_BACKLOG = 1 << 20           # bytes that a client may leave unread before it
 ROLL_CALL = 5                   # seconds between looks for players who are no longer here
 SILENCE = 60                    # seconds without a word from a client, which is asked for one
                                 # at every roll call, until it counts as gone
+FAREWELL = 10                   # seconds for the players to go when the server stops
 
 # Accounts.
 ACCOUNT_NAME = r"[a-z0-9_]{3,12}"
@@ -40,6 +41,8 @@ SUPER_HOST_BONUS = 50           # and of a super room
 
 DAILY_ROOMS = 7                 # rooms a player may create without a room host item
 GIFT_DAYS = 365                 # how long the gift box keeps a gift; the client hides older ones
+CLUB_LEAST = 100                # TP that joining a club costs, whatever comes back for the days
+                                # left of what it replaces; the client shows no less
 REPORT_PAUSE = 10               # seconds between two reports of the same player
 MAX_FRIENDS = 200               # the original's limit, by a text of the client
 WHISPER_LENGTH = 200            # characters; the client's line has room for fewer

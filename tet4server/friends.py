@@ -1,9 +1,11 @@
-"""Friends and whispers (친구, 귓말). The client leaves them to a messenger, for which the launcher
-stands in: a connection to it stays open while its player plays, with lines of JSON both ways.
+"""Friends, whispers and guilds (친구, 귓말, 길드). The client leaves them to a messenger and a web
+site, for which the launcher stands in: a connection to it stays open while its player plays, with
+lines of JSON both ways.
 
     {"op": "add", "name": "bob"}                        ask, or agree to being asked
     {"op": "remove", "name": "bob"}                     a friend, or a request
     {"op": "whisper", "name": "bob", "text": "hi"}
+    {"op": "guild", "name": "Night Owls"}               be in it from the next login on; "": none
 
     {"event": "friend", "id": 7, "name": "bob", "gender": "M", "rating": 1200,
      "channel": 1, "room": 3, "options": "Y000MNN"}     no channel: offline; no room: in the lobby
@@ -18,6 +20,7 @@ All launchers connect to the first channel's process, whichever channel their pl
 import asyncio
 import json
 import logging
+import re
 
 from .database import Database
 from .settings import MAX_BACKLOG, MAX_FRIENDS, ROLL_CALL, WHISPER_LENGTH
@@ -78,6 +81,8 @@ class Friends:
 
     def answer(self, account: str, op: str, name: str, text: str = "") -> str | None:
         """Do what a line says; what is wrong with it, if anything."""
+        if op == "guild":
+            return self.enter_guild(account, name)
         friend, own_name = self.database.account_of(name), self.database.nickname(account)
         if not friend or not own_name:
             return "is not a player"
@@ -102,3 +107,10 @@ class Friends:
                 self.lines[friend].send(event="whisper", name=own_name,
                                         text=text[:WHISPER_LENGTH])
         self.show(friend)
+
+    def enter_guild(self, account: str, name: str) -> None:
+        """What the client can take of the name: it has 20 bytes for it, and puts it into the
+        addresses of pages as it is."""
+        name = re.sub(r"[^\w ]", "", name).encode("cp949", "ignore")[:20]
+        with self.database.changing(account) as [profile]:
+            profile.guild = name.decode("cp949", "ignore").strip()

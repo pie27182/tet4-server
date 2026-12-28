@@ -2,11 +2,12 @@
 import json
 import random
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
-from ..settings import (DAILY_POINTS, DAILY_ROOMS, GIFT_DAYS, GRADE_REWARD, START_POINTS)
-from .goods import (ADDED_RATING, CUBE, EMBLEM, HAMMER, LIMITS, NO_RATING, PRODUCTS,
-                    RECORD_ERASER, ROOM_HOSTS, SLOTS, TITLE, Product)
+from ..settings import (CLUB_LEAST, DAILY_POINTS, DAILY_ROOMS, GIFT_DAYS, GRADE_REWARD,
+                        START_POINTS)
+from .goods import (ADDED_RATING, CUBE, EMBLEM, GRADE_EMBLEM, HAMMER, LIMITS, NO_RATING,
+                    PRODUCTS, RECORD_ERASER, ROOM_HOSTS, SLOTS, THIRTY_DAYS, TITLE, Product)
 from .missions import MISSION_OF, MISSIONS
 from .rating import HIGHEST, grade
 
@@ -32,6 +33,16 @@ class Gift:
     sender: str                 # the player itself for one from the game
     message: str
     received: float
+
+
+@dataclass
+class Payment:
+    """For the 30 days of a club."""
+    code: str                   # a product's
+    start: float
+    end: float
+    price: int
+    refund: int                 # so much of the price was there already
 
 
 @dataclass
@@ -83,12 +94,16 @@ class Solo:
 class Profile:
     points: int = START_POINTS
     items: dict[str, Item] = field(default_factory=dict)
-    emblem: str = ""            # the ones it shows
+    emblem: str = GRADE_EMBLEM  # the ones it shows
     title: str = ""
+    guild: str = ""             # its name; whoever has the same is in it, too
     record: Record = field(default_factory=Record)
     solo: list[Solo] = field(default_factory=lambda: [Solo(), Solo(), Solo()])
     cubes: int = 0              # Happy Cubes to open
     gifts: list[Gift] = field(default_factory=list)
+    payments: list[Payment] = field(default_factory=list)
+    club: str = ""              # the product of the club that it is in
+    leaving: bool = False       # that one, once the days paid are over
     day: str = ""               # the day of these two:
     rooms: int = 0              # rooms created
     earned: int = 0             # TP from games
@@ -101,6 +116,7 @@ class Profile:
             profile.record = Record(**profile.record)
             profile.items = {code: Item(**item) for code, item in profile.items.items()}
             profile.gifts = [Gift(**gift) for gift in profile.gifts]
+            profile.payments = [Payment(**payment) for payment in profile.payments]
             profile.solo = [Solo(**solo) for solo in profile.solo]
         profile.update()
         return profile
@@ -108,23 +124,43 @@ class Profile:
     def dump(self) -> str:
         return json.dumps(self, default=vars)
 
+    @property
+    def outdated(self) -> bool:
+        """Whether something has run out, or a day begun, since it was loaded."""
+        fresh = replace(self)
+        fresh.update()
+        return fresh != self
+
     def update(self) -> None:
-        """Drop what has run out, and begin a new day."""
-        now, today = time.time(), time.strftime("%Y-%m-%d")
+        """Pay again for a club, drop what has run out, and begin a new day."""
+        now = time.time()
+        today = time.strftime("%Y-%m-%d", time.localtime(now))
+        while self.club and self.payments[-1].end <= now:
+            try:
+                if self.leaving:
+                    raise Refused
+                self._pay_club(PRODUCTS[self.club], self.payments[-1].end)
+            except Refused:
+                self.club, self.leaving = "", False
         self.items = {code: item for code, item in self.items.items()
                       if item.count > 0 or item.end > now}
         self.gifts = [gift for gift in self.gifts if gift.received > now - GIFT_DAYS * 86400]
         if self.emblem not in self.items:
-            self.emblem = ""
+            self.emblem = GRADE_EMBLEM
         if self.title not in self.items:
             self.title = ""
         if self.day != today:
             self.day, self.rooms, self.earned = today, 0, 0
 
     @property
+    def effects(self) -> set[str]:
+        """The items that work for it: its own and those of its club."""
+        return {*self.items, *(PRODUCTS[self.club].items if self.club else ())}
+
+    @property
     def room_host(self) -> bool:
         """Whether an item lets it create any number of rooms a day."""
-        return not ROOM_HOSTS.isdisjoint(self.items)
+        return not ROOM_HOSTS.isdisjoint(self.effects)
 
     @property
     def may_create_room(self) -> bool:
@@ -159,6 +195,45 @@ class Profile:
             raise Refused
         self.points -= product.price * quantity
 
+    def buy(self, product: Product, quantity: int) -> None:
+        """For itself."""
+        if product.club:
+            self.join(product)
+            return
+        self.pay(product, quantity)
+        for _ in range(quantity):
+            self.add(product)
+
+    def refunds(self, product: Product) -> dict[str, int]:
+        """What joining a club brings back, by product: the days left of the club before it
+        and of the items that it has too, at the price of 30."""
+        if not product.club:
+            return {}
+        ends = {THIRTY_DAYS[code]: self.items[code].end
+                for code in product.items if code in self.items}
+        if self.club:
+            ends[self.club] = self.payments[-1].end
+        return {code: int(PRODUCTS[code].price * (end - time.time()) / PRODUCTS[code].seconds)
+                for code, end in ends.items()}
+
+    def join(self, product: Product) -> None:
+        """Enter a club, which ends what it replaces."""
+        now = time.time()
+        refund = min(sum(self.refunds(product).values()), product.price - CLUB_LEAST)
+        if self.club:
+            self.payments[-1].end = now
+        self.items = {code: item for code, item in self.items.items()
+                      if code not in product.items}
+        self.club, self.leaving = product.code, False
+        self._pay_club(product, now, refund)
+
+    def _pay_club(self, product: Product, start: float, refund: int = 0) -> None:
+        if product.price - refund > self.points:
+            raise Refused
+        self.points += product.points + refund - product.price
+        self.payments = [*self.payments, Payment(
+            product.code, start, start + product.seconds, product.price, refund)]
+
     def add(self, product: Product) -> None:
         """Have a product; what comes with it goes into the inventory or acts at once."""
         self.points += product.points
@@ -178,6 +253,8 @@ class Profile:
     def _keep(self, code: str, product: Product) -> None:
         now = time.time()
         item = self.items.setdefault(code, Item(now))
+        if item.end == FOR_EVER and code not in SLOTS.values():
+            raise Refused
         if product.seconds:
             item.end = max(item.end, now) + product.seconds
         else:
@@ -185,9 +262,9 @@ class Profile:
             item.end = 0 if product.uses else FOR_EVER
 
     def wear(self, emblem: str, title: str) -> None:
-        """Show these, "" for none."""
-        for code, kind in (emblem, EMBLEM), (title, TITLE):
-            if code and (code not in self.items or not code.startswith(kind)):
+        """Show these; "" is no title."""
+        for code, kind, always in (emblem, EMBLEM, GRADE_EMBLEM), (title, TITLE, ""):
+            if code != always and (code not in self.items or not code.startswith(kind)):
                 raise Refused
         self.emblem, self.title = emblem, title
 

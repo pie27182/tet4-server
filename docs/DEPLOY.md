@@ -115,7 +115,13 @@ beside it as `tet4.db.old`.
 git -C /opt/tet4-server pull && systemctl restart tet4
 ```
 
-A restart ends the running games, without a loss for anybody, and players start the game anew.
+A restart ends the running games, without a loss for anybody. The players are told, have ten seconds to
+go, and start the game anew. **Announce it before** by a notice, which everyone online sees within five
+seconds; it runs three times through the field above the list of rooms:
+
+```bash
+sqlite3 /var/lib/tet4/tet4.db "INSERT INTO notices (text) VALUES ('The server restarts at 22:00.')"
+```
 
 **Back up**, while the server runs:
 

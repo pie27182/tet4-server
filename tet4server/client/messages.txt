@@ -80,7 +80,7 @@ Channel_EnterChannelToC 0x00C0FC8A 0                        # 0x60139620
 Channel_GetMemberInfoToC 0x060BC39A 0                       # 0x601391A0
     member:str k7e:str k8e:str gender:str k10e:u32 k12e:str k13e:u64 k14e:u32 plays:u32
     wins:u32 losses:u32 k29e:u32 k30e:u32 rating:u32 grade_name:str grade:u32 k131e:u32
-    k102e:str k34e:u64 k35e:u32 k154e:u32 k37e:str k38e:str room:u32 k201e:str k153e:[u32]
+    k102e:str k34e:u64 k35e:u32 k154e:u32 k37e:str k38e:str room:u32 guild:str k153e:[u32]
     result:str
 Channel_OrderTypeGetMemberInfoTetrisToC 0x060BC39A 3        # 0x00459E20
     profile:_TetrisMemberInfo emblems:_EmblemInventoryInfo titles:_AliasInventoryInfo
@@ -112,7 +112,7 @@ Channel_GaeaPrizeDataSvcKorToC 0x0BAE4A1A 1                 # 0x004414F0
 _MemberInfo
     member:str k7e:str k8e:str gender:str k10e:u32 k12e:str k13e:u64 plays:u32 wins:u32
     losses:u32 k29e:u32 k30e:u32 rating:u32 grade_name:str grade:u32 k102e:str k34e:u64
-    k37e:str k38e:str k35e:u32 room:u32 k201e:str k153e:[u32]
+    k37e:str k38e:str k35e:u32 room:u32 guild:str k153e:[u32]
 
 # Everyone in the channel, and in the same batch their Tetris profiles, of which the list
 # takes member, emblem and title.
@@ -128,7 +128,7 @@ Channel_OrderTypeGetMemberListTetrisToC 0x06B816EA 3        # 0x00457FE0
 Channel_AddMemberToC 0x0AB84D0A 0                           # 0x60139BC0
     game_id:str sub_id:str channel_id:str member:str k7e:str k8e:str gender:str k10e:u32
     k12e:str plays:u32 wins:u32 losses:u32 k29e:u32 k30e:u32 rating:u32 k13e:u64 k34e:u64
-    grade_name:str grade:u32 k102e:str k37e:str k38e:str k35e:u32 room:u32 k201e:str
+    grade_name:str grade:u32 k102e:str k37e:str k38e:str k35e:u32 room:u32 guild:str
     k153e:[u32] result:str
 Channel_OrderTypeAddMemberTetrisToC 0x0AB84D0A 3            # 0x00456BC0
     profile:_TetrisMemberInfo
@@ -149,8 +149,8 @@ _RoomInfo
     creator:str host:str playing:u32 players:[_MemberInfoShort] watchers:[_MemberInfoShort]
     [_MemberInfoShort]
 
-# All 100 numbers, free ones too: RoomInfoToC changes a room of this list and adds none. The
-# client reads as many rooms as room_count says.
+# The rooms in use. room_count is 100: the client shows that many places, and makes the free
+# ones itself (HgModel3.dll 0x60909BE0). RoomInfoToC changes a place and adds none.
 Channel_GetRoomListToS 0x0DDA299A 0                         # 0x60136BB0
     game_id:str sub_id:str channel_id:str u8
 Channel_GetRoomListToC 0x0226968A 0                         # 0x6013B1D0
@@ -168,11 +168,12 @@ Item_GetItemStateToS 0x075BAC2A 0                           # 0x60136CC0
 Item_GetItemStateToC 0x0C446ADA 0                           # 0x6013BCD0
     u8 str [_ItemState]
 
-# Lobby chat, for everyone, the sender too: it shows its own line when it comes back.
+# Lobby chat, for everyone, the sender too: it shows its own line when it comes back. guild is
+# set in the chat of the tab Guild, which only that guild's members see.
 _HanchatTextFormat
     message:str u32 u8 u32 str
 _HanchatFormat
-    u32 str member:str str str u32 text:_HanchatTextFormat
+    u32 str member:str guild:str str u32 text:_HanchatTextFormat
 Chatting_HanChatStringToS 0x08054C3A 0                      # HgModel3.dll 0x6091C260
     chat:_HanchatFormat
 Chatting_HanChatStringToC 0x035CFC1A 0                      # 0x6013F120
@@ -514,8 +515,8 @@ _TetrisMissionUserInfo
 # Any player's profile, for the window that shows it. The speeds are in thousandths. The
 # lobby asks for its own player's (kind 4) as it opens.
 _BasicMemberInfo
-    best_grade:u32 wins:u32 losses:u32 rating:u32 grade:u32 grade_name:str str age:u32
-    speed:u32 attack_speed:u32 max_combo:u32 str
+    best_grade:u32 wins:u32 losses:u32 rating:u32 grade:u32 grade_name:str gender:str age:u32
+    speed:u32 attack_speed:u32 max_combo:u32 guild:str
 Channel_OrderTypeGetDisplayMemberInfoTetrisToS 0x0E4772BA 3 # 0x004E85C0
     member:str kind:u32
 Channel_OrderTypeGetDisplayMemberInfoTetrisToC 0x0C3B49AA 3 # 0x00459EF0
@@ -523,7 +524,9 @@ Channel_OrderTypeGetDisplayMemberInfoTetrisToC 0x0C3B49AA 3 # 0x00459EF0
     emblems:_EmblemInventoryInfo titles:_AliasInventoryInfo missions:[_TetrisMissionMastInfo]
     mission_states:[_TetrisMissionUserInfo]
 
-# The player shows this emblem and this title, "" for none. The reply is for everyone.
+# The player shows this emblem and this title, "" for none. The reply is for everyone. Everyone
+# has the emblem T20000, the medal of its grade: the client puts it back when the player throws
+# the one it shows away, and its page of the profile never clears an emblem.
 Channel_OrderTypeChangeDisplayMemberInfoToS 0x08DB6E9A 3    # 0x004E8660
     emblem:str title:str
 Channel_OrderTypeChangeDisplayMemberInfoToC 0x0F6AFA1A 3    # 0x00456390
@@ -557,13 +560,16 @@ Channel_LevelUpRewardToC 0x0AE7C20A 3                       # 0x00450E20
 # The client has the names and pictures (ShopDataList.xml), and drops a group of which it knows
 # no product; the prices come from here.
 # currency is TP, HANCOIN or WON. gift: may be given to another player. per_piece: sold by the
-# number. missions: which mission a product needs.
+# number. monthly: a club, which has windows of its own. By items, what a product puts into the
+# inventory, the client says that the player has it already. missions: which mission a product
+# needs.
 _Board
     code:str name:str groups:[str]
 _ProductGroup
     code:str name:str products:[str] str
 _Product
-    code:str name:str currency:str price:u64 per_piece:u8 gift:u8 u8 [str] [str] str
+    code:str name:str currency:str price:u64 per_piece:u8 gift:u8 monthly:u8 coupons:[str]
+    items:[str] str
 _MissionProduct
     mission:u32 code:str
 Shop_GetShopInfoToS 0x06AE698A 3                            # 0x00527A50
@@ -571,7 +577,11 @@ Shop_GetShopInfoToC 0x04441EBA 3                            # 0x005420D0
     str boards:[_Board] groups:[_ProductGroup] products:[_Product] missions:[_MissionProduct]
 
 # What the player has. An item's kind is T, from start until end, or C, with a count of uses;
-# dates are YYYYMMDDHHMMSS. A gift from the player itself is one from the game.
+# dates are YYYYMMDDHHMMSS. The client counts the time down from now by itself, and the item
+# works no longer when it is over. A gift from the player itself is one from the game.
+# membership is the club that the player is in, id 0 for none, with all payments for clubs, the
+# date of the next one, and money kept for it. state is Y, or R for one that will not be paid
+# again; discount is the part of the price that was not paid.
 _ItemInfo
     code:str name:str kind:str start:str end:str str count:u32 u32
 _Inventory
@@ -583,9 +593,10 @@ _GiftInventory
 _Point
     kind:str str amount:u64
 _UserProductInfo
-    u64 str str str u64 u64 u8 u32 str u32 str
+    id:u64 code:str name:str paid_by:str price:u64 discount:u64 state:u8 u32 start:str
+    u32 end:str
 _MemberShipInfo
-    _UserProductInfo [_UserProductInfo] str u64
+    club:_UserProductInfo payments:[_UserProductInfo] next_payment:str credit:u64
 Shop_GetInventoryInfoToS 0x04762CEA 3                       # 0x00526E50
 Shop_GetInventoryInfoToC 0x00A1CEBA 3                       # 0x005421D0
     items:_Inventory emblems:_Inventory titles:_Inventory gifts:_GiftInventory
@@ -600,16 +611,18 @@ Shop_ChangePointInfoToC 0x0F62BA9A 3                        # 0x00536390
     kind:str str before:u64 amount:u64
 
 # Buying, for oneself or as a gift (gift 1) for the receiver. The client asks first whether it
-# may open the window. result 0 with status "C" is bought; with "R" the client opens the web
-# page in notice. Any other result is a "system error" to it: it words refusals itself before.
+# may open the window. refunds are what joining a club brings back, by products: the client takes
+# them off the price, down to 100. result 0 with status "C" is bought; with "R" the client opens
+# the web page in notice. Any other result is a "system error" to it: it words refusals itself
+# before.
 _CauseProduct
     str u32
 _RefundProduct
-    str str u64
+    code:str name:str amount:u64
 Shop_RequestCanPurchaseToS 0x0D166AFA 3                     # 0x00530CD0
     code:str
 Shop_ResponseCanPurchaseToC 0x05D4007A 3                    # 0x005423B0
-    code:str result:u32 u64 causes:[_CauseProduct] refunds:[_RefundProduct]
+    code:str result:u32 credit:u64 causes:[_CauseProduct] refunds:[_RefundProduct]
 Shop_ReqBuyProductToS 0x00ACFC7A 3                          # 0x005308A0
     code:str quantity:u32 str gift:u8 receiver:str message:str
 Shop_ResBuyProductToC 0x0808E5FA 3                          # 0x00536470
@@ -621,6 +634,18 @@ Channel_CheckCharacterIdExistToS 0x0384414A 3               # 0x00552320
     member:str
 Channel_CheckCharacterIdExistToC 0x0699B22A 3               # 0x00446E80
     member:str str result:u32 rating:u32 grade:u32 grade_name:str
+
+# The player leaves its club when the days paid are over (renew N), or stays after all (Y). The
+# window for another way of paying opens the page in url with result 0, or else says that it
+# failed.
+Shop_RequestReserveSurrenderToS 0x061406EA 3                # 0x00520600
+    id:u64 renew:u8
+Shop_ResponseReserveSurrenderToC 0x0A6CA6BA 3               # 0x00536750
+    id:u64 renew:u8 result:u32
+Shop_RequestChangeLiqidMethodToS 0x004B1C1A 3               # 0x0051F9A0
+    id:u64
+Shop_ResponseChangeLiqidMethodToC 0x058C2A9A 3              # 0x00536820
+    str url:str result:u32
 
 # A gift of the gift box is put to use.
 Shop_RequestUseGiftToS 0x040DDB8A 3                         # 0x00530C00
@@ -691,16 +716,6 @@ Channel_OrderTypeImsiCharacterIdTetrisToC 0x085113EA 3      # 0x004469D0
 Channel_OrderTypeMissionCompleteTetrisToC 0x0AA3643A 3      # 0x00446AA0
     mission:u32 text:str
 
-# The monthly clubs of the real money shop.
-Shop_RequestChangeLiqidMethodToS 0x004B1C1A 3               # 0x0051F9A0
-    u64
-Shop_ResponseChangeLiqidMethodToC 0x058C2A9A 3              # 0x00536820
-    str str u32
-Shop_RequestReserveSurrenderToS 0x061406EA 3                # 0x00520600
-    u64 u8
-Shop_ResponseReserveSurrenderToC 0x0A6CA6BA 3               # 0x00536750
-    u64 u8 u32
-
 # Coupons: the button opens a page of Hangame's site. The count was asked by such a page.
 _Coupon
     str str str
@@ -713,15 +728,21 @@ Channel_CouponCountToC 0x0B1B980A 1                         # 0x60148C60
 Channel_OrderTypeRefreshMemberToS 0x05F1155A 3              # 0x0042AD70
     member:str
 
-# Notices, countdowns and other means of an operator.
+# A notice of the operators. In the lobby it runs so many times through the field with the
+# loudspeaker (0x00499580), in a room it is a line of the chat.
 Notice_NoticeToC 0x0D2126EA 0                               # 0x6013F570
-    str str str str u32 u32
+    text:str colour:str k144e:str k145e:str k86e:u32 times:u32
+
+# Sent away. In the lobby the client shows the reason and ends at the click on OK; a client in a
+# room only goes back to the lobby (0x0049A0F0).
+Channel_BanishToC 0x0503600A 0                              # 0x6013E850
+    reason:str u32
+
+# Other means of an operator, and the countdown to midnight for players under 16.
 Channel_ShutdownTimeToC 0x0E33181A 0                        # 0x60140880
     u32 u32 u32
 Room_ShutdownTimeToC 0x046D8D0A 0                           # 0x60140940
     u32 u32 u32
-Channel_BanishToC 0x0503600A 0                              # 0x6013E850
-    str u32
 Channel_ReserveBanishToC 0x0478479A 0                       # 0x6013E920
     str u32
 Room_ReserveBanishToC 0x0378FE8A 0                          # 0x6013D7E0

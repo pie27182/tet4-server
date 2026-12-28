@@ -2,12 +2,13 @@
 import asyncio
 import logging
 import re
+import time
 
 from ..rules.goods import EMBLEM, NICKNAME_CHANGE, PRODUCTS, TITLE
 from ..rules.lobby import SEATS, Room
 from ..rules.profile import Profile, Refused
 from ..rules.rating import GRADES
-from ..settings import GRADE_REWARD, MAX_PLAYERS, SILENCE
+from ..settings import FAREWELL, GRADE_REWARD, MAX_PLAYERS, SILENCE
 from . import game, views
 from .codec import Message, pack
 from .connection import Connection, Handlers, broadcast
@@ -16,6 +17,10 @@ from .players import FAILED, Client, ClientLobby, report
 BAD_TICKET, NO_NICKNAME = 1, 20005          # results of a login
 WRONG_PASSWORD = "비밀번호가 틀렸습니다."
 NO_PLACE = "게임 중이거나 빈자리가 없는 방입니다."
+# Two texts of Hangame's (10110 and 10123 in HgKor3.dll), in lines as wide as the notice.
+IN_USE = ("고객님의 ID가 사용중입니다.\nID도용의 우려가 있으니\n"
+          "비밀번호를 확인한 후\n변경하시기 바랍니다.")
+STOPS = "현재 임시 점검관계로 곧\n서비스가 중지됩니다.\n이용에 불편을 드려서\n죄송합니다."
 
 log = logging.getLogger("tet4")
 on = Handlers()
@@ -29,7 +34,8 @@ async def serve(lobby: ClientLobby, reader, writer) -> None:
         return
     try:
         while message := await asyncio.wait_for(client.receive(), SILENCE):
-            on.handle(player, message)
+            if lobby.players.get(player.account) is player:     # and not sent away
+                on.handle(player, message)
     finally:
         leave(player)
 
@@ -70,9 +76,10 @@ async def log_in(client: Connection, lobby: ClientLobby) -> Client | None:
 
 def enter(client: Connection, lobby: ClientLobby, account: str, name: str, gender: str) -> Client:
     if account in lobby.players:
-        leave(lobby.players[account])           # the player has logged in again
+        replace(lobby.players[account])
     client.name = name
-    player = Client(account, name, gender, lobby.database.profile(account), lobby=lobby,
+    profile = lobby.database.profile(account)
+    player = Client(account, name, gender, profile, guild=profile.guild, lobby=lobby,
                     channel=client)
     client.send(pack("Channel_EnterChannelToC", **views.channel(lobby), room_size=SEATS))
     client.send(*views.own_record(player))
@@ -96,16 +103,48 @@ def leave(player: Client) -> None:
     del lobby.players[player.account]
     lobby.database.depart(player.account, lobby.number)
     lobby.tell(views.departure(player))
-    player.channel.close()
     log.info("%s has gone: %d here", player.name, len(lobby.players))
 
 
+def replace(player: Client) -> None:
+    """The player has logged in again, with another client."""
+    leave(player)
+    send_away([player], IN_USE)
+
+
+def send_away(players: list[Client], reason: str, times: int = 3) -> None:
+    """The clients show the reason, and end at a click. One in a room only goes back to the
+    lobby, and has to hear it again there."""
+    broadcast([player.channel for player in players], pack("Channel_BanishToC", reason=reason))
+    if times > 1:
+        asyncio.get_running_loop().call_later(2, send_away, players, reason, times - 1)
+
+
+async def close(lobby: ClientLobby) -> None:
+    """The server stops. Nobody loses a game by that."""
+    for room in lobby.rooms.values():
+        room.match = None
+    send_away(list(lobby.players.values()), STOPS)
+    end = time.monotonic() + FAREWELL
+    while lobby.players and time.monotonic() < end:
+        await asyncio.sleep(0.1)
+
+
 def call_the_roll(lobby: ClientLobby) -> None:
-    """Who has logged in to another channel goes. The others are asked for a word: a client
-    that is there says one by itself."""
+    """Who has logged in to another channel goes. The others hear what has run out, that a new
+    day has begun, and what the operators have to say, and are asked for a word: a client that
+    is there says one by itself."""
     here = lobby.database.present(lobby.number)
-    for player in [each for each in lobby.players.values() if each.account not in here]:
-        leave(player)
+    for player in list(lobby.players.values()):
+        if player.account not in here:
+            replace(player)
+        elif player.profile.outdated:
+            old = player.profile
+            with lobby.changing(player.account):
+                pass                            # loading it has brought it up to date
+            show_changes(player, old)
+    for lobby.notice, text in lobby.database.notices(lobby.notice).items():
+        lobby.tell(pack("Notice_NoticeToC", text=text, times=3))
     lobby.tell(pack("Channel_DetectGhostToC"))
 
 
@@ -145,8 +184,13 @@ def send_goods(newcomers: list[Connection]) -> None:
 
 @on("Chatting_HanChatStringToS")
 def chat(player: Client, request) -> None:
-    request.chat.member = player.name
-    player.lobby.tell(pack("Chatting_HanChatStringToC", chat=request.chat))
+    """For everybody, or from the tab Guild for the members of that."""
+    line, players = request.chat, player.lobby.players.values()
+    line.member = player.name
+    if line.guild:
+        line.guild = player.guild
+        players = [each for each in players if each.guild == player.guild]
+    broadcast([each.channel for each in players], pack("Chatting_HanChatStringToC", chat=line))
 
 
 on("Channel_ComplaintSvcKorToS")(report)
@@ -253,8 +297,7 @@ def throw_away(player: Client, request) -> None:
         done = profile.items.pop(request.code, None) is not None
     replies = {EMBLEM: "Channel_ResponseDeleteEmblemToC", TITLE: "Channel_ResponseDeleteAliasToC"}
     player.channel.send(pack(replies[request.code[:2]], code=request.code, done=done))
-    if (profile.emblem, profile.title) != (old.emblem, old.title):
-        player.lobby.tell(views.new_decorations(player))
+    show_changes(player, old)
 
 
 def valid(nickname: str) -> bool:
@@ -319,7 +362,9 @@ def show_points(player: Client, request) -> None:
 
 @on("Shop_RequestCanPurchaseToS")
 def open_purchase(player: Client, request) -> None:
-    player.channel.send(pack("Shop_ResponseCanPurchaseToC", code=request.code))
+    refunds = player.profile.refunds(PRODUCTS[request.code])
+    player.channel.send(pack("Shop_ResponseCanPurchaseToC", code=request.code, refunds=[
+        dict(code=code, amount=amount) for code, amount in refunds.items()]))
 
 
 @on("Channel_CheckCharacterIdExistToS")
@@ -341,12 +386,12 @@ def buy(player: Client, request) -> None:
         if not product or not owner or request.gift and not product.gift:
             raise Refused
         with lobby.changing(player.account, owner) as [buyer, receiver]:
-            buyer.pay(product, request.quantity)
-            for _ in range(request.quantity):
-                if request.gift:
+            if request.gift:
+                buyer.pay(product, request.quantity)
+                for _ in range(request.quantity):
                     receiver.give(product.code, player.name, request.message)
-                else:
-                    receiver.add(product)
+            else:
+                buyer.buy(product, request.quantity)
         done = True
     except Refused:
         pass
@@ -354,8 +399,9 @@ def buy(player: Client, request) -> None:
         "Shop_ResBuyProductToC", code=request.code, quantity=request.quantity, gift=request.gift,
         receiver=request.receiver, result=int(not done), status="C" if done else ""))
     show_changes(player, old)
-    if done and request.gift and owner in lobby.players:
-        lobby.players[owner].channel.send(views.inventory(lobby.players[owner]))
+    other = lobby.players.get(owner)
+    if done and other not in (None, player):
+        other.channel.send(views.inventory(other))
 
 
 @on("Shop_RequestUseGiftToS")
@@ -371,14 +417,33 @@ def use_gift(player: Client, request) -> None:
     show_changes(player, old)
 
 
+@on("Shop_RequestReserveSurrenderToS")
+def leave_club(player: Client, request) -> None:
+    """Once the days paid are over; or stay after all."""
+    with player.lobby.changing(player.account) as [profile]:
+        profile.leaving = request.renew == ord("N")
+    player.channel.send(pack("Shop_ResponseReserveSurrenderToC", **vars(request)))
+    player.channel.send(views.inventory(player))
+
+
+@on("Shop_RequestChangeLiqidMethodToS")
+def pay_otherwise(player: Client, _) -> None:
+    """There is nothing but TP."""
+    player.channel.send(pack("Shop_ResponseChangeLiqidMethodToC", result=1))
+
+
 def show_changes(player: Client, old: Profile) -> None:
-    """What a product changed, now that the player has it."""
+    """What a product or the time has changed."""
     new = player.profile
     if new is old:
         return
     player.channel.send(views.points(player))
-    player.channel.send(views.inventory(player))
+    if any(getattr(new, part) != getattr(old, part)
+           for part in ("items", "gifts", "payments", "club")):
+        player.channel.send(views.inventory(player))
     player.channel.send(views.day(player))
+    if (new.emblem, new.title) != (old.emblem, old.title):
+        player.lobby.tell(views.new_decorations(player))
     if new.record != old.record:
         player.lobby.tell(views.new_record(player))
         if new.record.best_grade > old.record.best_grade:

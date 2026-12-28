@@ -2,12 +2,12 @@
 import time
 from functools import cache
 
-from ..rules.goods import (EMBLEM, NAMES, NEXT, PLUS_HOST, PRODUCTS, SUPER_HOST, TITLE,
-                           UNLIMITED_HOLD)
+from ..rules.goods import (EMBLEM, GRADE_EMBLEM, NAMES, NEXT, PLUS_HOST, PRODUCTS, SUPER_HOST,
+                           TITLE, UNLIMITED_HOLD)
 from ..rules.lobby import ROOMS, Lobby, Player, Room
 from ..rules.match import Figures, Match
 from ..rules.missions import MISSION_OF, MISSIONS
-from ..rules.profile import Profile, Record
+from ..rules.profile import Payment, Profile, Record
 from ..rules.rating import GRADES
 from ..settings import DAILY_POINTS, DAILY_ROOMS
 from .codec import Message, pack
@@ -36,7 +36,7 @@ def record(record: Record) -> dict:
 def member(player: Player) -> dict:
     """A row of the lobby's list."""
     return dict(record(player.profile.record), member=player.name, gender=player.gender,
-                room=player.room.number if player.room else 0)
+                guild=player.guild, room=player.room.number if player.room else 0)
 
 
 def shown(player: Player) -> dict:
@@ -64,14 +64,15 @@ def single_mode(database, profile: Profile, mode: int, result: int = 0) -> dict:
 
 def belongings(profile: Profile) -> dict:
     """The emblems and titles with the missions, which the shop goes by."""
-    def decorations(kind: str, shown: str) -> dict:
+    def decorations(kind: str, shown: str, *codes: str) -> dict:
+        codes += tuple(code for code in profile.items if code.startswith(kind))
         return dict(items=[dict(code=code, name=NAMES[code],
-                                mission=MISSION_OF.get(code, NO_MISSION))
-                           for code in profile.items if code.startswith(kind)],
+                                mission=MISSION_OF.get(code, NO_MISSION)) for code in codes],
                     shown=shown, slots=profile.slots(kind))
 
     return dict(
-        emblems=decorations(EMBLEM, profile.emblem), titles=decorations(TITLE, profile.title),
+        emblems=decorations(EMBLEM, profile.emblem, GRADE_EMBLEM),
+        titles=decorations(TITLE, profile.title),
         missions=[dict(mission=number, text=mission.text, stars=mission.stars,
                        benefit=dict(emblem=mission.emblem, title=mission.title))
                   for number, mission in MISSIONS.items()],
@@ -88,11 +89,13 @@ def own_record(player) -> list[Message]:
 
 def profile(database, name: str, kind: int) -> Message:
     """Anybody's profile. kind says which window asked."""
-    profile = database.profile(database.account_of(name))
+    account = database.account_of(name)
+    profile = database.profile(account)
     own = profile.record
     basic = dict(best_grade=own.best_grade, wins=own.wins, losses=own.losses, rating=own.rating,
                  grade=own.grade, grade_name=GRADES[own.grade][0], max_combo=own.max_combo,
-                 speed=round(own.speed * 1000), attack_speed=round(own.attack_speed * 1000))
+                 speed=round(own.speed * 1000), attack_speed=round(own.attack_speed * 1000),
+                 gender=database.gender(account) or "", guild=profile.guild)
     return pack("Channel_OrderTypeGetDisplayMemberInfoTetrisToC", member=name, kind=kind,
                 basic=basic, profile=tetris(database, name, profile), **belongings(profile))
 
@@ -117,11 +120,11 @@ def new_decorations(player: Player) -> Message:
 
 def today(player: Player) -> dict:
     """What it did today, and four of its items."""
-    profile = player.profile
+    profile, effects = player.profile, player.profile.effects
     return dict(member=player.name, rooms=profile.rooms, rooms_allowed=DAILY_ROOMS,
                 tp=profile.earned, tp_goal=DAILY_POINTS,
-                plus=PLUS_HOST in profile.items, super=SUPER_HOST in profile.items,
-                hold=UNLIMITED_HOLD in profile.items, next=NEXT in profile.items)
+                plus=PLUS_HOST in effects, super=SUPER_HOST in effects,
+                hold=UNLIMITED_HOLD in effects, next=NEXT in effects)
 
 
 def day(player: Player) -> Message:
@@ -145,10 +148,8 @@ def room(room: Room) -> dict:
 
 
 def rooms(lobby: Lobby) -> Message:
-    """All numbers, with or without a room."""
-    listed = [lobby.rooms.get(number) for number in range(1, ROOMS + 1)]
-    return pack("Channel_GetRoomListToC", **channel(lobby), room_count=ROOMS, rooms=[
-        room(each) if each else dict(room=number) for number, each in enumerate(listed, 1)])
+    return pack("Channel_GetRoomListToC", **channel(lobby), room_count=ROOMS,
+                rooms=[room(each) for each in lobby.rooms.values()])
 
 
 def seated(player: Player) -> Message:
@@ -159,8 +160,8 @@ def seated(player: Player) -> Message:
 def items(players: list[Player]) -> list[Message]:
     """At a game's start: who holds without a limit and sees all of the next pieces."""
     return [pack("Room_StartNewGameToC"), pack("Room_OrderTypeStartNewGameTetrisToC", items=[
-        dict(member=player.name, hold=UNLIMITED_HOLD in player.profile.items,
-             next=NEXT in player.profile.items) for player in players])]
+        dict(member=player.name, hold=UNLIMITED_HOLD in player.profile.effects,
+             next=NEXT in player.profile.effects) for player in players])]
 
 
 def mini_report(player: Player) -> Message:
@@ -211,7 +212,8 @@ def goods() -> Message:
         boards=[dict(code=TABS[tab], groups=list(tabs[tab])) for tab in TABS],
         groups=[dict(code=group, products=codes) for group, codes in groups.items()],
         products=[dict(code=code, currency="TP", price=product.price, gift=product.gift,
-                       per_piece=product.uses > 0) for code, product in PRODUCTS.items()],
+                       per_piece=product.uses > 0, monthly=product.club, items=product.items)
+                  for code, product in PRODUCTS.items()],
         missions=[dict(mission=MISSION_OF[item], code=code) for code, product in PRODUCTS.items()
                   for item in product.items if item in MISSION_OF])
 
@@ -230,7 +232,22 @@ def inventory(player: Player) -> Message:
         gifts=dict(items=[dict(id=gift.id, code=gift.code, sender=gift.sender,
                                message=gift.message, received=_date(gift.received))
                           for gift in profile.gifts]),
-        points=[dict(kind="TP", amount=profile.points)], now=_date(time.time()))
+        membership=membership(profile), points=[dict(kind="TP", amount=profile.points)],
+        now=_date(time.time()))
+
+
+def membership(profile: Profile) -> dict:
+    """The club, and what was paid for clubs."""
+    def paid(payment: Payment) -> dict:
+        return dict(id=1, code=payment.code, name=PRODUCTS[payment.code].name, paid_by="TP",
+                    price=payment.price, discount=payment.refund,
+                    state=ord("R" if profile.leaving else "Y"),
+                    start=_date(payment.start), end=_date(payment.end))
+
+    payments = [paid(payment) for payment in profile.payments]
+    if not profile.club:
+        return dict(payments=payments)
+    return dict(club=payments[-1], payments=payments, next_payment=payments[-1]["end"])
 
 
 def points(player: Player) -> Message:

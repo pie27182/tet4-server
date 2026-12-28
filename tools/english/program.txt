@@ -199,7 +199,7 @@
 5f34bc Title
 5f36a8 Coupon ends
 5f3d68 Please wait a moment.
-5f4038 %s won
+5f4038 %s TP
 5f4040 (%s of it prepaid)
 5f4874 Working. Please wait a moment.
 5f48ac @S:11,B:false,C:7D7D7D# can use it.
@@ -214,7 +214,7 @@
 5f4b10 Loading the shop.
 5f4ba8 The shop has been updated.
 5f4d3c %s x %d
-5f4d54  won
+5f4d54 TP
 5f55c8 Happy Cubes cannot be opened in the practice arena. Please open them in another one!
 5f5668 No answer in time
 5f5678 #\nWe are sorry for the trouble.\nPlease try again later.
@@ -264,7 +264,7 @@
 5f6e48 Opening the payment page. Please wait a moment.
 5f715c Buy it?
 5f7170 Charge the missing Hancoin and buy it?
-5f7378 Hancoin has to be charged first.\nSend the gift?
+5f7378 The price is taken from your TP.\nSend the gift?
 5f73b0 Send the gift?
 5f7688 Enter a nickname.\s
 5f76a0 Enter a message. (up to 60 letters)\s

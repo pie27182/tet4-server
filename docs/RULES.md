@@ -14,15 +14,22 @@ Every rule says where it comes from:
 
 - An account has a name, a password and a gender. Its player has a nickname, which is what others
   see: 4 to 12 bytes of letters, digits and Hangul, a syllable being two. *client*
-- A player is in one place only: another login ends the first. *ours*
+- A player is in one place only: another login ends the first, whose client says why. *ours*
 - A new player has 1,000 TP (*client*: what Season 2 gave everyone) and 0 내공 (*video*).
+- A guild is its name: whoever enters the same one is in it, too. *ours*: how a guild was founded and
+  joined, only Hangame's web site told.
+- What counts by the day begins anew at midnight by the server's clock, for those who are online
+  too. *ours*, the hour
 
 ## Rooms
 
-- A channel has 100 rooms of up to six seats. *client* It takes 300 players. *ours*
+- A channel has 100 rooms of up to six seats. The lobby shows all of them, and a click on the button
+  of a free place makes a room there. *client* A channel takes 300 players. *ours*
 - A player may create 7 rooms a day, and any number with one of the items T10003, T10006 and
   T10014. *client*
-- Who created the room is its host. When the host leaves, the next seat is. *ours*
+- Who created the room is its host. When the host leaves, the next seat is (*ours*), and the room is
+  a normal, a plus or a super one by the items of the new host. *client*
+- A host whose item for the room runs out during a game leaves the room after it. *client*
 - Who was sent away by the host cannot come back into the room. *client*
 
 ## Games
@@ -49,6 +56,15 @@ with it. *client*
 
 First place is a win, for a whole team too, and any other a loss. *ours* The figures of a game (lines,
 speed, combo …) are those that the player's client reports.
+
+**The pieces** are each client's own affair; the server only shows them to the others. *client*
+
+- A player's pieces come from a bag with one of each of the seven, filled anew when it is empty.
+- On level n a piece falls a row in (0.8 − 0.007 (n − 1))^(n − 1) seconds, the formula of the official
+  Tetris rules: 1 on level 1, 0.36 on level 5, 0.06 on level 10, 0.007 on level 15, the last.
+- The level goes up for everyone, with every ten lines of whoever has most among those still playing.
+- A piece locks half a second after it came to rest. Up to 15 moves start that time anew. The next one
+  comes 0.2 seconds later.
 
 ## 내공 and grades
 
@@ -119,7 +135,7 @@ A mission opens an emblem and a title in the shop. The client's pictures tell th
 
 Products, prices and what is in them are in [`goods.txt`](../tet4server/rules/goods.txt), by the
 client's own catalogue; the original's second currency is TP here. An item lasts for a time, has a
-number of uses, or lasts for ever.
+number of uses, or lasts for ever. One more of it adds to the time or the uses. *client*
 
 | Item | |
 |---|---|
@@ -130,10 +146,15 @@ number of uses, or lasts for ever.
 | T10016, T10019 | at once: a new record; 내공 back to 0. The best grade stays |
 | T10017, T10018 | at once: 1,000 or 2,000 내공, for grades up to 마왕 |
 | T10020 | one change of the nickname |
-| T10021, T10022 | twice the 내공 for some hours or days, for grades below 초인 |
+| T10021, T10022 | twice the 내공 for some hours or days, for grades below 초인; it waits until the player starts it |
 | T10015 | a hammer: opens one Happy Cube |
 | T90002, T90003 | four more slots for emblems or titles; everyone has 4, and 40 are the most |
-| T20…, T30… | emblems (엠블럼) and titles (호칭), some for men or for women only |
+| T20…, T30… | emblems (엠블럼) and titles (호칭), some for men or for women only; T20000, the medal of the grade, is everyone's |
+
+**Clubs** (자유Club, 로열Club) give the effects of their items, and some TP, for 30 days, and are paid
+again every 30 days until the player leaves. Joining one ends the club before it and the items that it
+has too; what these were worth is taken off the price, down to 100 TP. *client* The worth is the price
+of 30 days for the time left, and too little TP ends a club. *ours*
 
 **Gifts.** What the original sold for real money, but for the clubs, may be given to another player. It
 waits in the receiver's gift box for up to a year. *client*

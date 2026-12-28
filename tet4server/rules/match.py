@@ -10,8 +10,8 @@ from collections import defaultdict
 from dataclasses import dataclass, replace
 from enum import Enum, auto
 
-from ..settings import (GAME_TP, GOLD_COIN_TP, HOST_TP, PLUS_HOST_BONUS, SHORTEST_GAME,
-                        SUPER_HOST_BONUS)
+from ..settings import (GOLD_COIN_TP, HOST_TP, PLUS_HOST_BONUS, SHORTEST_GAME,
+                        SUPER_HOST_BONUS, WIN_TP)
 from .goods import GOLD_COIN, PLUS_HOST, RATING_TIME, SUPER_HOST
 from .profile import Record
 from .rating import change
@@ -147,8 +147,7 @@ class Match:
                 bonus = max(gain, 0) * percent // 100
                 if gain > 0 and items & RATING_TIME:
                     gain *= 2
-                points = GAME_TP * (1 + sum(its > place for its in places.values()))
-                points += HOST_TP if percent else 0
+                points = WIN_TP + 1 - place + (HOST_TP if percent else 0)
                 if profile.emblem == GOLD_COIN:
                     points = math.ceil(points * (100 + GOLD_COIN_TP) / 100)
                 points = profile.earn(points)

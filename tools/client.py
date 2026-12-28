@@ -63,10 +63,10 @@ def check_game(folder: str) -> Path:
     return game
 
 
-def start_string(server: str, account: str, ticket: str) -> str:
+def start_string(server: str, account: str, ticket: str, addresses: str) -> str:
     """What the game is started with (docs/PROTOCOL.md, section 1)."""
     fields = {"k22e": "TET4", "k140e": "0015A", "k60e": "Tetris", "k3e": account, "k300e": ticket,
-              "k10e": "31", "k11e": "M", "k31e": "0", "k87e": "hgc", "k126e": "tet4server",
+              "k10e": "31", "k11e": "M", "k31e": "0", "k87e": "hgc", "k126e": addresses,
               "k111e": "none", "k37e": "", "p139": "1"}
     return f"metp://{server}:{DIRECTORY_PORT}//go/go;" + "&".join(
         f"{key}:{len(value)}={value}" for key, value in fields.items())
@@ -245,8 +245,8 @@ def play(settings: dict, password: str, secure: bool, gender: str = "", report=p
     """Log in, or with a gender create the account, and start the game. Returns when it ends."""
     from friends import attend
 
-    def start() -> subprocess.Popen:
-        process = start_game(game, start_string(server, name, ticket))
+    def start(addresses: str) -> subprocess.Popen:
+        process = start_game(game, start_string(server, name, ticket, addresses))
         report("The game is starting. Have fun!")
         started()
         return process
@@ -490,6 +490,9 @@ def controls_window(parent, controls: dict) -> None:
 
     def press(event) -> str | None:
         key = key_name(event.keysym, event.keycode)
+        if waiting and event.keysym == "Escape":
+            clear(waiting)
+            return "break"
         if waiting and key:
             for box in boxes.values():      # one key, one action
                 if box.get() == key:
@@ -517,7 +520,7 @@ def controls_window(parent, controls: dict) -> None:
         else:
             window.destroy()
 
-    text("Click a box and press a key. Right-click a box to clear it.")
+    text("Click a box and press a key, or Esc to leave the box empty.")
     for row, (action, (label, _, _)) in enumerate(ACTIONS.items(), 1):
         ttk.Label(frame, text=label).grid(row=row, column=0, sticky="w", padx=(0, 10))
         for column in range(3):

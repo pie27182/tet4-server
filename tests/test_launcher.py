@@ -43,7 +43,7 @@ class LauncherTest(unittest.TestCase):
         self.assertEqual(client.check_game(str(self.game)), self.game)
 
     def test_the_start_string(self):
-        head, fields = client.start_string("tet4.example.org", "alice", "T" * 32).split(";")
+        head, fields = client.start_string("tet4.example.org", "alice", "T" * 32, "tet4").split(";")
         self.assertEqual(head, "metp://tet4.example.org:15000//go/go")
         for field in fields.split("&"):
             length, value = field.partition(":")[2].split("=")

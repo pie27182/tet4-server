@@ -97,6 +97,9 @@ class Friends:
                     return f"cannot be added: you can have up to {MAX_FRIENDS} friends"
                 if not self.database.befriend(account, friend):
                     self.lines[account].send(event="asked", name=name)
+                    if line := self.lines.get(friend):      # and once more, if asked before
+                        line.known = {id: row for id, row in line.known.items()
+                                      if row["name"] != own_name}
             case "remove":
                 self.database.part(account, friend)
             case "whisper":

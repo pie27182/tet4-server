@@ -34,7 +34,7 @@ is marked *(code)*. Numbers like 0x60903110 are the evidence, addresses in the c
 `Tet4.exe` takes one argument, which names the server and the player:
 
 ```
-metp://SERVER:15000//go/go;k22e:4=TET4&k140e:5=0015A&k60e:6=Tetris&k3e:5=alice&k300e:32=TICKET&k10e:2=31&k11e:1=M&k31e:1=0&k87e:3=hgc&k126e:10=tet4server&k111e:4=none&k37e:0=&p139:1=1
+metp://SERVER:15000//go/go;k22e:4=TET4&k140e:5=0015A&k60e:6=Tetris&k3e:5=alice&k300e:32=TICKET&k10e:2=31&k11e:1=M&k31e:1=0&k87e:3=hgc&k126e:15=tet4server40123&k111e:4=none&k37e:0=&p139:1=1
 ```
 
 `SERVER:15000` is the directory of channels. The fields are `key:length=value`, joined by `&`.
@@ -259,8 +259,9 @@ on the channel socket, from the same address.
 - **Leaving.** `Room_ExitRoomToS` → `Room_DeleteMemberToC` to everyone and to the one who leaves,
   whose client then closes the game socket. It names the host. A new host's client then sends the
   options that fit its own items.
-- **During a game** the exit button is dim, and closing the window only books a leave after the
-  game. Who goes has lost the connection.
+- **During a game** without teams the exit button is dim until the player is out. In one with teams it
+  books a leave after the game, and a second click takes that back; so does the window's cross in any
+  game (0x004C0330, 0x00574700). Who goes at once has lost the connection.
 - **The host changes the room.** `Room_AlterRoomToS` → `Room_GetRoomInfoToC` to the members.
 - **The host picks a map.** `Room_OrderTypeMapSetTetrisToS` has the map's place in the client's list,
   `Room_OrderTypeMapSetTetrisToC` to the members has its name. This is what the table is for.
@@ -382,12 +383,21 @@ of a window (u32), and 16 bytes of its choice, the session. From then on
 | 5 | not any more | the same |
 | 6 | the player has asked `name` | as 1 |
 
+The client reads the first file once, as it enters the lobby, and of the second only what has its
+session. So two clients of one folder can share both, if their programs take turns: each makes a file
+only when there is none, and removes only its own. A record of kind 0 does nothing but be answered,
+which tells that the client has the window's number.
+
+A request whose window the player closed with the cross stays in the client's list, and the same one is
+then ignored (0x0065A1AE). To ask again it is taken away by kind 5, and comes back with another key and,
+as the list goes by names (0x004D9310), another name: with a blank at its end.
+
 The key tells friends apart. `options` are the room's: the client lets nobody follow a friend into a
 friends' room, by the 7th of them. The column 위치 shows the text that begins at the 2nd.
 
 The client asks this program for nothing else. So it cannot block a player, nor set who may whisper
 (`/r`, `/f`, `/a`), and the buttons below the list of friends stay off; and it learns of no failure,
-which therefore comes as a whisper from the other player.
+which therefore comes as a whisper from `[Friends]`.
 
 **Guilds** (길드). To the client a guild is a text of 2 to 20 bytes that a player's data have, its own
 from when it enters the channel (0x6011C440). The tab 길드 lists who has the same one, and has a chat
@@ -395,7 +405,7 @@ for them. All else was on Hangame's web site.
 
 **Web pages.** The client has their addresses from a file in its folder, without which it does not
 start. Its name is `k126e`, `k87e` unless that is in it already, and `3.cfg` (0x60105490): here
-`tet4serverhgc3.cfg`. Of what the file does not name, a click opens nothing.
+`tet4server40123hgc3.cfg`, with another number for each game. Of what the file does not name, a click opens nothing.
 
 | `[URLs]` | |
 |---|---|

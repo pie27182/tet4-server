@@ -14,7 +14,7 @@ from tet4server.rules.match import Figures, Match, Mode
 from tet4server.rules.missions import MISSIONS
 from tet4server.rules.profile import FOR_EVER, Item, Profile, Record, Refused
 from tet4server.rules.rating import GRADES, HIGHEST, change, grade
-from tet4server.settings import DAILY_POINTS, GRADE_REWARD, LEAVE_LOSS, START_POINTS
+from tet4server.settings import DAILY_POINTS, DAY_STARTS, GRADE_REWARD, LEAVE_LOSS, START_POINTS
 
 # Two games of six on the original server, from a recording: each player's 내공 and what the
 # result board showed for it, the winner first; and the 내공 of the host, whose super room added
@@ -44,11 +44,11 @@ class RatingTest(unittest.TestCase):
                              [gain for _, gain in game])
 
     def test_each_grade_has_its_rule(self):
-        self.assertEqual(changes([0] * 6), [132, 110, 88, 66, 44, 22])          # all win
+        self.assertEqual(changes([0] * 6), [30, 25, 20, 15, 10, 5])             # all win
         self.assertEqual(changes([40_000] * 6), [55, 44, 33, 22, 11, -55])      # the last loses
         self.assertEqual(changes([75_000] * 6), [55, 33, 11, -11, -33, -55])    # half of them do
         self.assertEqual(changes([200_000, 70_000])[0], 1)                      # never nothing
-        for rating, won, lost in ((0, 88, 22), (75_000, 33, -33)):              # teams
+        for rating, won, lost in ((0, 20, 5), (75_000, 33, -33)):              # teams
             sides = {1: [rating] * 3, 2: [rating] * 3}
             self.assertEqual([change(rating, place, sides, False) for place in sides], [won, lost])
 
@@ -131,7 +131,7 @@ class MatchTest(unittest.TestCase):
         self.assertFalse(game.drop(bob, Figures()))             # only once
         self.assertEqual(game.book(self.lobby), [bob])          # its place is certain
         self.assertEqual((bob.profile.record.rating, bob.profile.record.speed,
-                          bob.profile.points), (22, 40, START_POINTS + 10))
+                          bob.profile.points), (5, 40, START_POINTS + 4))
         game.drop(alice, None)
         self.assertEqual(game.book(self.lobby), [alice])
         self.assertFalse(game.over)
@@ -140,7 +140,7 @@ class MatchTest(unittest.TestCase):
         self.assertTrue(game.over)
         self.assertEqual([(game.results[each].place, game.results[each].after.rating,
                            each.profile.record.wins, each.profile.record.losses)
-                          for each in players], [(2, 0, 0, 1), (3, 22, 0, 1), (1, 66, 1, 0)])
+                          for each in players], [(2, 0, 0, 1), (3, 5, 0, 1), (1, 15, 1, 0)])
 
     def test_a_race_is_booked_in_the_end(self):
         alice, bob = players = self.players("alice", "bob")
@@ -159,12 +159,12 @@ class MatchTest(unittest.TestCase):
         game.drop(alice, Figures())
         game.book(self.lobby)
         won, lost = game.results[alice], game.results[bob]
-        self.assertEqual((won.bonus, won.after.rating, won.points), (22, 44 * 2 + 22, 32))
-        self.assertEqual((lost.bonus, lost.after.rating, lost.points), (0, 22 * 2, 11))
+        self.assertEqual((won.bonus, won.after.rating, won.points), (5, 10 * 2 + 5, 8))
+        self.assertEqual((lost.bonus, lost.after.rating, lost.points), (0, 5 * 2, 6))
 
     def test_a_new_grade_and_a_full_day(self):
-        alice, bob = self.players("alice", "bob", record=Record(rating=970), day=time.strftime(
-            "%Y-%m-%d"), earned=DAILY_POINTS - 5)
+        alice, bob = self.players("alice", "bob", record=Record(rating=990), day=time.strftime(
+            "%Y-%m-%d", time.localtime(time.time() - DAY_STARTS * 3600)), earned=DAILY_POINTS - 5)
         game = Match(Mode.ITEMS, {alice: 0, bob: 0}, bob)
         game.drop(bob, Figures())
         game.drop(alice, Figures())

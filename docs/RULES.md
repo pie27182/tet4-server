@@ -18,8 +18,8 @@ Every rule says where it comes from:
 - A new player has 1,000 TP (*client*: what Season 2 gave everyone) and 0 내공 (*video*).
 - A guild is its name: whoever enters the same one is in it, too. *ours*: how a guild was founded and
   joined, only Hangame's web site told.
-- What counts by the day begins anew at midnight by the server's clock, for those who are online
-  too. *ours*, the hour
+- What counts by the day begins anew at six in the morning by the server's clock, for those who are
+  online too. *client*: a text of its (5260) lets games won for the day last until 06:00
 
 ## Rooms
 
@@ -54,7 +54,8 @@ with it. *client*
 - A team has the place of its best member; in a finished race its members' blocks are added up.
 - Equal results share a place, and the next one follows without a gap: 1, 2, 2, 3.
 
-First place is a win, for a whole team too, and any other a loss. *ours* The figures of a game (lines,
+First place is a win, for a whole team too, and any other a loss. *client*: it plays the
+music of a win for the first place alone (0x005796C0). The figures of a game (lines,
 speed, combo …) are those that the player's client reports.
 
 **The pieces** are each client's own affair; the server only shows them to the others. *client*
@@ -84,7 +85,8 @@ speed, combo …) are those that the player's client reports.
 
 What a game brings depends on the grade. *client*
 
-- **초보 to 고수** win in every place. How much is *ours*: 22, and 22 more for each player behind.
+- **초보 to 고수** win in every place. 5, and 5 more for each player behind: the first of six
+  has the 30 that a [guide of 2010](https://harddrop.com/forums/index.php?topic=2737) tells.
 - **영웅 to 초인** win from those behind; only the last place loses.
 - **패왕 and above** win from those behind and lose to those ahead.
 
@@ -105,11 +107,14 @@ That is 11 for each pair of six equal players, and 33 between two equal teams of
 
 ## TP
 
-- A game brings 10 TP, and 10 more for each player behind. *ours*
-- The host has 10 more with T10003 or T10006. *client*, the number *ours*
+- The first place brings 6 TP, and each one after it 1 less. Six for a win is in the same guide and in a
+  [recording](https://www.youtube.com/watch?v=oXihc5tuE4M). The places after it go by a
+  [review](http://www.onlifezone.com/game_review/5368624), which has 4 to 5 for a game of four players.
+- The host has 1 more with T10003 or T10006. *client*, the number *ours*
 - The emblem T20039, when shown, brings 5% more. *client*
 - After 2,000 TP in a day a game brings 1. *client*
-- A grade reached for the first time brings 100. *client*, the number *ours*
+- A grade reached for the first time brings 50. *client*, the number *ours*: the window has
+  room for two digits
 
 ## Records
 
@@ -164,7 +169,8 @@ gift box. The prizes are the client's; the dearer, the rarer is *ours*.
 
 ## Not known
 
-What the original did and nothing found so far tells: the 내공 for grades below 영웅; TP by place; the
+What the original did and nothing found so far tells: the 내공 for the places after the first below
+영웅; the host's TP and those for a new grade; the
 bonus for speed; the goals of the missions for T20014, T20015, T20018, T20021 and T20022 (they are
 sold without one); the odds of a Happy Cube's prizes. Recordings of
 [2013](https://www.youtube.com/watch?v=kCukE5DYaWM) show far larger gains of 내공 than the formula

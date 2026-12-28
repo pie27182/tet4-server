@@ -294,7 +294,7 @@ BtnBuyName.png 4 8,6,105,22 Buy titles
 BtnExile.png 4 5,4,64,17 Remove
 BtnPopupClose.png 4 8,6,65,22 Close
 BtnRegisterR.png 4 3,3,60,16 Main
-BtnRegisterW.png 4 3,3,60,16 Discard
+BtnRegisterW.png 4 3,3,60,16 Delete
 BtnUserInfo01.png 8 14,11,83,31 Profile
 BtnUserInfo02.png 8 14,11,83,31 Missions
 BtnUserInfo03.png 8 14,11,83,31 Emblems

@@ -21,7 +21,7 @@ pictures too, and chooses it. The original stays as it is, and players of both m
 
 The launcher stays in the background until you leave the game, and brings your friends and whispers into
 it. In the game's folder it writes only `controls.runtime.bin`, your keys, and while you play three files,
-`social.*.bin` and `tet4serverhgc3.cfg`. It remembers the password in the password store of your system.
+`social.*.bin` and `tet4server….cfg`. It remembers the password in the password store of your system.
 
 ## Play on Linux
 
@@ -52,6 +52,7 @@ them it asks every time. **Make it English** needs Pillow 10.1 or newer, `python
 | "Wrong name or password" | Names are in lower case. "Name taken" means that somebody has it already. |
 | "… is not the one of Hangame Tetris 1.3.4" | Choose the folder of the original game, not of another version. |
 | Broken letters in the game | **Make it English**. Or for the Korean game: Windows settings, Time & language, Language & region, Administrative language settings, set the language for non-Unicode programs to Korean and restart. |
+| No friends' requests, no whispers | The launcher has to stay open: it hides its window, but do not end it. If you closed a request with the cross, let your friend ask again, or add them yourself. |
 | The game closes at once | See `game.log` in `%LOCALAPPDATA%\Tet4`, on Linux in `~/.local/share/tet4`. |
 
 Use a password that you use nowhere else.

@@ -77,14 +77,14 @@ shared with the test's own players:
 ## The English copy
 
 The server and the client always speak Korean with each other. [`english.py`](../tools/english.py)
-changes only what a copy of the client shows, so both kinds of players meet in the same rooms. Nothing
-of the game is in this repository, only our texts and the places they belong to:
+changes only what a copy of the client shows, so both kinds of players meet in the same rooms. None of
+the game's files is in this repository, only our texts and the places they belong to:
 
 | In [`tools/english/`](../tools/english) | |
 |---|---|
 | `windows.txt`, `shop.txt` | the texts in the XML files: the windows, by name, and the products |
 | `program.txt` | the texts inside `Tet4.exe` and its libraries, by address. One that is too long for its old place goes into a new section, `.english`, and whatever pointed to it is changed |
-| `arriving.txt` | the texts that come from the server. The client looks them up when it draws, with `look_up.asm` |
+| `arriving.txt` | the texts that come from the server and the names of the maps, each beside the short Korean text it replaces. The client looks them up when it draws, with `look_up.asm` |
 | `pictures.txt` | the captions in nearly 500 pictures, painted over by [`captions.py`](../tools/captions.py) |
 | `line_break.asm` | long texts break between words. The client broke them anywhere, as Korean allows |
 

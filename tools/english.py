@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 import captions
-from client import ORIGINAL
+from client import ORIGINAL, machine_code
 
 TEXTS = Path(__file__).with_name("english")
 
@@ -173,11 +173,6 @@ class Program:
 
 # ---- Texts that arrive while the game runs ----------------------------------------------
 
-def machine_code(name: str) -> bytes:
-    lines = (TEXTS / name).read_text().splitlines()
-    return bytes.fromhex("".join(line.split()[0] for line in lines if line and line[0] != ";"))
-
-
 def translate_arriving(program: Program, texts: dict[str, str]) -> None:
     """Those from the server and from the lists of maps, when the game draws them.
 
@@ -192,7 +187,8 @@ def translate_arriving(program: Program, texts: dict[str, str]) -> None:
     table += b"\0"
     beginning = bytes.fromhex("558BEC535657 8B75088B7D0C 85FF0F84")
     program.call(program.data.index(beginning) + 6, 6,           # the two instructions "mov"
-                 b"\xE8" + struct.pack("<I", len(table)) + table + machine_code("look_up.asm"))
+                 b"\xE8" + struct.pack("<I", len(table)) + table
+                 + machine_code(TEXTS / "look_up.asm"))
     # Fonts: a little larger (inc [ebp+8]), and Western instead of Korean ones (push 0).
     program.data = program.data.replace(
         bytes.fromhex("837D28010F870A000000 6881000000E903000000 FF7528"),
@@ -203,7 +199,8 @@ def break_lines_at_blanks(program: Program) -> None:
     """In text windows, the chat too: there a line ended after any letter."""
     for place in list(re.finditer(rb"\x2B\xC3\x50\x53(\x8D\x44\x24.)\x50\x8B\xCE\xFF\x15",
                                   program.data, re.DOTALL)):
-        program.call(place.start(), 8, machine_code("line_break.asm") + place[1] + b"\xFF\xE7")
+        program.call(place.start(), 8,
+                     machine_code(TEXTS / "line_break.asm") + place[1] + b"\xFF\xE7")
 
 
 # ---- The copy ---------------------------------------------------------------------------

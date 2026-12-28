@@ -19,6 +19,9 @@
 자유서버8 = Free arena 8
 자유서버9 = Free arena 9
 
+대기실 = Lobby
+싱글 = Single
+
 비밀번호가 틀렸습니다. = Wrong password.
 게임 중이거나 빈자리가 없는 방입니다. = This room is playing, or it is full.
 위 닉네임은 사용하실 수 없습니다. = You cannot use this nickname.

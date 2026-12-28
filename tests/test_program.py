@@ -64,11 +64,10 @@ class ProgramTest(PlayersTest):
             await self.log("stopped", 2)
             self.assertEqual(await asyncio.wait_for(self.process.wait(), 10), 0)
             with closing(Database(path).db) as db:              # nobody lost, and all have gone
-                for name, channel, profile in db.execute(
-                        "SELECT nickname, channel, profile FROM players"):
+                for name, profile in db.execute("SELECT nickname, profile FROM players"):
                     record = json.loads(profile).get("record", {})
                     self.assertEqual(record.get("losses", 0), 0, name)
-                    self.assertIsNone(channel)
+                self.assertEqual(db.execute("SELECT * FROM places").fetchall(), [])
 
     async def test_the_load_test(self):
         await self.start()

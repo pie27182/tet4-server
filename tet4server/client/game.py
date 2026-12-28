@@ -64,6 +64,7 @@ async def enter(client: Connection, lobby: ClientLobby) -> Client | None:
         client.send(pack("Room_EnterRoomToC", result=FAILED))
         return None
     room.add(player)
+    lobby.database.move(player.account, room.number, room.options)
     player.game, client.name = client, player.name
     log.info("%s enters room %d", player.name, room.number)
     player.channel.send(views.day(player))
@@ -82,6 +83,7 @@ def leave(player: Client) -> None:
     """By the exit button, sent away, or cut off."""
     lobby, room, client = player.lobby, player.room, player.game
     room.remove(player)
+    lobby.database.move(player.account)
     player.game = None
     log.info("%s leaves room %d", player.name, room.number)
     gone = pack("Room_DeleteMemberToC", host=room.host.name, seat=player.seat, member=player.name)
@@ -126,6 +128,8 @@ def alter_room(player: Client, request) -> None:
         return
     room.title, room.password = request.title, request.password
     room.options = request.options[:7]      # without what views.room adds to them
+    for member in room.players:
+        player.lobby.database.move(member.account, room.number, room.options)
     tell_room(room, pack("Room_GetRoomInfoToC", info=views.room(room)))
     player.lobby.show(room)
 

@@ -2,6 +2,7 @@
 
     {"op": "register", "name": "alice", "password": "...", "gender": "F"}
     {"op": "login", "name": "alice", "password": "..."}
+    {"op": "friends", "name": "alice", "ticket": "..."}         the rest is in friends.py
     {"ok": true, "ticket": "..."}   or   {"ok": false, "error": "..."}
 
 The launcher starts the client with the ticket, and the client shows it when it enters a channel.
@@ -18,6 +19,7 @@ import time
 from collections import defaultdict, deque
 
 from .database import Database, hash_password
+from .friends import Friends
 from .settings import ACCOUNT_NAME, FAILED_LOGINS, PASSWORD_LENGTH
 
 log = logging.getLogger("tet4")
@@ -26,6 +28,7 @@ log = logging.getLogger("tet4")
 class Accounts:
     def __init__(self, database: Database):
         self.database = database
+        self.friends = Friends(database)
         self.failures: dict[str, deque] = defaultdict(deque)    # when, by address
 
     async def serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
@@ -35,7 +38,8 @@ class Accounts:
             failures.popleft()
         try:
             request = json.loads(await asyncio.wait_for(reader.readline(), 30))
-            operation = {"register": self.register, "login": self.log_in}[request.pop("op")]
+            operation = {"register": self.register, "login": self.log_in,
+                         "friends": self.show_ticket}[request.pop("op")]
             error = ("too many attempts, wait a minute" if len(failures) >= FAILED_LOGINS
                      else await operation(**request))
         except (ValueError, LookupError, TypeError, AttributeError):
@@ -45,8 +49,11 @@ class Accounts:
             log.info("%s: %s", address, error)
             reply = dict(ok=False, error=error)
         else:
-            reply = dict(ok=True, ticket=self.database.new_ticket(request["name"]))
+            ticket = request.get("ticket") or self.database.new_ticket(request["name"])
+            reply = dict(ok=True, ticket=ticket)
         writer.write(json.dumps(reply).encode() + b"\n")
+        if not error and "ticket" in request:
+            await self.friends.serve(request["name"], reader, writer)
 
     async def register(self, name: str, password: str, gender: str = "M") -> str | None:
         """What is wrong, if anything."""
@@ -66,3 +73,8 @@ class Accounts:
         salt, hash = self.database.password(name)
         tried = await asyncio.to_thread(hash_password, password, salt or bytes(16))
         return None if hmac.compare_digest(tried, hash or b"") else "wrong name or password"
+
+    async def show_ticket(self, name: str, ticket: str) -> str | None:
+        """What is wrong, if anything."""
+        gender, _ = self.database.log_in(name, ticket)
+        return None if gender else "log in again"

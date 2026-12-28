@@ -163,12 +163,12 @@ class Browser(Socket):
         return socket
 
 
-async def web_socket(test: PlayersTest, port: int) -> tuple:
+async def web_socket(test: PlayersTest, port: int, *headers: str) -> tuple:
     """A WebSocket to a service: a reader and a writer of what is in its frames."""
     reader, writer = await asyncio.open_connection(test.host, WEB_PORT)
     test.addCleanup(writer.close)
-    writer.write(f"GET /{port} HTTP/1.1\r\nUpgrade: websocket\r\n"
-                 "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n".encode())
+    writer.write("\r\n".join([f"GET /{port} HTTP/1.1", "Upgrade: websocket", *headers,
+                              "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==", "", ""]).encode())
     head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), TIMEOUT)
     test.assertIn(b"s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", head)        # as in RFC 6455
     stream = asyncio.StreamReader()

@@ -20,7 +20,7 @@ from .client.players import ClientLobby, ports
 from .database import Database
 from .settings import ACCOUNTS_PORT, DIRECTORY_PORT, MAX_CHANNELS, ROLL_CALL, WEB_PORT
 from .upgrade import upgrade
-from .web import Door
+from .web import Door, forward
 
 log = logging.getLogger("tet4")
 
@@ -50,7 +50,7 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
     add("--web", type=Path, metavar="FOLDER",
         help="serve the browser client that is in this folder (default: none)")
     add("--web-port", type=int, default=WEB_PORT, metavar="PORT",
-        help="the port for browsers (default: %(default)s); the second channel takes the next one")
+        help="the port for browsers, for all channels (default: %(default)s)")
     add("--tls-cert", type=Path, metavar="PEM",
         help="certificate for the account service and for browsers")
     add("--tls-key", type=Path, metavar="PEM", help="and its private key")
@@ -112,12 +112,14 @@ async def listening(number: int, options: argparse.Namespace):
         services[DIRECTORY_PORT] = partial(front.serve, options.public_host, options.channels,
                                            database.counts)
         services[ACCOUNTS_PORT] = Accounts(database).serve
-    web_port = options.web_port + number - 1
-    if options.web:
-        services[web_port] = Door(options.web, dict(services)).serve
+        if options.web:
+            here = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(options.host, options.host)
+            others = {port: partial(forward, here, port)
+                      for other in range(2, options.channels + 1) for port in ports(other)}
+            services[options.web_port] = Door(options.web, services | others).serve
     servers = [await asyncio.start_server(
         partial(guard, service), options.host, port,
-        ssl=certificate(options) if port in (ACCOUNTS_PORT, web_port) else None)
+        ssl=certificate(options) if port in (ACCOUNTS_PORT, options.web_port) else None)
         for port, service in services.items()]
     try:
         yield lobby

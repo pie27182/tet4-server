@@ -116,8 +116,9 @@ be any 48 random bytes. A share of 48 zeros, which only the browser client sends
 the server sends no share, and all that follows is plain. (Ours.)
 
 **Browsers.** They can open no TCP sockets. With `--web`, a WebSocket to the path `/15001` is a
-connection to port 15001, and so on for the other ports; what is in its binary messages is the same
-stream of bytes. `/messages.txt` is the server's table of messages. (Ours.)
+connection to port 15001, and so on for the other ports of all channels, at one address; what is in
+its binary messages is the same stream of bytes. A page of another site is refused, by its `Origin`.
+`/messages.txt` is the server's table of messages. (Ours.)
 
 TEA is the ordinary one: 32 rounds, `sum` grows by 0x9E3779B9 before each, all modulo 2³².
 

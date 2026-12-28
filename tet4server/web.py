@@ -1,20 +1,22 @@
 """The door for browsers: the files of the browser client, and WebSockets to the other services,
 as a browser can open no other socket.
 
-A WebSocket to /15001 is a connection to port 15001. The service there reads and writes the same
-bytes as ever; what it writes at once comes as one message. /messages.txt is the server's own
-table of messages, for the client to read them by.
+A WebSocket to /15001 is a connection to port 15001, and so on for every channel: a browser needs
+this one address. The service reads and writes the same bytes as ever; what it writes at once
+comes as one message. /messages.txt is the server's own table of messages, for the client to read
+them by.
 """
 import asyncio
 import hashlib
 from base64 import b64encode
+from ipaddress import ip_address
 from itertools import cycle
 from operator import xor
 from pathlib import Path
 from typing import Callable
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 
-from .client.codec import TABLE, ProtocolError
+from .client.codec import TABLE, U32, ProtocolError
 from .settings import MAX_FRAME
 
 TYPES = {".css": "text/css", ".html": "text/html; charset=utf-8", ".js": "text/javascript",
@@ -39,8 +41,8 @@ class Door:
             path = unquote(target.partition("?")[0]).lstrip("/")
             headers = {name.lower(): value.strip()
                        for name, _, value in (line.partition(":") for line in lines)}
-            if key := headers.get("sec-websocket-key"):
-                return await self.open_socket(path, key, reader, writer)
+            if "sec-websocket-key" in headers:
+                return await self.open_socket(path, headers, reader, writer)
             await self.send_file(path, headers.get("if-none-match"), method != "HEAD", writer)
 
     async def send_file(self, path: str, known: str | None, wanted: bool, writer) -> None:
@@ -63,19 +65,49 @@ class Door:
                 writer.write(part)
                 await writer.drain()
 
-    async def open_socket(self, path: str, key: str, reader, writer) -> None:
+    async def open_socket(self, path: str, headers: dict[str, str], reader, writer) -> None:
         if not path.isdecimal() or int(path) not in self.services:
             answer(writer, "404 Not Found", Content_Length=0)
             return
+        if urlsplit(headers.get("origin", "")).netloc not in ("", headers.get("host")):
+            answer(writer, "403 Forbidden", Content_Length=0)       # a page of another site
+            return
+        address = writer.get_extra_info("peername")[0]
+        if ip_address(address).is_loopback:     # a web server on this computer says for whom
+            address = headers.get("x-forwarded-for", address).split(",")[-1].strip()
+        key = headers["sec-websocket-key"]
         proof = hashlib.sha1(f"{key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11".encode()).digest()
         answer(writer, "101 Switching Protocols", Upgrade="websocket", Connection="Upgrade",
                Sec_WebSocket_Accept=b64encode(proof).decode())
         bytes_of_frames = asyncio.StreamReader()
         unpacking = asyncio.create_task(unpack(reader, bytes_of_frames))
         try:
-            await self.services[int(path)](bytes_of_frames, Frames(writer))
+            await self.services[int(path)](bytes_of_frames, Frames(writer, address))
         finally:
             unpacking.cancel()
+
+
+async def forward(host: str, port: int, reader: asyncio.StreamReader, writer) -> None:
+    """The service of another channel, which is a process of its own."""
+    answers, requests = await asyncio.open_connection(host, port)
+
+    async def answer_all() -> None:
+        try:
+            while True:
+                size = await answers.readexactly(U32.size)
+                writer.write(size + await answers.readexactly(*U32.unpack(size)))
+                await writer.drain()
+        except (EOFError, OSError):
+            writer.close()                      # which ends the reading below, too
+
+    answering = asyncio.create_task(answer_all())
+    try:
+        while data := await reader.read(MAX_FRAME):
+            requests.write(data)
+            await requests.drain()
+    finally:
+        answering.cancel()
+        requests.close()
 
 
 def answer(writer, status: str, **headers) -> None:
@@ -106,8 +138,11 @@ async def unpack(reader: asyncio.StreamReader, stream: asyncio.StreamReader) -> 
 class Frames:
     """A StreamWriter that puts what it is given into frames."""
 
-    def __init__(self, writer: asyncio.StreamWriter):
-        self.writer = writer
+    def __init__(self, writer: asyncio.StreamWriter, address: str = ""):
+        self.writer, self.address = writer, address
+
+    def get_extra_info(self, name: str):
+        return (self.address, 0) if name == "peername" else self.writer.get_extra_info(name)
 
     def __getattr__(self, name: str):
         return getattr(self.writer, name)

@@ -85,6 +85,14 @@ python3 -m tet4server --db tet4.db
 python3 tools/client.py --server 127.0.0.1 --insecure
 ```
 
+To play in a browser, get the
+[browser client](https://github.com/pie27182/tet4-online-web-client), convert the game's files as its
+README says, and give the server its `site`. Then open `http://localhost:8080`:
+
+```bash
+python3 -m tet4server --db tet4.db --web /path/to/tet4-online-web-client/site
+```
+
 [`docs/DEPLOY.md`](docs/DEPLOY.md) puts it on the internet.
 
 ## Read on

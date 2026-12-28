@@ -328,7 +328,7 @@ class RoomTest(ServerTest):
         alice = await self.player("alice")
         reader, writer = await asyncio.open_connection(self.host, SOCKETS[1])
         body = b"XLBP" + pack("Room_EnterRoomToS", room=1, member="alice").body
-        writer.write(U32.pack(len(body)) + body + bytes(48))
+        writer.write(U32.pack(len(body)) + body + b"\1" * 48)
         self.assertEqual(len(await asyncio.wait_for(reader.readexactly(48), TIMEOUT)), 48)
         writer.close()
         self.assertEqual(alice.name, "alice")

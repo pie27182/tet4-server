@@ -85,10 +85,16 @@ systemctl daemon-reload && systemctl enable --now tet4
 | 10455 | accounts, for the launcher |
 | 15000 | the directory of channels |
 | 15001, 15002 | the first channel; 15003 and 15004 the second, and so on |
+| 8080 | browsers, with `--web`: the first channel; 8081 the second, and so on |
 
 ```bash
 ufw allow OpenSSH && ufw allow 10455,15000:15002/tcp && ufw enable
 ```
+
+With `--web SITE` browsers can play, too: SITE is the `site` folder of the
+[browser client](https://github.com/pie27182/tet4-online-web-client). `--web-port` changes the port,
+which has to be open in the firewall. With a certificate the page is `https://`. Below 1024 the service
+needs `AmbientCapabilities=CAP_NET_BIND_SERVICE`.
 
 ```bash
 journalctl -u tet4 -n 20

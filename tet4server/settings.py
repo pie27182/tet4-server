@@ -5,6 +5,7 @@ ACCOUNTS_PORT = 10455
 DIRECTORY_PORT = 15000
 CHANNEL_PORT = 15001            # of the first channel. Each has two, for its lobby and its
                                 # rooms: the first 15001 and 15002, the second 15003 and 15004
+WEB_PORT = 8080                 # of the first channel, for browsers; the second has 8081
 
 # Capacity.
 MAX_CHANNELS = 99

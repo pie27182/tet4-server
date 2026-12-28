@@ -112,7 +112,12 @@ The channel socket and the game socket encrypt every byte after an exchange of k
 **Shares.** The client sends 48 bytes, then the server does. Read each as twelve little-endian u32
 and decrypt it, two by two, with TEA and the key `21F72C9D CAE2A54B DE8F1DCA 97D23A1C`, which every
 client has. XORed with each other they are twelve numbers, *m* (0x606042C0). The server's share may
-be any 48 random bytes.
+be any 48 random bytes. A share of 48 zeros, which only the browser client sends, means no encryption:
+the server sends no share, and all that follows is plain. (Ours.)
+
+**Browsers.** They can open no TCP sockets. With `--web`, a WebSocket to the path `/15001` is a
+connection to port 15001, and so on for the other ports; what is in its binary messages is the same
+stream of bytes. `/messages.txt` is the server's table of messages. (Ours.)
 
 TEA is the ordinary one: 32 rounds, `sum` grows by 0x9E3779B9 before each, all modulo 2³².
 
@@ -424,7 +429,8 @@ tells the server which guild the player entered. The button 충전 of the shop o
 Nothing is needed from the server for:
 
 - pieces, items, lines sent, the countdown, the places while a game lasts;
-- quick join (바로입장): the fullest room that waits, without a password (0x6090CD70);
+- quick join (바로입장): the first room by number that waits, without a password, whose mode, team and
+  map are among the player's options (0x004F9000);
 - whether the host may start: with two players and two sides at least, and no team of two or more
   beside players without a team (0x00576FD0);
 - how often a player may hold: 5 times a game, 6 in a plus room, 7 in a super room, without a limit

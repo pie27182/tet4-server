@@ -180,5 +180,6 @@ def _read(table: str) -> dict[str, Layout]:
     return layouts
 
 
-LAYOUTS = _read(Path(__file__).with_name("messages.txt").read_text("utf-8"))
+TABLE = Path(__file__).with_name("messages.txt")
+LAYOUTS = _read(TABLE.read_text("utf-8"))
 MESSAGES = {(layout.layer, layout.id): layout for layout in LAYOUTS.values() if any(layout.id)}

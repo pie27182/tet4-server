@@ -146,10 +146,8 @@ def room(room: Room) -> dict:
 
 
 def rooms(lobby: Lobby) -> Message:
-    """All numbers, with or without a room."""
-    listed = [lobby.rooms.get(number) for number in range(1, ROOMS + 1)]
-    return pack("Channel_GetRoomListToC", **channel(lobby), room_count=ROOMS, rooms=[
-        room(each) if each else dict(room=number) for number, each in enumerate(listed, 1)])
+    return pack("Channel_GetRoomListToC", **channel(lobby), room_count=ROOMS,
+                rooms=[room(each) for each in lobby.rooms.values()])
 
 
 def seated(player: Player) -> Message:

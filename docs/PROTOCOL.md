@@ -175,7 +175,7 @@ Channel_EnterChannelByUserIdToS
 Channel_GetMemberListToS
     Channel_GetMemberListToC + Channel_OrderTypeGetMemberListTetrisToC
 Channel_GetRoomListToS
-    Channel_GetRoomListToC          all 100 numbers
+    Channel_GetRoomListToC          the rooms in use; the client fills up to 100 with free places
 Item_GetItemStateToS
     Item_GetItemStateToC            empty; without it the client leaves again
     Shop_GetShopInfoToC             unasked, see below

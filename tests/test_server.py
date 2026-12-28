@@ -251,8 +251,8 @@ class RoomTest(ServerTest):
         self.assertEqual((await alice.room.hear("Room_AddMemberToC")).member, "bobby")
         bob.lobby.say("Channel_GetRoomListToS")
         listed = await bob.lobby.hear("Channel_GetRoomListToC")
-        self.assertEqual((listed.room_count, len(listed.rooms), listed.rooms[0].state,
-                          listed.rooms[1].state), (100, 100, 5, 0))         # full, free
+        self.assertEqual((listed.room_count, [(each.room, each.state) for each in listed.rooms]),
+                         (100, [(1, 5)]))                                   # it is full
         self.assertEqual([(each.member, each.seat) for each in listed.rooms[0].players],
                          [("alice", 0), ("bobby", 1)])
 
@@ -315,8 +315,7 @@ class RoomTest(ServerTest):
         alice.lobby.close()
         bob = await self.player("bobby")
         bob.lobby.say("Channel_GetRoomListToS")
-        listed = await bob.lobby.hear("Channel_GetRoomListToC")
-        self.assertEqual([room.room for room in listed.rooms if room.state], [])
+        self.assertEqual((await bob.lobby.hear("Channel_GetRoomListToC")).rooms, [])
 
     async def test_invitations(self):
         alice, bob = await self.player("alice"), await self.player("bobby")
@@ -365,8 +364,8 @@ class SingleModeTest(ServerTest):
         self.assertEqual((created.room, created.options, created.limit), (0, "N000S", 1))
         await alice.enter_room(created)
         bob.lobby.say("Channel_GetRoomListToS")
-        rooms = (await bob.lobby.hear("Channel_GetRoomListToC")).rooms
-        self.assertEqual([room.room for room in rooms if room.state], [])   # nobody's business
+        listed = await bob.lobby.hear("Channel_GetRoomListToC")
+        self.assertEqual(listed.rooms, [])                                  # nobody's business
 
         self.change(alice, items={"T10004": Item(end=9e9)})
         alice.room.say("Room_AlterRoomToS")

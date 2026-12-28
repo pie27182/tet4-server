@@ -149,8 +149,8 @@ _RoomInfo
     creator:str host:str playing:u32 players:[_MemberInfoShort] watchers:[_MemberInfoShort]
     [_MemberInfoShort]
 
-# All 100 numbers, free ones too: RoomInfoToC changes a room of this list and adds none. The
-# client reads as many rooms as room_count says.
+# The rooms in use. room_count is 100: the client shows that many places, and makes the free
+# ones itself (HgModel3.dll 0x60909BE0). RoomInfoToC changes a place and adds none.
 Channel_GetRoomListToS 0x0DDA299A 0                         # 0x60136BB0
     game_id:str sub_id:str channel_id:str u8
 Channel_GetRoomListToC 0x0226968A 0                         # 0x6013B1D0

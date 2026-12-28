@@ -21,7 +21,8 @@ Every rule says where it comes from:
 
 ## Rooms
 
-- A channel has 100 rooms of up to six seats. *client* It takes 300 players. *ours*
+- A channel has 100 rooms of up to six seats. The lobby shows all of them, and a click on the button
+  of a free place makes a room there. *client* A channel takes 300 players. *ours*
 - A player may create 7 rooms a day, and any number with one of the items T10003, T10006 and
   T10014. *client*
 - Who created the room is its host. When the host leaves, the next seat is (*ours*), and the room is

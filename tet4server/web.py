@@ -20,7 +20,7 @@ from .client.codec import TABLE, U32, ProtocolError
 from .settings import MAX_FRAME
 
 TYPES = {".css": "text/css", ".html": "text/html; charset=utf-8", ".js": "text/javascript",
-         ".txt": "text/plain; charset=utf-8", ".woff2": "font/woff2"}
+         ".txt": "text/plain; charset=utf-8", ".woff2": "font/woff2", ".svg": "image/svg+xml"}
 PATIENCE = 60                               # seconds for the next request of a connection
 CLOSE = 8                                   # the kind of frame that ends a WebSocket
 

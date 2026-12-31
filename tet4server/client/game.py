@@ -80,6 +80,10 @@ async def enter(client: Connection, lobby: ClientLobby) -> Client | None:
     tell_room(room, views.seated(player), but=player)
     if room.match or any(other.watching for other in room.players):
         show_watchers(room)
+    if match := room.match:
+        for other in room.players:
+            if other in match.teams and other not in match.out and not other.unseen:
+                other.game.send(watch(SEND_BOARD, seat=other.seat, value=player.seat))
     lobby.show(room)
     return player
 
@@ -227,9 +231,15 @@ def start_game(player: Client, request) -> None:
     room = player.room
     if player is not room.host or room.match:
         return
+    if len(request.players) != SEATS or len(request.teams) != SEATS:
+        return
     teams = {each: request.teams[each.seat] for each in room.players
              if not each.watching and request.players[each.seat] == each.name}
-    if len({team or each for each, team in teams.items()}) < 2:
+    assigned = [team for team in teams.values() if team]
+    # Tet4 0x00576fd0 allows mixed solo/team seats only if each team has one member.
+    if (any(team > 3 for team in assigned)
+            or len({team or each for each, team in teams.items()}) < 2
+            or (0 in teams.values() and len(set(assigned)) < len(assigned))):
         player.game.send(watch(START_AGAIN))
         return
     room.match = Match(MODES[room.options[0]], teams, player)

@@ -208,6 +208,10 @@ Everyone in the channel, in the lobby or in a room, is told what changes:
 | a player shows another emblem or title | `Channel_OrderTypeChangeDisplayMemberInfoToC` |
 | a player says something | `Chatting_HanChatStringToC` |
 
+A client can also ask for a channel member's current record with
+`Channel_OrderTypeRefreshMemberToS` (0x0042AD70). Its reply updates the named member in
+the list (0x00446CE0) *(code)*.
+
 And a player alone, of its own things:
 
 | | |
@@ -312,7 +316,9 @@ when all are out:
   host's client judges that for itself (0x005721F3) and tells the others by
   `Room_OrderTypeAbnormalEndTetris`, but only after the last `IWillDie` has come back.
 - Who sits out sees a player's field only if that player's client sends it, and it does when it gets
-  kind 3 of the watch mode. A good moment is its first piece.
+  kind 3 of the watch mode. Ask on its first piece for those already in the room. When someone joins
+  during a game, ask the active players who have already placed a piece to send their fields to
+  that seat.
 - A Happy Cube that a player won comes as `Room_GaeaGameValueSvcKorToS`, with a value named
   `HappyCubeEvent`.
 
@@ -454,8 +460,8 @@ Nothing is needed from the server for:
 
 - pieces, items, lines sent, the countdown, the places while a game lasts;
 - quick join (바로입장): the fullest room that waits, without a password (0x6090CD70);
-- whether the host may start: with two players and two sides at least, and no team of two or more
-  beside players without a team (0x00576FD0);
+- whether to offer the host a start: with two players and two sides at least, and no team of two or
+  more beside players without a team (0x00576FD0). The server also checks these conditions on start;
 - how often a player may hold: 5 times a game, 6 in a plus room, 7 in a super room, without a limit
   with the item (0x00591BD0);
 - the vote about sending a member away;

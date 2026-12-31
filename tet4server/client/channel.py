@@ -205,6 +205,12 @@ def chat(player: Client, request) -> None:
     broadcast([each.channel for each in players], pack("Chatting_HanChatStringToC", chat=line))
 
 
+@on("Channel_OrderTypeRefreshMemberToS")
+def refresh_member(player: Client, request) -> None:
+    if member := player.lobby.find(request.member):
+        player.channel.send(views.new_record(member))
+
+
 on("Channel_ComplaintSvcKorToS")(report)
 
 

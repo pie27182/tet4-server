@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Tet4 Launcher: logs in to a Tet4 server and starts your copy of the original game.
 
-It needs the folder of the original Hangame Tetris 1.3.4, in which it writes only the file with
-your keys and those of friends.py and pages.py; english.py makes an English copy of it. The
-settings are in %LOCALAPPDATA%\\Tet4 on Windows and in ~/.local/share/tet4 elsewhere.
+It needs the folder of the original Hangame Tetris 1.3.4 for assets and runtime files.
+Shared pieces run from a temporary executable in that folder; english.py makes an English copy.
+Settings are in %LOCALAPPDATA%\\Tet4 on Windows and in ~/.local/share/tet4 elsewhere.
 """
 import argparse
 import asyncio
@@ -20,7 +20,9 @@ import subprocess
 import sys
 import threading
 import time
+from contextlib import suppress
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 try:
     import keyring
@@ -72,14 +74,15 @@ def start_string(server: str, account: str, ticket: str, addresses: str) -> str:
         f"{key}:{len(value)}={value}" for key, value in fields.items())
 
 
-def start_game(game: Path, argument: str) -> subprocess.Popen:
+def start_game(game: Path, argument: str, executable: Path | None = None) -> subprocess.Popen:
     """Start the game, under Wine outside Windows. Fails if it ends at once."""
+    executable = executable or game / "Tet4.exe"
     if WINDOWS:
-        command = [str(game / "Tet4.exe"), argument]
+        command = [str(executable), argument]
         options = dict(creationflags=subprocess.DETACHED_PROCESS
                        | subprocess.CREATE_NEW_PROCESS_GROUP)
     elif shutil.which("wine"):
-        command = ["wine", "Tet4.exe", argument]
+        command = ["wine", executable.name, argument]
         options = dict(start_new_session=True, env=WINE)
     else:
         raise LaunchError("The game needs Wine here: install it first.")
@@ -204,7 +207,11 @@ def request_ticket(server: str, secure: bool, **request) -> str:
         raise LaunchError(f"Could not reach the server {server}: check the address, or try again "
                           f"later.\n({error})") from None
     if reply["ok"]:
+        if request.get("launcher") and reply.get("launcher") != request["launcher"]:
+            raise LaunchError("This server has not enabled shared pieces. Turn off Shared pieces to join.")
         return reply["ticket"]
+    if request.get("launcher") and reply["error"] == "bad request":
+        raise LaunchError("This server has not enabled shared pieces. Turn off Shared pieces to join.")
     kind = WrongPassword if reply["error"] == "wrong name or password" else LaunchError
     raise kind(f"The server says: {reply['error']}.")
 
@@ -227,7 +234,7 @@ def save_password(server: str, name: str, password: str) -> bool:
 # ---- The start ----------------------------------------------------------------------------
 
 def load_settings() -> dict[str, str]:
-    settings = {"server": DEFAULT_SERVER, "game": "", "name": ""}
+    settings = {"server": DEFAULT_SERVER, "game": "", "name": "", "shared_pieces": "0"}
     try:
         saved = json.loads((FOLDER / "launcher.json").read_text("utf-8"))
         return {key: str(saved.get(key, value)) for key, value in settings.items()}
@@ -246,7 +253,7 @@ def play(settings: dict, password: str, secure: bool, gender: str = "", report=p
     from friends import attend
 
     def start(addresses: str) -> subprocess.Popen:
-        process = start_game(game, start_string(server, name, ticket, addresses))
+        process = start_game(game, start_string(server, name, ticket, addresses), executable)
         report("The game is starting. Have fun!")
         started()
         return process
@@ -260,10 +267,25 @@ def play(settings: dict, password: str, secure: bool, gender: str = "", report=p
                           f"where you may write, such as your documents.\n({error})") from None
     report("Creating the account..." if gender else "Logging in...")
     request = dict(op="register", gender=gender) if gender else dict(op="login")
+    image = None
+    if settings.get("shared_pieces") == "1":
+        from shared_bag import launch_image
+        image = launch_image(game)
+        request["launcher"] = "tet4-bag-v1"
     ticket = request_ticket(server, secure, name=name, password=password, **request)
     saved = save_password(server, name, password)
     report("Starting the game..." + ("" if saved else " (No keyring: the password is not saved.)"))
-    asyncio.run(attend(game, start, server, secure, name, ticket))
+    executable = None
+    try:
+        if image is not None:
+            with NamedTemporaryFile(dir=game, prefix="Tet4-shared-", suffix=".exe", delete=False) as copy:
+                executable = Path(copy.name)
+                copy.write(image)
+        asyncio.run(attend(game, start, server, secure, name, ticket))
+    finally:
+        if executable is not None:
+            with suppress(FileNotFoundError, PermissionError):
+                executable.unlink()
 
 
 def console(settings: dict, given: dict, secure: bool) -> None:
@@ -326,9 +348,12 @@ def window(settings: dict, secure: bool) -> None:
         if key == ("password" if settings["name"] else "name"):
             entry.focus()
     ttk.Button(frame, text="Browse...", command=browse).grid(row=1, column=2, padx=(6, 0))
+    ttk.Checkbutton(frame, text="Shared pieces (compatible online rooms)",
+                    variable=fields["shared_pieces"], onvalue="1", offvalue="0").grid(
+                        row=4, column=0, columnspan=3, sticky="w")
     buttons = ttk.Frame(frame)
-    buttons.grid(row=4, column=0, columnspan=3, pady=(12, 6))
-    ttk.Label(frame, textvariable=status, wraplength=420).grid(row=5, column=0, columnspan=3,
+    buttons.grid(row=5, column=0, columnspan=3, pady=(12, 6))
+    ttk.Label(frame, textvariable=status, wraplength=420).grid(row=6, column=0, columnspan=3,
                                                                sticky="w")
 
     def enable(yes: bool) -> None:
@@ -563,11 +588,15 @@ def main() -> int:
     parser.add_argument("--server", help="its address")
     parser.add_argument("--game", metavar="FOLDER", help="the original game")
     parser.add_argument("--name", help="your account")
+    parser.add_argument("--shared-pieces", action=argparse.BooleanOptionalAction,
+                        help="join compatible rooms using the common piece queue")
     options = parser.parse_args()
     given = {key: getattr(options, key) for key in ("server", "game", "name")}
     settings = load_settings()
+    if options.shared_pieces is not None:
+        settings["shared_pieces"] = str(int(options.shared_pieces))
     if not options.console:
-        window({key: given[key] or value for key, value in settings.items()}, not options.insecure)
+        window({key: given.get(key) or value for key, value in settings.items()}, not options.insecure)
         return 0
     try:
         console(settings, given, not options.insecure)

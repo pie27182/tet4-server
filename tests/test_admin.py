@@ -15,8 +15,9 @@ from .support import PlayersTest
 
 class AdminTest(PlayersTest):
     async def asyncSetUp(self):
-        directory = self.enterContext(TemporaryDirectory())
-        self.path = Path(directory) / "tet4.db"
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name) / "tet4.db"
         store = server.listening(1, server.parse(["--host", self.host, "--db", str(self.path)]))
         self.lobby = await store.__aenter__()
         self.addAsyncCleanup(store.__aexit__, None, None, None)

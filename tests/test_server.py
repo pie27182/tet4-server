@@ -207,6 +207,14 @@ class FriendsTest(ServerTest):
 
 
 class LobbyTest(ServerTest):
+    async def test_refresh_a_lobby_members_record(self):
+        alice, bob = [await self.player(name) for name in ("alice", "bobby")]
+        self.change(bob, record=Record(wins=3, losses=5, rating=42))
+        alice.lobby.say("Channel_OrderTypeRefreshMemberToS", member="bobby")
+        record = await alice.lobby.hear("Channel_OrderTypeRefreshMemberToC")
+        self.assertEqual((record.member, record.plays, record.wins, record.rating),
+                         ("bobby", 8, 3, 42))
+
     async def test_players_and_chat(self):
         alice, bob = await self.player("alice", gender="F"), await self.player("bobby")
         came = await alice.lobby.hear("Channel_AddMemberToC")
@@ -593,6 +601,9 @@ class GameTest(ServerTest):
     async def test_players_may_join_a_room_while_a_game_is_going(self):
         alice, bob = players = await self.in_room("alice", "bobby")
         await self.start(players)
+        piece = "Room_OrderTypePolyMinoPutTetris"
+        alice.room.say(piece)
+        await alice.room.hear(piece)
         carol = await self.player("carol")
         carol.lobby.say("Channel_GetRoomListToS")
         listed = await carol.lobby.hear("Channel_GetRoomListToC")
@@ -608,6 +619,27 @@ class GameTest(ServerTest):
                 for each in [await carol.room.hear(speed) for _ in range(2)]]
         self.assertEqual(seen, [(6, 0, 0), (4, 4, 1)])
         self.assertEqual((await carol.lobby.hear("Channel_RoomInfoToC")).info.playing, 1)
+        watching, waiting, board = [await alice.room.hear(speed) for _ in range(3)]
+        self.assertEqual((watching.kind, waiting.kind), (6, 4))
+        self.assertEqual((board.kind, board.seat, board.value), (3, 0, 2))
+        await bob.room.hear("Room_AddMemberToC")
+        for _ in range(2):
+            await bob.room.hear(speed)
+        bob.room.say(piece, seat=1)
+        await bob.room.hear(piece)
+        board = await bob.room.hear(speed)
+        self.assertEqual((board.kind, board.seat, board.value), (3, 1, 2))
+
+    async def test_team_start_follows_desktop_combinations(self):
+        alice, bob, carol = players = await self.in_room("alice", "bobby", "carol")
+        speed = "Room_OrderTypeSetSpeedLevelTetris"
+        await alice.room.hear(speed)  # new room
+        names = [player.name for player in players] + [""] * 3
+        for choices in ([1, 1, 0], [1, 1, 1], [1, 2, 4]):
+            alice.room.say("Room_OrderTypeLetsGameStartTetris", players=names,
+                           teams=[*choices, 0, 0, 0])
+            self.assertEqual((await alice.room.hear(speed)).kind, 5)
+        await self.start(players, [1, 2, 0, 0, 0, 0])
 
     async def test_a_short_game_is_void(self):
         with mock.patch.object(match, "SHORTEST_GAME", 999):

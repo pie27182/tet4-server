@@ -112,13 +112,7 @@ The channel socket and the game socket encrypt every byte after an exchange of k
 **Shares.** The client sends 48 bytes, then the server does. Read each as twelve little-endian u32
 and decrypt it, two by two, with TEA and the key `21F72C9D CAE2A54B DE8F1DCA 97D23A1C`, which every
 client has. XORed with each other they are twelve numbers, *m* (0x606042C0). The server's share may
-be any 48 random bytes. A share of 48 zeros, which only the browser client sends, means no encryption:
-the server sends no share, and all that follows is plain. (Ours.)
-
-**Browsers.** They can open no TCP sockets. With `--web`, a WebSocket to the path `/15001` is a
-connection to port 15001, and so on for the other ports of all channels, at one address; what is in
-its binary messages is the same stream of bytes. A page of another site is refused, by its `Origin`.
-`/messages.txt` is the server's table of messages. (Ours.)
+be any 48 random bytes.
 
 TEA is the ordinary one: 32 rounds, `sum` grows by 0x9E3779B9 before each, all modulo 2³².
 
@@ -213,6 +207,10 @@ Everyone in the channel, in the lobby or in a room, is told what changes:
 | a player's record changes | `Channel_OrderTypeRefreshMemberToC` |
 | a player shows another emblem or title | `Channel_OrderTypeChangeDisplayMemberInfoToC` |
 | a player says something | `Chatting_HanChatStringToC` |
+
+A client can also ask for a channel member's current record with
+`Channel_OrderTypeRefreshMemberToS` (0x0042AD70). Its reply updates the named member in
+the list (0x00446CE0) *(code)*.
 
 And a player alone, of its own things:
 
@@ -318,7 +316,9 @@ when all are out:
   host's client judges that for itself (0x005721F3) and tells the others by
   `Room_OrderTypeAbnormalEndTetris`, but only after the last `IWillDie` has come back.
 - Who sits out sees a player's field only if that player's client sends it, and it does when it gets
-  kind 3 of the watch mode. A good moment is its first piece.
+  kind 3 of the watch mode. Ask on its first piece for those already in the room. When someone joins
+  during a game, ask the active players who have already placed a piece to send their fields to
+  that seat.
 - A Happy Cube that a player won comes as `Room_GaeaGameValueSvcKorToS`, with a value named
   `HappyCubeEvent`.
 
@@ -371,6 +371,8 @@ Room_OrderTypeSingleModeGameReportTetrisToS         the result
   `Channel_OrderTypeGetDisplayMemberInfoTetrisToS`.
 - **An emblem or a title** is shown by `Channel_OrderTypeChangeDisplayMemberInfoToS`, whose answer goes
   to everyone, and thrown away by `Channel_RequestDeleteEmblemToS` or `Channel_RequestDeleteAliasToS`.
+  Each deletion has its own reply. Its dialog removes the item only on success
+  (0x004568F0 and 0x00456630).
 - **Another nickname**, with item T10020: `Channel_CheckUserIdToS`, then
   `Channel_OrderTypeChangeUserIdTetrisToS`, each twice. The client keeps records by name, so its own
   has to follow the answer. For the others the old name goes and the new one comes.
@@ -459,10 +461,9 @@ tells the server which guild the player entered. The button 충전 of the shop o
 Nothing is needed from the server for:
 
 - pieces, items, lines sent, the countdown, the places while a game lasts;
-- quick join (바로입장): the first room by number that waits, without a password, whose mode, team and
-  map are among the player's options (0x004F9000);
-- whether the host may start: with two players and two sides at least, and no team of two or more
-  beside players without a team (0x00576FD0);
+- quick join (바로입장): the fullest room that waits, without a password (0x6090CD70);
+- whether to offer the host a start: with two players and two sides at least, and no team of two or
+  more beside players without a team (0x00576FD0). The server also checks these conditions on start;
 - how often a player may hold: 5 times a game, 6 in a plus room, 7 in a super room, without a limit
   with the item (0x00591BD0);
 - the vote about sending a member away;

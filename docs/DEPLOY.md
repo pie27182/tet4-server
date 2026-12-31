@@ -149,6 +149,34 @@ sqlite3 /var/lib/tet4/tet4.db ".backup /var/lib/tet4/backup-$(date +%F).db"
 sqlite3 -box /var/lib/tet4/tet4.db "SELECT datetime(time, 'unixepoch') AS day, reporter, reported, reason, chat FROM reports ORDER BY time DESC LIMIT 20"
 ```
 
+### Operator grants
+
+Run the commands from the server checkout, using the same SQLite path as the service.
+Use the player's exact in-game nickname. In the systemd setup above, run them as
+the `tet4` service user.
+
+```bash
+cd /opt/tet4-server
+python3 -m tet4server.admin catalog
+sudo -u tet4 python3 -m tet4server.admin --db /var/lib/tet4/tet4.db show Alice
+sudo -u tet4 python3 -m tet4server.admin --db /var/lib/tet4/tet4.db grant-item Alice PF0TT10015C001
+sudo -u tet4 python3 -m tet4server.admin --db /var/lib/tet4/tet4.db grant-tp Alice 500
+sudo -u tet4 python3 -m tet4server.admin --db /var/lib/tet4/tet4.db grant-cubes Alice 3
+```
+
+The item example gives one Happy Cube hammer. `catalog` lists the full product codes,
+including their shop durations or use counts. Item grants apply the normal eligibility
+and stacking rules, with no TP charge. A product can include several items or bonus TP.
+Club subscriptions and products that change records or rating are outside the grant catalog.
+
+The commands work while the server is running. Online players receive their updates at the
+next lobby heartbeat (normally within five seconds). Offline players see them after signing in.
+Only operators with filesystem access to the database can run these commands.
+The `admin_changes` table records successful grants with their time, account, action and amount
+or product code.
+
+### Other profile edits
+
 **Change something of a player**, while it is offline. For example the gender, by which the shop sells
 some emblems and titles:
 

@@ -6,6 +6,7 @@ messages marked "relay" in messages.txt), and keeps who is out.
 import logging
 from dataclasses import fields
 from pathlib import Path
+from secrets import randbits
 
 from ..rules.lobby import SEATS, Room
 from ..rules.match import Figures, Match, Mode
@@ -18,6 +19,8 @@ from .players import FAILED, Client, ClientLobby, report, tell_room
 MODES = {"Y": Mode.ITEMS, "N": Mode.NO_ITEMS, "R": Mode.RACE, "S": Mode.SURVIVAL,
          "H": Mode.PAINTING}            # by the first letter of a room's options
 MOST = 4_000_000                        # of a player's figures; more does not fit the messages
+SHARED_BAG = "tet4-bag-v1"
+BAG_OFFER, BAG_SEED = b"T4Q?", b"T4Q!"
 SHARE_DELAY = 0.2       # Single Mode's client connects twice, and must give the first connection
                         # up before that has its share
 
@@ -67,6 +70,7 @@ async def enter(client: Connection, lobby: ClientLobby) -> Client | None:
     room.add(player)
     lobby.database.move(player.account, room.number, room.options)
     player.game, client.name = client, player.name
+    player.shared_piece_bag = request.k52e == SHARED_BAG
     log.info("%s enters room %d", player.name, room.number)
     player.channel.send(views.day(player))
     client.send(pack("Room_EnterRoomToC"))
@@ -234,10 +238,27 @@ def start_game(player: Client, request) -> None:
         names[each.seat], each.unseen = each.name, True
     log.info("room %d: a game of %s", room.number, ", ".join(filter(None, names)))
     tell_room(room, pack("Room_OrderTypeLetsGameStartOkTetris", map=request.map,
-                         place=request.place, cells=request.cells, random=request.random,
+                         place=request.place, cells=game_cells(player, request, teams), random=request.random,
                          players=names, teams=request.teams))
     tell_room(room, *views.items(teams))
     player.lobby.show(room)
+
+
+def game_cells(host, request, players):
+    """The mapless extension uses an empty vector slot and is never echoed unchecked."""
+    cells = request.cells
+    if len(cells) != 8:
+        return cells
+    tag = bytes(cells[:4])
+    if tag not in (BAG_OFFER, BAG_SEED):
+        return cells
+    if (tag != BAG_OFFER or host.room.options[0] not in "NY" or request.map not in ("", "노맵")
+            or request.place or request.random or not host.shared_piece_bag
+            or not all(each.shared_piece_bag for each in players)):
+        return []
+    proposal = int.from_bytes(bytes(cells[4:]), "little")
+    seed = proposal ^ randbits(32)
+    return list(BAG_SEED + seed.to_bytes(4, "little"))
 
 
 @on("Room_OrderTypePolyMinoPutTetris", "Room_OrderTypePolyMinoPutPieceTetris")

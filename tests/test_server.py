@@ -7,7 +7,7 @@ from dataclasses import replace
 from unittest import mock
 
 from tet4server import friends
-from tet4server.client import channel
+from tet4server.client import channel, game
 from tet4server.client.codec import U32, Message, pack
 from tet4server.client.connection import read_frame
 from tet4server.client.players import FAILED
@@ -463,6 +463,36 @@ class SingleModeTest(ServerTest):
 
 @mock.patch.object(match, "SHORTEST_GAME", 0)
 class GameTest(ServerTest):
+    async def test_shared_piece_seed_is_once_per_round_and_requires_every_player(self):
+        alice, bob = [await self.player(name) for name in ("alice", "bobby")]
+        alice.room_capability = bob.room_capability = "tet4-bag-v1"
+        await alice.create_room(options="N000MNN")
+        await bob.join_room(1)
+        proposal = 0x1234ABCD
+        args = dict(players=["alice", "bobby"] + [""] * 4, teams=[0] * 6,
+                    map="노맵", cells=list(b"T4Q?" + proposal.to_bytes(4, "little")))
+        with mock.patch.object(game, "randbits", return_value=0xABC12345) as random_seed:
+            bob.room.say("Room_OrderTypeLetsGameStartTetris", **args)
+            alice.room.say("Room_OrderTypeLetsGameStartTetris", **args)
+            alice.room.say("Room_OrderTypeLetsGameStartTetris", **args)
+            for each in (alice, bob):
+                reply = await each.room.hear("Room_OrderTypeLetsGameStartOkTetris")
+                self.assertEqual(bytes(reply.cells), b"T4Q!\x88\x88\xf5\xb9")
+            random_seed.assert_called_once_with(32)
+        await bob.die()
+        await alice.die()
+        await alice.room.hear("Room_OrderTypeLetsGameEndTetrisToC")
+        bob.room.say("Room_ExitRoomToS")
+        await alice.room.hear("Room_DeleteMemberToC")
+        bob.room_capability = ""
+        await bob.join_room(1)
+        with mock.patch.object(game, "randbits") as random_seed:
+            alice.room.say("Room_OrderTypeLetsGameStartTetris", **args)
+            for each in (alice, bob):
+                reply = await each.room.hear("Room_OrderTypeLetsGameStartOkTetris")
+                self.assertEqual(reply.cells, [])
+            random_seed.assert_not_called()
+
     async def start(self, players: list, teams: list[int] = [0] * 6) -> None:
         names = [player.name for player in players] + [""] * (6 - len(players))
         players[0].room.say("Room_OrderTypeLetsGameStartTetris", map="거북이", place=4,

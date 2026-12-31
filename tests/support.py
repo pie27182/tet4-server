@@ -69,6 +69,8 @@ class ServerTest(PlayersTest):
 
 
 class Player:
+    room_capability = ""
+
     def __init__(self, test: PlayersTest, account: str, name: str, socket: type | None = None):
         self.test, self.account, self.name = test, account, name
         self.connect = (socket or Socket).connect
@@ -105,7 +107,8 @@ class Player:
         self.test.assertEqual((entrance.result, entrance.game_host, entrance.game_port),
                               ("", self.test.host, self.game_port))
         self.room = await self.connect(self.test, self.game_port)
-        self.room.say("Room_EnterRoomToS", room=entrance.room, member=self.name, role="v4e")
+        self.room.say("Room_EnterRoomToS", room=entrance.room, member=self.name, role="v4e",
+                      k52e=self.room_capability)
         self.test.assertEqual((await self.room.hear("Room_EnterRoomToC")).result, "")
 
     async def die(self, **figures) -> None:

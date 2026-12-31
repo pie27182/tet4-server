@@ -135,12 +135,21 @@ async def close(lobby: ClientLobby) -> None:
 def call_the_roll(lobby: ClientLobby) -> None:
     """The players hear what has run out, that a new day has begun, and what the operators have
     to say, and are asked for a word: a client that is there says one by itself."""
-    for player in lobby.players.values():
-        if player.profile.outdated:
+    grants = lobby.database.grants_since(lobby.last_grant)
+    actions: dict[str, set[str]] = {}
+    for _, account, action in grants:
+        actions.setdefault(account, set()).add(action)
+    for account, player in lobby.players.items():
+        granted = actions.get(account, ())
+        if granted or player.profile.outdated:
             old = player.profile
-            with lobby.changing(player.account):
+            with lobby.changing(account):
                 pass                            # loading it has brought it up to date
-            show_changes(player, old)
+            show_changes(player, old, inventory="grant-item" in granted)
+            if "grant-cubes" in granted:
+                player.channel.send(views.cubes(player))
+    if grants:
+        lobby.last_grant = grants[-1][0]
     for lobby.notice, text in lobby.database.notices(lobby.notice).items():
         lobby.tell(pack("Notice_NoticeToC", text=text, times=3))
     lobby.tell(pack("Channel_DetectGhostToC"))
@@ -445,14 +454,14 @@ def pay_otherwise(player: Client, _) -> None:
     player.channel.send(pack("Shop_ResponseChangeLiqidMethodToC", result=1))
 
 
-def show_changes(player: Client, old: Profile) -> None:
+def show_changes(player: Client, old: Profile, *, inventory: bool = False) -> None:
     """What a product or the time has changed."""
     new = player.profile
     if new is old:
         return
     player.channel.send(views.points(player))
-    if any(getattr(new, part) != getattr(old, part)
-           for part in ("items", "gifts", "payments", "club")):
+    if inventory or any(getattr(new, part) != getattr(old, part)
+                        for part in ("items", "gifts", "payments", "club")):
         player.channel.send(views.inventory(player))
     player.channel.send(views.day(player))
     if (new.emblem, new.title) != (old.emblem, old.title):

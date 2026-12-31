@@ -19,6 +19,9 @@ Every rule says where it comes from:
 - A new player has 1,000 TP (*client*: what Season 2 gave everyone) and 0 내공 (*video*).
 - A guild is its name: whoever enters the same one is in it, too. *ours*: how a guild was founded and
   joined, only Hangame's web site told.
+- A profile shows a school's name and the player's rank in it, or "No school" and "--" (0x0047C1D0);
+  the client has no message to set either. *client*. Who sets a school, and its rank, is *ours*:
+  Hangame's event page registered schools.
 - What counts by the day begins anew at six in the morning by the server's clock, for those who are
   online too. *client*: a text of its (5260) lets games won for the day last until 06:00
 

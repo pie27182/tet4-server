@@ -162,7 +162,12 @@ sudo -u tet4 python3 -m tet4server.admin --db /var/lib/tet4/tet4.db show Alice
 sudo -u tet4 python3 -m tet4server.admin --db /var/lib/tet4/tet4.db grant-item Alice PF0TT10015C001
 sudo -u tet4 python3 -m tet4server.admin --db /var/lib/tet4/tet4.db grant-tp Alice 500
 sudo -u tet4 python3 -m tet4server.admin --db /var/lib/tet4/tet4.db grant-cubes Alice 3
+sudo -u tet4 python3 -m tet4server.admin --db /var/lib/tet4/tet4.db set-school Alice 서울고등학교 7
 ```
+
+`set-school` sets the school shown on a player's profile and the player's rank in it; with an
+empty name and rank 0 it clears both. The change is seen in the profile window at once; the
+player's cached game-report copy takes effect at the next login.
 
 The item example gives one Happy Cube hammer. `catalog` lists the full product codes,
 including their shop durations or use counts. Item grants apply the normal eligibility

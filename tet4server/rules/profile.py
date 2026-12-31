@@ -97,6 +97,8 @@ class Profile:
     emblem: str = GRADE_EMBLEM  # the ones it shows
     title: str = ""
     guild: str = ""             # its name; whoever has the same is in it, too
+    school: str = ""            # its name; "" when no school
+    school_rank: int = 0        # in it; 0 when not ranked
     record: Record = field(default_factory=Record)
     solo: list[Solo] = field(default_factory=lambda: [Solo(), Solo(), Solo()])
     cubes: int = 0              # Happy Cubes to open

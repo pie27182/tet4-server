@@ -66,7 +66,8 @@ Use a password that you use nowhere else.
 
 ## What works
 
-- The lobby: players, chat, rooms, quick join, profiles, invitations, several channels, reports.
+- The lobby: players, chat, rooms, quick join, profiles (including a school's name and rank),
+  invitations, several channels, reports.
 - Friends: click a name in the list of players to add one, and you see where your friends are and can
   join them. `/w name text` whispers to any player.
 - Guilds: the flag beside your name opens a page to enter one. From the next start on its members have a

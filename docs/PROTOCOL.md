@@ -368,7 +368,9 @@ Room_OrderTypeSingleModeGameReportTetrisToS         the result
 ## 11. Profiles and the shop
 
 - **A profile** (a double click on a player, or the buttons 미션, 엠블럼 and 호칭):
-  `Channel_OrderTypeGetDisplayMemberInfoTetrisToS`.
+  `Channel_OrderTypeGetDisplayMemberInfoTetrisToS`. Its `_TetrisSchoolInfo` (`name`, `rank`)
+  is drawn as "No school" and "--" when empty, or the name and "No. N" when `rank` is at least 1
+  (0x0047C1D0). The client has no message to set either; the server keeps them per player.
 - **An emblem or a title** is shown by `Channel_OrderTypeChangeDisplayMemberInfoToS`, whose answer goes
   to everyone, and thrown away by `Channel_RequestDeleteEmblemToS` or `Channel_RequestDeleteAliasToS`.
   Each deletion has its own reply. Its dialog removes the item only on success
@@ -441,6 +443,11 @@ which therefore comes as a whisper from `[Friends]`.
 **Guilds** (길드). To the client a guild is a text of 2 to 20 bytes that a player's data have, its own
 from when it enters the channel (0x6011C440). The tab 길드 lists who has the same one, and has a chat
 for them. All else was on Hangame's web site.
+
+**Schools** (학교). A player's school is only shown on its profile: `_TetrisSchoolInfo` has a name
+and a rank in the school (`rank` 0 prints "--"). Hangame's event page registered it; the client has no
+message for it. The server's launcher line takes `{"op": "school", "name": "Seoul High", "rank": 3}`
+next to `guild`; the operator can also use `tet4server.admin set-school`.
 
 **Web pages.** The client has their addresses from a file in its folder, without which it does not
 start. Its name is `k126e`, `k87e` unless that is in it already, and `3.cfg` (0x60105490): here

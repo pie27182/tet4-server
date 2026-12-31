@@ -6,6 +6,7 @@ lines of JSON both ways.
     {"op": "remove", "name": "bob"}                     a friend, or a request
     {"op": "whisper", "name": "bob", "text": "hi"}
     {"op": "guild", "name": "Night Owls"}               be in it from the next login on; "": none
+    {"op": "school", "name": "Seoul High", "rank": 3}   the same for the school and the rank in it
 
     {"event": "friend", "id": 7, "name": "bob", "gender": "M", "rating": 1200,
      "channel": 1, "room": 3, "options": "Y000MNN"}     no channel: offline; no room: in the lobby
@@ -80,10 +81,13 @@ class Friends:
                     line.send(**row)
             line.known = now
 
-    def answer(self, account: str, op: str, name: str, text: str = "") -> str | None:
+    def answer(self, account: str, op: str, name: str, text: str = "",
+               rank: int = 0) -> str | None:
         """Do what a line says; what is wrong with it, if anything."""
         if op == "guild":
             return self.enter_guild(account, name)
+        if op == "school":
+            return self.enter_school(account, name, rank)
         friend, own_name = self.database.account_of(name), self.database.nickname(account)
         if not friend or not own_name:
             return "is not a player"
@@ -118,3 +122,15 @@ class Friends:
         name = re.sub(r"[^\w ]", "", name).encode("cp949", "ignore")[:20]
         with self.database.changing(account) as [profile]:
             profile.guild = name.decode("cp949", "ignore").strip()
+
+    def enter_school(self, account: str, name: str, rank: int = 0) -> str | None:
+        """The client only shows a player's school and rank in it (0x0047C1D0)."""
+        if not isinstance(rank, int) or isinstance(rank, bool) or not 0 <= rank <= 0xFFFFFFFF:
+            return "rank: 0 to 4294967295"
+        if not isinstance(name, str):
+            return "school: a name"
+        name = re.sub(r"[^\w ]", "", name).encode("cp949", "ignore")
+        with self.database.changing(account) as [profile]:
+            profile.school = name.decode("cp949", "ignore").strip()
+            profile.school_rank = rank
+        return None

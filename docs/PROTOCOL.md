@@ -365,6 +365,8 @@ Room_OrderTypeSingleModeGameReportTetrisToS         the result
   `Channel_OrderTypeGetDisplayMemberInfoTetrisToS`.
 - **An emblem or a title** is shown by `Channel_OrderTypeChangeDisplayMemberInfoToS`, whose answer goes
   to everyone, and thrown away by `Channel_RequestDeleteEmblemToS` or `Channel_RequestDeleteAliasToS`.
+  Each deletion has its own reply. Its dialog removes the item only on success
+  (0x004568F0 and 0x00456630).
 - **Another nickname**, with item T10020: `Channel_CheckUserIdToS`, then
   `Channel_OrderTypeChangeUserIdTetrisToS`, each twice. The client keeps records by name, so its own
   has to follow the answer. For the others the old name goes and the new one comes.

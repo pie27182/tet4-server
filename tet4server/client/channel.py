@@ -314,13 +314,24 @@ def wear(player: Client, request) -> None:
     player.lobby.tell(views.new_decorations(player))
 
 
-@on("Channel_RequestDeleteEmblemToS", "Channel_RequestDeleteAliasToS")
-def throw_away(player: Client, request) -> None:
+@on("Channel_RequestDeleteEmblemToS")
+def delete_emblem(player: Client, request) -> None:
+    throw_away(player, request.code, EMBLEM, "Channel_ResponseDeleteEmblemToC")
+
+
+@on("Channel_RequestDeleteAliasToS")
+def delete_title(player: Client, request) -> None:
+    throw_away(player, request.code, TITLE, "Channel_ResponseDeleteAliasToC")
+
+
+def throw_away(player: Client, code: str, kind: str, reply: str) -> None:
+    if not code.startswith(kind):
+        player.channel.send(pack(reply, code=code, done=0))
+        return
     old = player.profile
     with player.lobby.changing(player.account) as [profile]:
-        done = profile.items.pop(request.code, None) is not None
-    replies = {EMBLEM: "Channel_ResponseDeleteEmblemToC", TITLE: "Channel_ResponseDeleteAliasToC"}
-    player.channel.send(pack(replies[request.code[:2]], code=request.code, done=done))
+        done = profile.items.pop(code, None) is not None
+    player.channel.send(pack(reply, code=code, done=done))
     show_changes(player, old)
 
 

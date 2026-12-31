@@ -85,7 +85,7 @@ python3 -m tet4server --db tet4.db
 python3 tools/client.py --server 127.0.0.1 --insecure
 ```
 
-[`docs/DEPLOY.md`](docs/DEPLOY.md) puts it on the internet.
+[`docs/DEPLOY.md`](docs/DEPLOY.md) covers internet deployment and operator grants.
 
 ## Read on
 

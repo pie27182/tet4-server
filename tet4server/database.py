@@ -37,6 +37,10 @@ CREATE TABLE IF NOT EXISTS reports (                    -- of players by players
 CREATE TABLE IF NOT EXISTS notices (                    -- of the operators, each shown once to
     id INTEGER PRIMARY KEY AUTOINCREMENT,               -- everyone online
     text TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS admin_changes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    time REAL NOT NULL, account TEXT NOT NULL,
+    action TEXT NOT NULL, detail TEXT NOT NULL);
 """
 
 
@@ -46,12 +50,21 @@ def hash_password(password: str, salt: bytes) -> bytes:
 
 
 class Database:
-    def __init__(self, path: Path | None = None):
+    def __init__(self, path: Path | None = None, *, existing: bool = False):
         """Without a path everything is forgotten in the end."""
-        self.db = sqlite3.connect(path or ":memory:", timeout=10, isolation_level=None)
-        self.db.execute("PRAGMA journal_mode = WAL")
-        self.db.execute("PRAGMA synchronous = NORMAL")
-        self.db.executescript(SCHEMA)
+        if existing and path is None:
+            raise ValueError("An existing database path is required.")
+        address = path.resolve().as_uri() + "?mode=rw" if existing else path or ":memory:"
+        self.db = sqlite3.connect(address, uri=existing, timeout=10, isolation_level=None)
+        try:
+            if existing:
+                self.db.execute("SELECT account, nickname, profile FROM players LIMIT 0")
+            self.db.execute("PRAGMA journal_mode = WAL")
+            self.db.execute("PRAGMA synchronous = NORMAL")
+            self.db.executescript(SCHEMA)
+        except sqlite3.Error:
+            self.db.close()
+            raise
 
     def _one(self, sql: str, *values):
         """The first row, with None for every column if there is none."""
@@ -200,3 +213,17 @@ class Database:
     def notices(self, last: int) -> dict[int, str]:
         """Those after the last one."""
         return dict(self.db.execute("SELECT id, text FROM notices WHERE id > ?", (last,)))
+
+    # ---- operator grants
+
+    def log_grant(self, account: str, action: str, detail: str) -> None:
+        """Record a grant in the same transaction as the profile change."""
+        self.db.execute("INSERT INTO admin_changes (time, account, action, detail) "
+                        "VALUES (?, ?, ?, ?)", (time.time(), account, action, detail))
+
+    def last_grant(self) -> int:
+        return self._one("SELECT coalesce(max(id), 0) FROM admin_changes")[0]
+
+    def grants_since(self, last: int) -> list[tuple[int, str, str]]:
+        return self.db.execute("SELECT id, account, action FROM admin_changes "
+                               "WHERE id > ? ORDER BY id", (last,)).fetchall()

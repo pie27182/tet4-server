@@ -44,6 +44,13 @@ The same window opens; `--console` asks in the terminal instead. To remember the
 them it asks every time. **Make it English** needs Pillow 10.1 or newer, `python3-pil` (`python-pillow`);
 `python3 tet4-server/tools/english.py GAME_FOLDER` does the same without the window.
 
+For the same piece sequence as the web client and bot, turn on **Shared pieces** in the
+launcher or pass `--shared-pieces` in console mode. Use the original Tet4 1.3.4 folder.
+The launcher runs a temporary copy and leaves `Tet4.exe` untouched. Each player must
+support shared pieces, and the room must be **No Map** in Item or No Item mode. Other
+rounds use the original local generator. The server and launcher both need this update.
+The separately translated executable runs with this option off.
+
 ## If something goes wrong
 
 | | |

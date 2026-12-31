@@ -100,10 +100,11 @@ class LauncherTest(unittest.TestCase):
 
     def test_settings_and_passwords_are_remembered(self):
         self.assertEqual(client.load_settings(),
-                         {"server": client.DEFAULT_SERVER, "game": "", "name": ""})
-        client.save("launcher.json", {"server": "10.0.0.2", "name": "alice"})
+                         {"server": client.DEFAULT_SERVER, "game": "", "name": "",
+                          "shared_pieces": "0"})
+        client.save("launcher.json", {"server": "10.0.0.2", "name": "alice", "shared_pieces": "1"})
         self.assertEqual(client.load_settings(),
-                         {"server": "10.0.0.2", "game": "", "name": "alice"})
+                         {"server": "10.0.0.2", "game": "", "name": "alice", "shared_pieces": "1"})
         with mock.patch.object(client, "keyring") as keyring:
             self.assertTrue(client.save_password("Tet4.example", "alice", "secret"))
             keyring.set_password.assert_called_with("Tet4Launcher", "tet4.example:alice", "secret")
@@ -128,8 +129,13 @@ class LoginTest(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(client.WrongPassword):
                 await request("login", "correct horse")
             await request("register", "correct horse", gender="F")
+            shared = await request("login", "correct horse", launcher="tet4-bag-v1")
+            self.assertRegex(shared, r"^[0-9a-f]{32}$")
+            self.assertEqual(database.ticket_session("alice", shared), ("F", None, True))
+            self.assertEqual(database.log_in("alice", shared), ("F", None))
             ticket = await request("login", "correct horse")
-            self.assertEqual(database.log_in("alice", ticket), ("F", None))
+            self.assertEqual(database.ticket_session("alice", ticket), ("F", None, False))
+            self.assertEqual(database.ticket_session("alice", shared), (None, None, False))
             with self.assertRaisesRegex(client.LaunchError, "The server says: name taken."):
                 await request("register", "correct horse")
             server.close()

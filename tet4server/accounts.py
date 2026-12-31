@@ -38,8 +38,12 @@ class Accounts:
             failures.popleft()
         try:
             request = json.loads(await asyncio.wait_for(reader.readline(), 30))
+            op = request.pop("op")
+            capability = request.pop("launcher", None)
+            if capability is not None and (op == "friends" or capability != "tet4-bag-v1"):
+                raise ValueError("unsupported launcher capability")
             operation = {"register": self.register, "login": self.log_in,
-                         "friends": self.show_ticket}[request.pop("op")]
+                         "friends": self.show_ticket}[op]
             error = ("too many attempts, wait a minute" if len(failures) >= FAILED_LOGINS
                      else await operation(**request))
         except (ValueError, LookupError, TypeError, AttributeError):
@@ -49,8 +53,11 @@ class Accounts:
             log.info("%s: %s", address, error)
             reply = dict(ok=False, error=error)
         else:
-            ticket = request.get("ticket") or self.database.new_ticket(request["name"])
+            ticket = request.get("ticket") or self.database.new_ticket(
+                request["name"], shared_piece_bag=capability is not None)
             reply = dict(ok=True, ticket=ticket)
+            if capability is not None:
+                reply["launcher"] = capability
         writer.write(json.dumps(reply).encode() + b"\n")
         if not error and "ticket" in request:
             await self.friends.serve(request["name"], reader, writer)

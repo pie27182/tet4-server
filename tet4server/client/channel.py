@@ -44,6 +44,7 @@ async def serve(lobby: ClientLobby, reader, writer) -> None:
 async def log_in(client: Connection, lobby: ClientLobby) -> Client | None:
     """The ticket, then the nickname, which a new player chooses here, then the channel."""
     account, gender, nickname = "", None, None
+    launcher_piece_bag = False
     while message := await client.receive():
         if not message.layout:
             continue
@@ -51,7 +52,7 @@ async def log_in(client: Connection, lobby: ClientLobby) -> Client | None:
         match message.name:
             case "AuthToS":
                 account = request.key.member
-                gender, nickname = lobby.database.log_in(account, request.ticket)
+                gender, nickname, launcher_piece_bag = lobby.database.ticket_session(account, request.ticket)
                 client.send(pack("AuthToC", login_result=0 if gender else BAD_TICKET))
                 if not gender:
                     log.info("%s: no login for %r", client.name, account)
@@ -71,7 +72,7 @@ async def log_in(client: Connection, lobby: ClientLobby) -> Client | None:
                 error = FULL if len(lobby.players) >= MAX_PLAYERS else (
                     None if await arrive(lobby, account) else IN_USE)
                 if not error:
-                    return enter(client, lobby, account, nickname, gender)
+                    return enter(client, lobby, account, nickname, gender, launcher_piece_bag)
                 client.send(pack("Channel_BanishToC", reason=error))    # and the client ends
     return None
 
@@ -85,11 +86,12 @@ async def arrive(lobby: ClientLobby, account: str) -> bool:
     return False
 
 
-def enter(client: Connection, lobby: ClientLobby, account: str, name: str, gender: str) -> Client:
+def enter(client: Connection, lobby: ClientLobby, account: str, name: str, gender: str,
+          launcher_piece_bag: bool = False) -> Client:
     client.name = name
     profile = lobby.database.profile(account)
     player = Client(account, name, gender, profile, guild=profile.guild, lobby=lobby,
-                    channel=client)
+                    channel=client, launcher_piece_bag=launcher_piece_bag)
     client.send(pack("Channel_EnterChannelToC", **views.channel(lobby), room_size=SEATS))
     client.send(*views.own_record(player))
     client.send(views.cubes(player))

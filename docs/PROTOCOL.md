@@ -325,6 +325,11 @@ u32. The server accepts one start per match. When every participant supports the
 mixes the host's offer with a fresh server-generated u32 and sends `T4Q!` plus the resulting u32
 in `Room_OrderTypeLetsGameStartOkTetris.cells`.
 
+The desktop launcher's optional adapter requests `launcher: "tet4-bag-v1"` at account
+login. The server records capability on the issued ticket and uses it when the desktop
+enters a room. A desktop host can send the original empty start vector. In that case the
+server supplies the seed itself. Only participants receive the confirmation.
+
 Only the confirmed tag enables the shared bag. A client starts an empty, round-local bag with
 that seed and consumes the Tet4 CRT stream only when drawing a piece. The CRT step is
 `state = (state * 214013 + 2531011) mod 2^32`, with output `(state >> 16) & 0x7fff`.
@@ -332,11 +337,10 @@ Append IDs 0–6 in order when empty, then remove the entry at `output % remaini
 ten-piece queue, hold and effects still determine which drawn piece is played.
 
 An unmodified desktop participant does not offer this capability. With any legacy participant
-the server leaves the game on local piece generation. The original launcher starts Tet4.exe but
-has no queue or RNG interface into the running game. The desktop's playable bag is local
-(`Tet4.exe` 0x4e7840), and its start handler (0x4586b0) does not install a seed. A desktop
-adapter would need to reset that bag and change the draw path. Reusing the process seed alone
-cannot do it because other game code consumes the same C runtime RNG.
+the server leaves the game on local piece generation. The launcher adapter reads the start
+confirmation after deserialization (0x45871b), consumes it at the next local bag reset
+(0x57d020), and uses a separate CRT state for the bag index (0x4e792b). This leaves other
+consumers of the original C runtime RNG on the original stream.
 
 The shared seed determines the same base queue for all participants. A client that reads it can
 also predict the queue, so this is not server-side validation or limited preview enforcement.

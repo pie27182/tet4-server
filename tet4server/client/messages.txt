@@ -451,8 +451,8 @@ RoomOrderTypeShadowEndTetris 0x0FB0487A 3 relay
 RoomOrderTypeShadowTimeoverTetris 0x0711203A 3 relay
 Room_OrderTypeAbnormalEndTetris 0x035463CA 3 relay          # the host: the game does not count
     seat:u8
-Room_OrderTypeBasicDataTetris 0x083D754A 3 relay            # a player's state, for the seat to
-    seat:u8 u8 u8 u8 u8 to:u8 [u8] [u8] [u8] [u8] [u8] u8 u32 u8
+Room_OrderTypeBasicDataTetris 0x083D754A 3 relay            # a field, for the member in seat to
+    seat:u8 u8 u8 u8 u8 u8 [u8] [u8] [u8] [u8] [u8] u8 u32 to:u8
 Room_OrderTypeRoomInfoTetris 0x06EC6BAA 3 relay             # the room's state, for one who comes
     seat:u8 u8
 Room_OrderTypeChangeTeamTetris 0x02BDF0EA 3 relay

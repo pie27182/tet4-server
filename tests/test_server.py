@@ -827,6 +827,10 @@ class ShopTest(ServerTest):
         self.change(alice, points=50_000)
         for code in ("PD0TT20062D000", "PD0TT30077D000", "PI0TT90003U000"):
             self.assertEqual(await self.buy(alice, code), 0)
+        for kind, code in (("Emblem", "T30077"), ("Alias", "T20062")):
+            alice.lobby.say(f"Channel_RequestDelete{kind}ToS", code=code)
+            reply = await alice.lobby.hear(f"Channel_ResponseDelete{kind}ToC")
+            self.assertEqual((reply.code, reply.done), (code, 0))
         bob.lobby.say("Channel_OrderTypeGetDisplayMemberInfoTetrisToS", member="alice", kind=4)
         shown = await bob.lobby.hear("Channel_OrderTypeGetDisplayMemberInfoTetrisToC")
         grade, emblem = shown.emblems.items
@@ -844,6 +848,8 @@ class ShopTest(ServerTest):
         self.assertEqual((await alice.lobby.hear("Channel_ResponseDeleteEmblemToC")).done, 1)
         alice.lobby.say("Channel_RequestDeleteAliasToS", code="T30001")     # not hers
         self.assertEqual((await alice.lobby.hear("Channel_ResponseDeleteAliasToC")).done, 0)
+        alice.lobby.say("Channel_RequestDeleteAliasToS", code="T30077")
+        self.assertEqual((await alice.lobby.hear("Channel_ResponseDeleteAliasToC")).done, 1)
 
     async def test_another_nickname(self):
         alice, bob = await self.player("alice"), await self.player("bobby")

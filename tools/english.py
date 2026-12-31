@@ -12,7 +12,6 @@ import struct
 import sys
 from pathlib import Path
 
-import captions
 from client import ORIGINAL, machine_code
 
 TEXTS = Path(__file__).with_name("english")
@@ -159,13 +158,13 @@ class Program:
                     new += struct.pack("<H", len(text) // 2) + text
                 struct.pack_into("<2I", self.data, entry, self.add(new) - self.base, len(new))
 
-    def finish(self) -> bytes:
+    def finish(self, section: bytes = b".english", flags: int = 0xE0000060) -> bytes:
         if not self.added:
             return bytes(self.data)
         self.added += bytes(-len(self.added) % 0x1000)
         size, count = len(self.added), len(self.sections)
         struct.pack_into("<8s4I12xI", self.data, self.table + 40 * count,
-                         b".english", size, self.size, size, len(self.data), 0xE0000060)
+                         section, size, self.size, size, len(self.data), flags)
         struct.pack_into("<H", self.data, self.header + 6, count + 1)
         struct.pack_into("<I", self.data, self.header + 80, self.size + size)
         return bytes(self.data + self.added)
@@ -207,6 +206,8 @@ def break_lines_at_blanks(program: Program) -> None:
 
 def translate(game: Path) -> None:
     """All files of a copy of the game."""
+    import captions
+
     for pattern, texts in read("windows.txt").items():
         for file in game.glob(pattern.replace("[", "[[]")):
             file.write_bytes(translate_window(file.read_bytes(), texts))

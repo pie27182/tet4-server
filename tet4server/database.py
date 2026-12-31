@@ -81,17 +81,29 @@ class Database:
     def password(self, account: str) -> tuple[bytes | None, bytes | None]:
         return self._one("SELECT salt, hash FROM players WHERE account = ?", account)
 
-    def new_ticket(self, account: str) -> str:
+    def new_ticket(self, account: str, *, shared_piece_bag: bool = False) -> str:
         ticket = secrets.token_hex(16)
         self.db.execute("UPDATE players SET ticket = ?, expires = ? WHERE account = ?",
-                        (ticket, time.time() + TICKET_HOURS * 3600, account))
+                        ((":" if shared_piece_bag else "") + ticket,
+                         time.time() + TICKET_HOURS * 3600, account))
         return ticket
 
     def log_in(self, account: str, ticket: str) -> tuple[str | None, str | None]:
         """The gender, None if the ticket is not good, and the nickname, None before it is
         chosen."""
-        return self._one("SELECT gender, nickname FROM players WHERE account = ? AND ticket = ? "
-                         "AND expires > ?", account, ticket, time.time())
+        gender, nickname, _ = self.ticket_session(account, ticket)
+        return gender, nickname
+
+    def ticket_session(self, account: str, ticket: str) -> tuple[str | None, str | None, bool]:
+        """Read identity and any launcher capability from the same unexpired ticket."""
+        if ticket.startswith(":"):
+            return None, None, False
+        marked = ":" + ticket
+        gender, nickname, shared = self._one(
+            "SELECT gender, nickname, ticket = ? FROM players "
+            "WHERE account = ? AND ticket IN (?, ?) AND expires > ?",
+            marked, account, ticket, marked, time.time())
+        return gender, nickname, bool(shared)
 
     def account_of(self, nickname: str) -> str | None:
         return self._one("SELECT account FROM players WHERE nickname = ?", nickname)[0]

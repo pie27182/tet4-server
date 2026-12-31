@@ -17,7 +17,7 @@ from tet4server.rules.profile import Item, Record
 from tet4server.settings import (ACCOUNTS_PORT, DAILY_POINTS, DAILY_ROOMS, DIRECTORY_PORT,
                                  FAILED_LOGINS, LEAVE_LOSS, START_POINTS)
 
-from .support import SOCKETS, TIMEOUT, ServerTest, Socket
+from .support import SOCKETS, TIMEOUT, Player, ServerTest, Socket
 
 
 class FrontTest(ServerTest):
@@ -463,6 +463,27 @@ class SingleModeTest(ServerTest):
 
 @mock.patch.object(match, "SHORTEST_GAME", 0)
 class GameTest(ServerTest):
+    async def test_desktop_launcher_host_starts_shared_round_with_legacy_packet(self):
+        alice = Player(self, "alice", "alice")
+        login = await self.account(op="register", name="alice", password="test-pass-1",
+                                   launcher="tet4-bag-v1")
+        await alice.enter_lobby(login["ticket"])
+        bob, carol = [await self.player(name) for name in ("bobby", "carol")]
+        bob.room_capability = "tet4-bag-v1"
+        room = await alice.create_room(options="N000MNN", limit=3)
+        await bob.join_room(room)
+        await carol.join_room(room)
+        speed = "Room_OrderTypeSetSpeedLevelTetris"
+        carol.room.say(speed, seat=2, value=1, sequence=9, kind=8)
+        for _ in range(5):  # room entry settings plus four responses to watch mode
+            await carol.room.hear(speed)
+        with mock.patch.object(game, "randbits", return_value=0):
+            alice.room.say("Room_OrderTypeLetsGameStartTetris", map="노맵",
+                           players=["alice", "bobby", "carol", "", "", ""], teams=[0] * 6)
+            for each in (alice, bob, carol):
+                reply = await each.room.hear("Room_OrderTypeLetsGameStartOkTetris")
+                self.assertEqual(bytes(reply.cells), b"T4Q!" + bytes(4) if each != carol else b"")
+
     async def test_shared_piece_seed_is_once_per_round_and_requires_every_player(self):
         alice, bob = [await self.player(name) for name in ("alice", "bobby")]
         alice.room_capability = bob.room_capability = "tet4-bag-v1"

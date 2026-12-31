@@ -590,6 +590,25 @@ class GameTest(ServerTest):
         self.assertEqual([(each.wins, each.losses, each.rating) for each in records],
                          [(0, 1, 100 - LEAVE_LOSS), (1, 0, 110)])
 
+    async def test_players_may_join_a_room_while_a_game_is_going(self):
+        alice, bob = players = await self.in_room("alice", "bobby")
+        await self.start(players)
+        carol = await self.player("carol")
+        carol.lobby.say("Channel_GetRoomListToS")
+        listed = await carol.lobby.hear("Channel_GetRoomListToC")
+        self.assertEqual((listed.rooms[0].state, listed.rooms[0].playing), (4, 1))
+        await carol.join_room(1)
+        speed = "Room_OrderTypeSetSpeedLevelTetris"
+        first = await carol.room.hear(speed)
+        self.assertEqual((first.kind, first.seat, first.value), (7, 0, 0))
+        self.assertEqual([(await carol.room.hear("Room_AddMemberToC")).member
+                          for _ in range(3)], ["alice", "bobby", "carol"])
+        self.assertEqual((await alice.room.hear("Room_AddMemberToC")).member, "carol")
+        seen = [(each.kind, each.seat, each.value)
+                for each in [await carol.room.hear(speed) for _ in range(2)]]
+        self.assertEqual(seen, [(6, 0, 0), (4, 4, 1)])
+        self.assertEqual((await carol.lobby.hear("Channel_RoomInfoToC")).info.playing, 1)
+
     async def test_a_short_game_is_void(self):
         with mock.patch.object(match, "SHORTEST_GAME", 999):
             alice, bob = players = await self.in_room("alice", "bobby")

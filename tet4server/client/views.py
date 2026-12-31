@@ -142,7 +142,7 @@ def room(room: Room) -> dict:
         room=room.number, title=room.title, limit=room.limit, private=bool(room.password),
         options=f"{room.options}{room.map:03}{SPEED}",
         creator=room.creator.name, host=room.host.name,
-        state=EMPTY if not room.players else PLAYING if room.match or room.full else WAITING,
+        state=EMPTY if not room.players else PLAYING if room.full else WAITING,
         playing=bool(room.match), k200e="G",
         players=[dict(member=player.name, seat=player.seat) for player in room.players])
 

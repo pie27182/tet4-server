@@ -243,7 +243,7 @@ speaks of an unknown error, and stays open without a server.
 ## 8. Rooms
 
 A room has a number, 1 to 100, and `options`, a text of seven letters explained in `messages.txt`.
-Its state is 0 for no room, 4 waiting, 5 playing or full.
+Its state is 0 for no room, 4 open (waiting or playing with a free seat), 5 full.
 
 ```
 Channel_AutoEnterRoomToS            the button; any number

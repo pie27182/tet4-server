@@ -266,7 +266,7 @@ def refusal(player: Client, room: Room | None, password: str) -> str | None:
         return ""                           # the client has words of its own for that
     if room.password not in ("", password):
         return WRONG_PASSWORD
-    return NO_PLACE if room.full or room.match else None
+    return NO_PLACE if room.full else None
 
 
 @on("Channel_GameJoinRoomToS")

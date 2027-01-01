@@ -281,6 +281,7 @@ on the channel socket, from the same address.
 watches. All of it goes by `Room_OrderTypeSetSpeedLevelTetris`, whose kinds are in `messages.txt`.
 Kind 0 is the original's speed level, for everyone. Kind 8, the button, is for the server alone: the
 other clients would take it for a speed. It comes again every three seconds until acknowledged.
+The big field that the watcher sees comes another way (section 12).
 
 ## 9. Games
 
@@ -439,6 +440,36 @@ begins at the 2nd.
 The client asks this program for nothing else. So it cannot block a player, nor set who may whisper
 (`/r`, `/f`, `/a`), and the buttons below the list of friends stay off; and it learns of no failure,
 which therefore comes as a whisper from `[Friends]`.
+
+**The fields of a game that the player sits out.** They go through files in the client's folder, too, as
+the fans' build has it (0x00666000, 0x0066E527; `tools/watch.py`). Numbers are u32 if nothing else is
+said, a field has 10 × 20 cells from the top left one, and a piece 4 × 4. A cell is the number of a tile,
+up to 66, 0 for none.
+
+`observer-own.runtime.bin`, 372 bytes, the client writes every 32 ms while its player plays:
+"HOC2", its process, a number that grows, the seat, the field, the falling piece, its x
+and y (i32), the six next pieces, the one on hold, u8 items[12], u8 how many, u8 (not known), 2 bytes 0, and
+the number again. If the two differ the file is not whole.
+
+`observer-frame.runtime.bin`, 3328 bytes, the client reads as often, if it sits the game out: "HOV2", the
+process that it is for, a number that is another one for each game, not 0, how many players, and then
+
+| at | for each of six players | |
+| --- | --- | --- |
+| 16 + 360 *i* | char name[32], as it stands above the field; u8 seat, u8 out, u8 place or 0, u8 0, the field, the six next pieces, the one on hold, u8 items[12], each one more than in the other file | the field has the falling piece in it, with 128 more where it would land, and tile 47 all over once the player is out |
+| 2176 + 192 *i* | char name[32], title[64], 내공[64]; grade, team, the falling piece, its x and y | |
+
+The keys 1 to 6 choose whose field is the big one; the choice goes into `observer-selection.runtime.bin`
+(0x00666000). While there is such a file the client shows no other fields, so the launcher writes it only
+when it has those of all who play; two seconds after the last one they disappear. The client tells its
+process as the sender of its messages, in `wParam`.
+
+The launcher of a player sends the field, the server passes it on to the launchers of those who sit
+that game out, and answers when there is nobody. A player without a launcher that does this, such as one on
+the web, leaves the others with the small fields that the clients make by themselves.
+
+The fans' build reads two more files that this launcher does not write: `observer-list.runtime.bin`
+("HOBS") and `observer-departure.runtime.bin` ("HOD1") name people who watch on the fans' web site.
 
 **Guilds** (길드). To the client a guild is a text of 2 to 20 bytes that a player's data have, its own
 from when it enters the channel (0x6011C440). The tab 길드 lists who has the same one, and has a chat

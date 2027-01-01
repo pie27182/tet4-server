@@ -11,8 +11,9 @@ tet4server/
   settings.py       every number that this server decides for itself
   accounts.py       the account service, for the launcher
   web.py            the door for browsers: the files of the browser client, and WebSockets
-  friends.py        friends, whispers and guilds, also for the launcher
-  database.py       one SQLite file: a row for each player, who is where, who are friends
+  friends.py        friends, whispers, guilds and watched fields, also for the launcher
+  database.py       one SQLite file: a row for each player, who is where, who are friends,
+                    which games have watchers
   upgrade.py        takes over the database of version 0.1.6 or older
   rules/
     lobby.py        Player, Room, Lobby
@@ -33,6 +34,7 @@ tet4server/
 tools/
   client.py         the launcher
   friends.py        and its part in friends and whispers; mailbox.asm is a small program for Wine
+  watch.py          the fields that a player sees who sits a game out
   pages.py          the web pages that the game opens: a guild's, and the refill of the shop
   english.py        makes an English copy of the game, with the texts in english/
   captions.py       and its pictures

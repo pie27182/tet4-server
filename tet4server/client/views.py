@@ -5,7 +5,7 @@ from functools import cache
 from ..rules.goods import (EMBLEM, GRADE_EMBLEM, NAMES, NEXT, PLUS_HOST, PRODUCTS, SUPER_HOST,
                            TITLE, UNLIMITED_HOLD)
 from ..rules.lobby import ROOMS, Lobby, Player, Room
-from ..rules.match import Figures, Match
+from ..rules.match import Figures, Match, Mode
 from ..rules.missions import MISSION_OF, MISSIONS
 from ..rules.profile import Payment, Profile, Record
 from ..rules.rating import GRADES
@@ -206,6 +206,29 @@ def board(match: Match) -> Message:
             attack_speed=figures.attack_speed, max_combo=figures.max_combo, time=figures.time,
             percent=figures.percent, skips=figures.skips))
     return pack("Room_OrderTypeLetsGameEndTetrisToC", reports=rows)
+
+
+def game(room: Room) -> dict | None:
+    """What the launchers of those who sit the room's game out show of it (friends.py)."""
+    match = room.match
+    viewers = [player.account for player in room.players if match and player not in match.teams]
+    if not viewers:
+        return None
+
+    def shown(player: Player) -> dict:
+        own, result = player.profile, match.results.get(player)
+        rating = f"{own.record.rating:,}"
+        if result:
+            rating += f" ({result.after.rating - result.before.rating:+})"
+        return dict(seat=player.seat, name=player.name, team=match.teams[player], rating=rating,
+                    grade=own.record.grade, title=NAMES.get(own.title, ""), out=player in match.out,
+                    place=result.place if result else 0)
+
+    return dict(
+        viewers=viewers,
+        playing={player.account: player.seat for player in match.teams if player not in match.out},
+        shown=dict(game=int(match.started * 1000) % 0x7FFFFFFF + 1,
+                   items=match.mode is Mode.ITEMS, players=[shown(each) for each in match.teams]))
 
 
 # ---- The shop

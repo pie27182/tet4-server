@@ -138,7 +138,7 @@ def banish(player: Client, request) -> None:
 @on("Room_AlterRoomToS")
 def alter_room(player: Client, request) -> None:
     room = player.room
-    if player is not room.host or not request.options:      # Single Mode sends an empty one
+    if player is not room.host or request.options[:1] not in MODES:     # "" in Single Mode
         return
     room.title, room.password = request.title, request.password
     room.options = request.options[:7]      # without what views.room adds to them

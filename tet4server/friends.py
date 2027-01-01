@@ -6,6 +6,8 @@ lines of JSON both ways.
     {"op": "remove", "name": "bob"}                     a friend, or a request
     {"op": "whisper", "name": "bob", "text": "hi"}
     {"op": "guild", "name": "Night Owls"}               be in it from the next login on; "": none
+    {"op": "field", "field": "SE9D..."}                 the player's field (tools/watch.py); without
+                                                        one: this launcher can show those of others
 
     {"event": "friend", "id": 7, "name": "bob", "gender": "M", "rating": 1200,
      "channel": 1, "room": 3, "options": "Y000MNN"}     no channel: offline; no room: in the lobby
@@ -14,6 +16,10 @@ lines of JSON both ways.
     {"event": "asked", "name": "bob"}                   the request is on its way
     {"event": "whisper", "name": "bob", "text": "hi"}
     {"event": "error", "name": "bob", "text": "..."}    what is wrong with the last line
+    {"event": "unwatched"}                              nobody wants the field now
+    {"event": "game", "game": 5, "items": true, "players": [{"seat": 0, "name": "bob", ...}]}
+                                                        what the player watches (client/views.py)
+    {"event": "field", "seat": 0, "field": "SE9D..."}   and a field in it
 
 All launchers connect to the first channel's process, whichever channel their players are in.
 """
@@ -34,6 +40,8 @@ class Line:
     def __init__(self, writer: asyncio.StreamWriter):
         self.writer = writer
         self.known: dict[int, dict] = {}        # what it was told of friends and requests, by id
+        self.shows_fields = False
+        self.game: dict | None = None           # the last that it was told of
 
     def send(self, **event) -> None:
         self.writer.write(json.dumps(event).encode() + b"\n")
@@ -49,18 +57,25 @@ class Friends:
     async def serve(self, account: str, reader: asyncio.StreamReader, writer) -> None:
         line = self.lines[account] = Line(writer)
         try:
+            request = {}
             while True:
                 self.lines.setdefault(account, line)    # after a second login was refused
-                self.show(account)
+                if request.get("op") != "field":        # these come fast, and change no friends
+                    self.show(account)
                 try:
                     request = await asyncio.wait_for(reader.readline(), ROLL_CALL)
                 except asyncio.TimeoutError:
                     writer.write(b"\n")         # or a router between the two forgets them
+                    request = {}
                     continue
                 if not request:
                     break
                 request = json.loads(request)
-                if error := self.answer(account, **request):
+                if request.get("op") == "field":
+                    line.shows_fields = True
+                    if not self.pass_on(account, request.get("field")):
+                        line.send(event="unwatched")
+                elif error := self.answer(account, **request):
                     line.send(event="error", name=request["name"], text=error)
         except (ValueError, TypeError) as error:
             log.info("%s: %s", account, error)
@@ -79,6 +94,20 @@ class Friends:
                 if row != line.known.get(id):
                     line.send(**row)
             line.known = now
+
+    def pass_on(self, account: str, field: str | None) -> bool:
+        """A player's field, to those who sit its game out; False if there are none."""
+        game = self.database.game(account) if field else None
+        if not game or account not in game["playing"]:
+            return False
+        viewers = [self.lines[viewer] for viewer in game["viewers"]
+                   if viewer in self.lines and self.lines[viewer].shows_fields]
+        for line in viewers:
+            if line.game != game["shown"]:
+                line.game = game["shown"]
+                line.send(event="game", **line.game)
+            line.send(event="field", seat=game["playing"][account], field=field)
+        return bool(viewers)
 
     def answer(self, account: str, op: str, name: str, text: str = "") -> str | None:
         """Do what a line says; what is wrong with it, if anything."""

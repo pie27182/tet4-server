@@ -13,10 +13,12 @@ from tet4server.client.connection import read_frame
 from tet4server.client.players import FAILED
 from tet4server.rules import match
 from tet4server.rules.goods import GRADE_EMBLEM
+from tet4server.rules.lobby import Room
 from tet4server.rules.profile import Item, Record
 from tet4server.settings import (ACCOUNTS_PORT, DAILY_POINTS, DAILY_ROOMS, DIRECTORY_PORT,
                                  FAILED_LOGINS, LEAVE_LOSS, START_POINTS)
 
+from . import support
 from .support import SOCKETS, TIMEOUT, Player, ServerTest, Socket
 
 
@@ -435,6 +437,18 @@ class RoomTest(ServerTest):
 
 
 class SingleModeTest(ServerTest):
+    async def test_only_its_client_waits_for_the_share(self):
+        """Any other one may crash while it does."""
+        alice, bob = await self.player("alice"), await self.player("bobby")
+        with mock.patch.object(game, "SHARE_DELAY", 60):
+            await alice.create_room()
+            await bob.join_room(1)
+            bob.room.say("Room_ExitRoomToS")
+            await bob.room.hear("Room_DeleteMemberToC")
+            self.lobby.players["bobby"].admitted = Room(0, self.lobby.players["bobby"], "", "", "", 1)
+            with self.assertRaises(asyncio.TimeoutError), mock.patch.object(support, "TIMEOUT", 0.3):
+                await Socket.connect(self, SOCKETS[1])
+
     async def test_a_game(self):
         alice, bob = await self.player("alice"), await self.player("bobby")
         alice.lobby.say("Room_OrderTypeAutoEnterSingleModeRoomTetrisToS", member="alice",
@@ -701,12 +715,19 @@ class GameTest(ServerTest):
         for _ in range(2):
             alice.room.say("Room_OrderTypePolyMinoPutTetris")
             await carol.room.hear("Room_OrderTypePolyMinoPutTetris")
+        game = self.lobby.database.game("carol")
+        self.assertEqual((game["viewers"], game["playing"]), (["carol"], {"alice": 0, "bobby": 1}))
+        self.assertEqual([player["name"] for player in game["shown"]["players"]], ["alice", "bobby"])
         self.assertEqual(await news(alice, 1), [(3, 0, 2)])
         carol.room.say(name, seat=2, value=0, sequence=10, kind=8)
         self.assertEqual(await news(alice, 2), [(6, 0, 0), (4, 4, 1)])      # she waits
         await bob.die()
+        await bob.room.hear("Room_OrderTypeMiniGameReportTetrisToC")
+        game = self.lobby.database.game("carol")
+        self.assertEqual((game["playing"], game["shown"]["players"][1]["out"]), ({"alice": 0}, True))
         await alice.die()
         rows = (await carol.room.hear("Room_OrderTypeLetsGameEndTetrisToC")).reports
+        self.assertIsNone(self.lobby.database.game("carol"))
         self.assertEqual([row.member for row in rows], ["alice", "bobby"])
         self.assertEqual(await news(alice, 2), [(6, 0, 0), (4, 0, 0)])
 

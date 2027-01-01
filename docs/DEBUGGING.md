@@ -52,5 +52,10 @@ set `WINEDEBUG`, for example to `+timestamp,+seh,+winsock`.
 - When it loses the connection, it speaks of an unknown error (알수 없는 오류) and stays open without a
   server. It wants to renew a cookie of Hangame's site, which it never had: `k301e` of the start string.
 - From the second room of a session on it may crash as it enters one: `C:\hangamelog.txt` then says
-  0x0066E54F. This is the part of the fans' build that shows the fields of others. It still uses the
-  room before, which is gone. No server can prevent it.
+  0x0066E54F. This is the part of the fans' build that shows the fields of others. Thirty times a
+  second it reads the player's place in the room before (0x0064EBDC), which the client has freed by
+  then if the new room has another kind of field: one for a race, for survival or for the others. It
+  ends with the new room's own (0x0057AA29). So the server can only make that time short: it answers
+  the shares of a game socket at once, except for Single Mode.
+- If a player who is out practises (혼자연습) when the game ends, the sign 연습중 stays in place of the
+  mode's, in the next game too. Only the end of a practice takes it away (0x00583140).

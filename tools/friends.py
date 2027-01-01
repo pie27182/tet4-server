@@ -15,19 +15,24 @@ import subprocess
 import tempfile
 import threading
 import time
+from base64 import b64decode, b64encode
 from pathlib import Path
 from typing import AsyncIterator, Callable
 
+import watch
 from client import ACCOUNTS_PORT, WINDOWS, WINE, machine_code
 from pages import web_pages
 
 MARK = b"HSM1"
-RECORD = struct.Struct("<I16s64s513s")      # from the game: what, session, name, text
+RECORD = struct.Struct("<II16s64s513s")     # from the game: its process, what, session, name, text
 SEEN = 0x63                                 # it has read the file whose number "text" begins with
 REQUESTS = {1: "add", 2: "remove", 4: "whisper", 5: "add", 6: "remove"}
 ANSWERS = 5, 6                              # to a player who asks to be friends
 AGAIN = 15                                  # seconds until a request may come once more: its
                                             # window is still open before
+FIELD_PAUSE = 0.065                         # seconds between two looks at the player's field
+UNWATCHED_PAUSE = 2                         # and while nobody watches it
+STALE = 2                                   # until a game that is watched counts as over
 
 
 async def attend(game: Path, start: Callable[[str], subprocess.Popen], *login) -> None:
@@ -38,8 +43,8 @@ async def attend(game: Path, start: Callable[[str], subprocess.Popen], *login) -
         with contextlib.suppress(OSError, EOFError, asyncio.TimeoutError):  # it can do without
             number = await asyncio.wait_for(anext(mailbox), 60)
             await asyncio.wait_for(messenger.show_window(number), 60)
-            tasks = [asyncio.create_task(work) for work in (messenger.hear_game(mailbox),
-                                                            messenger.hear_server(*login))]
+            tasks = [asyncio.create_task(work) for work in (
+                messenger.hear_game(mailbox), messenger.hear_server(*login), messenger.watch())]
         async with web_pages(game, lambda name: messenger.tell_server(
                 op="guild", name=name)) as addresses:
             process = start(addresses)
@@ -51,10 +56,12 @@ async def attend(game: Path, start: Callable[[str], subprocess.Popen], *login) -
         await asyncio.gather(*tasks, return_exceptions=True)
         for file in list(messenger.held):
             messenger.give_up(file)
+        watch.hide(game, messenger.process)
 
 
 class Messenger:
     def __init__(self, game: Path):
+        self.folder, self.process = game, 0             # the game's, by its own count
         self.window, self.news = game / "social.runtime.bin", game / "social.response.bin"
         self.session = secrets.token_bytes(16)
         self.held: set[Path] = set()                    # those of the two that are its own now
@@ -62,6 +69,10 @@ class Messenger:
         self.count, self.seen = 0, asyncio.Event()      # of what the game was told
         self.asking: dict[str, int] = {}                # who asks, and how often before
         self.asked: dict[str, tuple[int, float]] = {}   # the same of all who did, and when last
+        self.unwatched = 0.0                            # until then nobody wants the field
+        self.game: dict = {}                            # the one that the player sits out,
+        self.fields: dict[int, bytes] = {}              # the fields in it, by seat,
+        self.heard = 0.0                                # and when the last one came
 
     async def put(self, file: Path, content: bytes) -> None:
         """Wait until no other launcher has the file there. One that is old was left behind."""
@@ -87,9 +98,10 @@ class Messenger:
 
     async def hear_game(self, mailbox: AsyncIterator[bytes]) -> None:
         async for record in mailbox:
-            what, session, name, text = RECORD.unpack(record)
+            process, what, session, name, text = RECORD.unpack(record)
             if session != self.session:
                 continue
+            self.process = process
             if what == SEEN and text[:4] == struct.pack("<I", self.count):
                 self.seen.set()
             elif what in REQUESTS:
@@ -109,17 +121,55 @@ class Messenger:
                     server, ACCOUNTS_PORT, ssl=ssl.create_default_context() if secure else None)
                 with contextlib.closing(self.server):
                     self.tell_server(op="friends", name=name, ticket=ticket)
+                    self.tell_server(op="field")            # this launcher can show them
                     while line := await asyncio.wait_for(reader.readline(), 30):
                         event = json.loads(line.strip() or "{}")
                         if event.get("ok") is False:
                             return
-                        if "event" in event:
+                        if "name" not in event:
+                            self.hear_of_game(**event)
+                        elif "event" in event:
                             await self.pass_on(**event)
             await asyncio.sleep(5)
 
     def tell_server(self, **line) -> None:
         if self.server:
             self.server.write(json.dumps(line).encode() + b"\n")
+
+    def hear_of_game(self, event: str = "", **about) -> None:
+        match event:
+            case "unwatched":
+                self.unwatched = time.monotonic() + UNWATCHED_PAUSE
+            case "game":
+                if about["game"] != self.game.get("game"):
+                    self.fields = {}
+                self.game = about
+            case "field":
+                self.fields[about["seat"]] = b64decode(about["field"])
+                self.heard = time.monotonic()
+
+    async def watch(self) -> None:
+        """Tell the server the player's field as long as somebody watches it, and show the player
+        the others' in a game that it sits out."""
+        told = shown = None
+        while True:
+            await asyncio.sleep(FIELD_PAUSE)
+            now = time.monotonic()
+            if now >= self.unwatched and self.server and not (
+                    self.server.transport.get_write_buffer_size()):
+                field = watch.own_field(self.folder, self.process)
+                if field and field != told:
+                    self.tell_server(op="field", field=b64encode(field).decode())
+                    told = field
+            # Once the game shows any of them it hides the small fields that it has by itself: so
+            # all must be there, and they are not if somebody plays without such a launcher.
+            if (now < self.heard + STALE and all(player["out"] or player["seat"] in self.fields
+                                                 for player in self.game["players"])):
+                watch.show(self.folder, self.process, self.game, self.fields)
+                shown = True
+            elif shown:
+                watch.hide(self.folder, self.process)
+                shown = False
 
     async def pass_on(self, event: str, name: str, **about) -> None:
         """What the server says. The game ignores a request that it knows, though the player
@@ -208,7 +258,8 @@ def receive(put: Callable) -> None:
     def take(window, message, sender, data) -> int:
         if message != 0x4A:                 # WM_COPYDATA
             return 0
-        put(ctypes.string_at(data.contents.data, data.contents.size))
+        put(struct.pack("<I", sender)       # the game puts its process where a window belongs
+            + ctypes.string_at(data.contents.data, data.contents.size))
         return 1
 
     user32 = ctypes.windll.user32

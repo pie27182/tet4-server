@@ -26,6 +26,10 @@ CREATE INDEX IF NOT EXISTS ultra ON players (ultra);
 CREATE TABLE IF NOT EXISTS places (                     -- of the players who are online
     account TEXT PRIMARY KEY, channel INTEGER NOT NULL,
     room INTEGER, options TEXT);                        -- NULL: in the lobby; room 0: Single Mode
+CREATE TABLE IF NOT EXISTS games (                      -- with players who sit them out
+    channel INTEGER NOT NULL, room INTEGER NOT NULL,
+    game TEXT NOT NULL,                                 -- client/views.py, as JSON
+    PRIMARY KEY (channel, room)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS friends (                    -- who has asked whom, or agreed: friends
     friend TEXT NOT NULL, account TEXT NOT NULL,        -- stand here both ways
     PRIMARY KEY (friend, account)) WITHOUT ROWID;
@@ -147,10 +151,27 @@ class Database:
     def clear(self, channel: int) -> None:
         """Nobody is there: the channel starts or stops."""
         self.db.execute("DELETE FROM places WHERE channel = ?", (channel,))
+        self.db.execute("DELETE FROM games WHERE channel = ?", (channel,))
 
     def counts(self) -> dict[int, int]:
         """The players in each channel that has any."""
         return dict(self.db.execute("SELECT channel, count(*) FROM places GROUP BY channel"))
+
+    # ---- games that somebody watches
+
+    def show_game(self, channel: int, room: int, game: dict | None) -> None:
+        """What those who sit it out see of it; None: nobody does, or it is over."""
+        if game:
+            self.db.execute("INSERT OR REPLACE INTO games VALUES (?, ?, ?)",
+                            (channel, room, json.dumps(game)))
+        else:
+            self.db.execute("DELETE FROM games WHERE channel = ? AND room = ?", (channel, room))
+
+    def game(self, account: str) -> dict | None:
+        """The one in the player's room."""
+        text, = self._one("SELECT game FROM places JOIN games USING (channel, room) "
+                          "WHERE account = ?", account)
+        return text and json.loads(text)
 
     # ---- friends
 

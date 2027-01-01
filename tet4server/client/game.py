@@ -22,7 +22,8 @@ MOST = 4_000_000                        # of a player's figures; more does not f
 SHARED_BAG = "tet4-bag-v1"
 BAG_OFFER, BAG_SEED = b"T4Q?", b"T4Q!"
 SHARE_DELAY = 0.2       # Single Mode's client connects twice, and must give the first connection
-                        # up before that has its share
+                        # up before that has its share. No other room may take longer than it has
+                        # to: until it is open this client uses the one before, which is gone
 
 # Kinds of SetSpeedLevel, the message that serves the watch mode (관전 모드) as well.
 (YOU_WATCH, SEND_BOARD, WAITING_SEATS, START_AGAIN, WATCHING_SEATS, NEW_ROOM, WATCH_BUTTON,
@@ -34,7 +35,9 @@ on = Handlers()
 
 async def serve(lobby: ClientLobby, reader, writer) -> None:
     client = Connection(reader, writer)
-    await client.exchange_shares(SHARE_DELAY)
+    alone = any(player.admitted and not player.admitted.number
+                and player.channel.address == client.address for player in lobby.players.values())
+    await client.exchange_shares(SHARE_DELAY if alone else 0)
     player = await enter(client, lobby)
     if player is None:
         return
@@ -80,6 +83,7 @@ async def enter(client: Connection, lobby: ClientLobby) -> Client | None:
     tell_room(room, views.seated(player), but=player)
     if room.match or any(other.watching for other in room.players):
         show_watchers(room)
+    show_game(room)
     if match := room.match:
         for other in room.players:
             if other in match.teams and other not in match.out and not other.unseen:
@@ -105,6 +109,7 @@ def leave(player: Client) -> None:
             settle(room)
         elif player in match.results:
             show_result(player)
+    show_game(room)
     if room.players:
         lobby.show(room)
     else:
@@ -133,7 +138,7 @@ def banish(player: Client, request) -> None:
 @on("Room_AlterRoomToS")
 def alter_room(player: Client, request) -> None:
     room = player.room
-    if player is not room.host or not request.options:      # Single Mode sends an empty one
+    if player is not room.host or request.options[:1] not in MODES:     # "" in Single Mode
         return
     room.title, room.password = request.title, request.password
     room.options = request.options[:7]      # without what views.room adds to them
@@ -207,6 +212,11 @@ def show_watchers(room: Room) -> None:
         each for each in room.players if each not in playing and not each.watching)))
 
 
+def show_game(room: Room) -> None:
+    """To the launchers of those who sit it out."""
+    room.host.lobby.database.show_game(room.host.lobby.number, room.number, views.game(room))
+
+
 # ---- Games
 
 @on("Room_StartNewGameToS")
@@ -259,6 +269,7 @@ def start_game(player: Client, request) -> None:
         tell_room(room, message)
     tell_room(room, *views.items(teams))
     player.lobby.show(room)
+    show_game(room)
 
 
 def game_cells(host, request, players):
@@ -310,6 +321,7 @@ def out(player: Client, request) -> None:
         min(max(0, getattr(request, field.name)), MOST) for field in fields(Figures)[1:]))
     if room.match and room.match.drop(player, figures):
         settle(room)
+        show_game(room)
         if not room.match:
             player.lobby.show(room)
 

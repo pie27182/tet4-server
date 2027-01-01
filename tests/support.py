@@ -7,13 +7,13 @@ import sys
 import unittest
 from unittest import mock
 
-from tet4server import database, server
+from tet4server import database, server, web
 from tet4server.client import game
 from tet4server.client.cipher import SHARE, streams
 from tet4server.client.codec import MESSAGES, Message, pack
 from tet4server.client.connection import EMPTY_SLOT, Connection
 from tet4server.client.players import ports
-from tet4server.settings import ACCOUNTS_PORT
+from tet4server.settings import ACCOUNTS_PORT, WEB_PORT
 
 TIMEOUT = 5
 SOCKETS = ports(1)
@@ -33,11 +33,11 @@ class PlayersTest(unittest.IsolatedAsyncioTestCase):
         return reply
 
     async def player(self, account: str, nickname: str = "", gender: str = "M",
-                     channel: int = 1) -> "Player":
+                     channel: int = 1, browser: bool = False) -> "Player":
         """A new player in the lobby."""
         reply = await self.account(op="register", name=account, password="test-pass-1",
                                    gender=gender)
-        player = Player(self, account, nickname or account)
+        player = Player(self, account, nickname or account, Browser if browser else Socket)
         await player.enter_lobby(reply["ticket"], channel)
         return player
 
@@ -51,12 +51,14 @@ class PlayersTest(unittest.IsolatedAsyncioTestCase):
 
 
 class ServerTest(PlayersTest):
+    options: list[str] = []
+
     async def asyncSetUp(self):
         for patch in (mock.patch.object(database, "SCRYPT", dict(n=2, r=1, p=1)),
                       mock.patch.object(game, "SHARE_DELAY", 0)):       # no need to be slow
             patch.start()
             self.addCleanup(patch.stop)
-        listening = server.listening(1, server.parse(["--host", self.host]))
+        listening = server.listening(1, server.parse(["--host", self.host, *self.options]))
         self.lobby = await listening.__aenter__()
         self.addAsyncCleanup(listening.__aexit__, None, None, None)
 
@@ -69,12 +71,13 @@ class ServerTest(PlayersTest):
 class Player:
     room_capability = ""
 
-    def __init__(self, test: PlayersTest, account: str, name: str):
+    def __init__(self, test: PlayersTest, account: str, name: str, socket: type | None = None):
         self.test, self.account, self.name = test, account, name
+        self.connect = (socket or Socket).connect
 
     async def enter_lobby(self, ticket: str, channel: int = 1) -> None:
         lobby_port, self.game_port = ports(channel)
-        self.lobby = lobby = await Socket.connect(self.test, lobby_port)
+        self.lobby = lobby = await self.connect(self.test, lobby_port)
         lobby.say("AuthToS", key=dict(member=self.account, game_id="TET4"), ticket=ticket,
                   method="TicketAuthByMemberId")
         self.test.assertEqual((await lobby.hear("AuthToC")).login_result, 0)
@@ -103,7 +106,7 @@ class Player:
     async def enter_room(self, entrance) -> None:
         self.test.assertEqual((entrance.result, entrance.game_host, entrance.game_port),
                               ("", self.test.host, self.game_port))
-        self.room = await Socket.connect(self.test, self.game_port)
+        self.room = await self.connect(self.test, self.game_port)
         self.room.say("Room_EnterRoomToS", room=entrance.room, member=self.name, role="v4e",
                       k52e=self.room_capability)
         self.test.assertEqual((await self.room.hear("Room_EnterRoomToC")).result, "")
@@ -149,6 +152,32 @@ class Socket(Connection):
         while await asyncio.wait_for(self.receive(), TIMEOUT):
             pass
         return True
+
+
+class Browser(Socket):
+    """The same in a browser: through a WebSocket, and not encrypted."""
+
+    @classmethod
+    async def connect(cls, test: PlayersTest, port: int) -> "Browser":
+        reader, writer = await web_socket(test, port)
+        socket = cls(reader, writer)
+        socket.writer.write(bytes(SHARE))
+        socket.heard = []
+        return socket
+
+
+async def web_socket(test: PlayersTest, port: int, *headers: str) -> tuple:
+    """A WebSocket to a service: a reader and a writer of what is in its frames."""
+    reader, writer = await asyncio.open_connection(test.host, WEB_PORT)
+    test.addCleanup(writer.close)
+    writer.write("\r\n".join([f"GET /{port} HTTP/1.1", "Upgrade: websocket", *headers,
+                              "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==", "", ""]).encode())
+    head = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), TIMEOUT)
+    test.assertIn(b"s3pPLMBiTxaQ9kYGzzhZRbK+xOo=", head)        # as in RFC 6455
+    stream = asyncio.StreamReader()
+    unpacking = asyncio.create_task(web.unpack(reader, stream))
+    test.addCleanup(unpacking.cancel)
+    return stream, web.Frames(writer)
 
 
 def batch(message: Message) -> list[Message]:

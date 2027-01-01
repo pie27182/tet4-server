@@ -38,6 +38,11 @@ class CodecTest(unittest.TestCase):
                 body = pack(name).body
                 self.assertEqual(layout.unpack(body, 4), (layout.zero(), len(body)))
 
+    def test_basic_data_names_its_destination_and_combo_as_the_web_client_reads_them(self):
+        fields = list(LAYOUTS["Room_OrderTypeBasicDataTetris"].fields)
+        self.assertEqual(fields[5], "_5")
+        self.assertEqual(fields[-1], "to")
+
     def test_text_that_is_not_text(self):
         name = b"\xff\x80abc".decode("cp949", "surrogateescape")
         self.assertEqual(pack("Room_ReqBanishMemberToS", member=name).fields().member, name)

@@ -181,6 +181,25 @@ class FriendsTest(ServerTest):
         reply = await self.account(op="friends", name="alice", ticket="A" * 32)
         self.assertEqual(reply, dict(ok=False, error="log in again"))
 
+    async def test_a_school(self):
+        alice, bob = await self.player("alice"), await self.player("bobby")
+        say, hear = await self.line(alice)
+        say(op="school", name="서울고등학교", rank=7)
+        say(op="add", name="nobody")
+        self.assertEqual((await hear())["text"], "is not a player")
+        say(op="school", name="Seoul High", rank=-1)
+        self.assertEqual((await hear())["text"], "rank: 0 to 4294967295")
+        alice.lobby.close()
+        await alice.enter_lobby(self.lobby.database.new_ticket(alice.account))
+        alice.lobby.say("Channel_OrderTypeGetDisplayMemberInfoTetrisToS", member="alice", kind=4)
+        own = await alice.lobby.hear("Channel_OrderTypeGetDisplayMemberInfoTetrisToC")
+        self.assertEqual((own.profile.school.name, own.profile.school.rank),
+                         ("서울고등학교", 7))
+        bob.lobby.say("Channel_OrderTypeGetDisplayMemberInfoTetrisToS", member="alice", kind=4)
+        shown = await bob.lobby.hear("Channel_OrderTypeGetDisplayMemberInfoTetrisToC")
+        self.assertEqual((shown.profile.school.name, shown.profile.school.rank),
+                         ("서울고등학교", 7))
+
     async def test_a_guild(self):
         players = alice, bob, carol = [await self.player(name) for name in (
             "alice", "bobby", "carol")]
@@ -338,7 +357,7 @@ class RoomTest(ServerTest):
         alice = await self.player("alice")
         reader, writer = await asyncio.open_connection(self.host, SOCKETS[1])
         body = b"XLBP" + pack("Room_EnterRoomToS", room=1, member="alice").body
-        writer.write(U32.pack(len(body)) + body + bytes(48))
+        writer.write(U32.pack(len(body)) + body + b"\1" * 48)
         self.assertEqual(len(await asyncio.wait_for(reader.readexactly(48), TIMEOUT)), 48)
         writer.close()
         self.assertEqual(alice.name, "alice")
@@ -464,7 +483,7 @@ class SingleModeTest(ServerTest):
         listed = await bob.lobby.hear("Channel_GetRoomListToC")
         self.assertEqual(listed.rooms, [])                                  # nobody's business
 
-        self.change(alice, items={"T10004": Item(end=9e9)})
+        self.change(alice, items={"T10004": Item(end=9e9)}, school="서울고등학교", school_rank=7)
         alice.room.say("Room_AlterRoomToS")
         alice.room.say("Room_StartNewGameToS", k59e="v6e")
         items, = (await alice.room.hear("Room_OrderTypeStartNewGameTetrisToC")).items
@@ -474,10 +493,12 @@ class SingleModeTest(ServerTest):
                                            (7000, 1, (7000, 3, [7000, 9000, 0, 0, 0]))):
             alice.room.say("Room_OrderTypeSingleModeGameReportTetrisToS", member="alice", mode=1,
                            value=value, completed=completed)
-            records = (await alice.room.hear(
-                "Room_OrderTypeSingleModeGameReportTetrisToC")).records
+            reply = await alice.room.hear("Room_OrderTypeSingleModeGameReportTetrisToC")
+            records = reply.records
             self.assertEqual((records.result, records.plays, records.values), expected)
             self.assertEqual((records.mode, records.rank, records.ranked), (1, 1, 1))
+            self.assertEqual((reply.day.school.name, reply.day.school.rank),
+                             ("서울고등학교", 7))
         self.assertRegex(records.dates[0], r"^\d{4}\.\d\d\.\d\d$")
         alice.room.say("Room_ExitRoomToS")
         await alice.room.hear("Room_DeleteMemberToC")
@@ -549,6 +570,8 @@ class GameTest(ServerTest):
 
     async def test_a_game_of_two(self):
         alice, bob = players = await self.in_room("alice", "bobby")
+        self.change(alice, school="서울고등학교", school_rank=7)
+        self.change(bob, school="부산고등학교", school_rank=2)
         bob.room.say("Room_OrderTypeLetsGameStartTetris", players=["alice", "bobby"] + [""] * 4,
                      teams=[0] * 6)                             # not the host: nothing happens
         await self.start(players)
@@ -568,6 +591,9 @@ class GameTest(ServerTest):
             self.assertEqual((days.room, [(each.tp, each.tp_goal, each.rooms)
                                           for each in days.reports]),
                              (1, [(5, DAILY_POINTS, 1), (6, DAILY_POINTS, 0)]))
+            self.assertEqual([(each.school.name, each.school.rank)
+                              for each in days.reports],
+                             [("서울고등학교", 7), ("부산고등학교", 2)])
             rows = (await player.room.hear("Room_OrderTypeLetsGameEndTetrisToC")).reports
             self.assertEqual(
                 [(row.member, row.rank, row.rating, row.rating_after, row.tp, row.speed,
@@ -582,11 +608,14 @@ class GameTest(ServerTest):
 
     async def test_a_player_out_early_sees_its_rating(self):
         alice, bob, carol = players = await self.in_room("alice", "bobby", "carol")
+        self.change(carol, school="서울고등학교", school_rank=7)
         await self.start(players)
         await carol.die()
         report = await carol.room.hear("Room_OrderTypeMiniGameReportTetrisToC")
         self.assertEqual((report.member, report.room, report.rating, report.day.tp),
                          ("carol", 1, 5, 4))
+        self.assertEqual((report.day.school.name, report.day.school.rank),
+                         ("서울고등학교", 7))
         carol.room.say("Room_ExitRoomToS")                      # she need not wait for the end
         self.assertEqual((await carol.lobby.hear("Shop_ChangePointInfoToC")).amount,
                          START_POINTS + 4)

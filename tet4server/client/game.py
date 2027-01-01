@@ -231,6 +231,7 @@ def end_solo_game(player: Client, request) -> None:
         profile.solo_game(request.mode, result)
     player.game.send(pack(
         "Room_OrderTypeSingleModeGameReportTetrisToC", member=player.name,
+        day=views.game_report(player),
         records=views.single_mode(player.lobby.database, profile, request.mode, result)))
 
 

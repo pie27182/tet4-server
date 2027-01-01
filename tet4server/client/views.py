@@ -44,12 +44,17 @@ def shown(player: Player) -> dict:
     return dict(member=player.name, emblem=player.profile.emblem, title=player.profile.title)
 
 
+def school(profile: Profile) -> dict:
+    """The player's school, as the client's profile shows it."""
+    return dict(name=profile.school, rank=profile.school_rank)
+
+
 def tetris(database, name: str, profile: Profile) -> dict:
     """All of it, for the player itself and for the window that shows it."""
     own = profile.record
-    return dict(member=name, emblem=profile.emblem, title=profile.title, grade=own.grade,
-                best_grade=own.best_grade, best_grade_name=GRADES[own.best_grade][0],
-                best_streak=own.best_streak,
+    return dict(member=name, school=school(profile), emblem=profile.emblem,
+                title=profile.title, grade=own.grade, best_grade=own.best_grade,
+                best_grade_name=GRADES[own.best_grade][0], best_streak=own.best_streak,
                 single_modes=[single_mode(database, profile, mode) for mode in range(3)])
 
 
@@ -127,6 +132,11 @@ def today(player: Player) -> dict:
                 hold=UNLIMITED_HOLD in effects, next=NEXT in effects)
 
 
+def game_report(player: Player) -> dict:
+    """What a game report says of a player, with its school."""
+    return dict(today(player), school=school(player.profile))
+
+
 def day(player: Player) -> Message:
     return pack("Channel_OrderTypeDayCntInfoTetrisToC", **today(player))
 
@@ -167,7 +177,8 @@ def items(players: list[Player]) -> list[Message]:
 def mini_report(player: Player) -> Message:
     """The new 내공, for a player who is out while others play on."""
     return pack("Room_OrderTypeMiniGameReportTetrisToC", member=player.name,
-                room=player.room.number, rating=player.profile.record.rating, day=today(player))
+                room=player.room.number, rating=player.profile.record.rating,
+                day=game_report(player))
 
 
 def reports(room: Room, players: list[Player]) -> list[Message]:
@@ -175,7 +186,7 @@ def reports(room: Room, players: list[Player]) -> list[Message]:
     return [pack("Room_GameReportToC", members=[
                 dict(record(player.profile.record), member=player.name) for player in players]),
             pack("Room_OrderTypeGameReportTetrisToC", room=room.number,
-                 reports=[today(player) for player in players])]
+                 reports=[game_report(player) for player in players])]
 
 
 def board(match: Match) -> Message:

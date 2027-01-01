@@ -363,7 +363,7 @@ _TetrisSchoolInfo
     u8 name:str rank:u32 u16
 _TetrisMemberGameReport
     member:str rooms:u32 rooms_allowed:u32 tp:u32 tp_goal:u32 pc_room:u32 plus:u8 super:u8
-    hold:u8 next:u8 u8 u32 u32 u32 u32 u32 f32 u32 u32 f32 u32 u32 u32 u8 _TetrisSchoolInfo
+    hold:u8 next:u8 u8 u32 u32 u32 u32 u32 f32 u32 u32 f32 u32 u32 u32 u8 school:_TetrisSchoolInfo
     u32 u32 u32 u32
 Room_GameReportToC 0x0EC0F66A 0                             # 0x6013E270
     result:str failcode:u32 members:[_MemberScoreReport]

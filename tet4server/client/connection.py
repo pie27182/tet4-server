@@ -33,17 +33,20 @@ class Connection:
         self.address = writer.get_extra_info("peername")[0]
         self.name = self.address                # in the log
         self.received: Stream | None = None     # what the client encrypts with
-        self.sent: Stream | None = None         # and what the server does
+        self.sent: Stream | None = None         # and what the server does; None: neither does
 
     async def exchange_shares(self, delay: float = 0) -> None:
         """The client's share comes first. Before it there may be a frame that is not encrypted,
-        meant for an earlier connection: it would take any answer to that for the share."""
+        meant for an earlier connection: it would take any answer to that for the share.
+        A share of zeros is a browser's, for which HTTPS encrypts: this does not then."""
         share = await self.reader.readexactly(8)
         if share[4:] == MAGIC:
             size, = U32.unpack(share[:4])
             await self.reader.readexactly(min(size, MAX_FRAME) - 4)
             share = await self.reader.readexactly(8)
         share += await self.reader.readexactly(SHARE - 8)
+        if not any(share):
+            return
         await asyncio.sleep(delay)
         own = secrets.token_bytes(SHARE)
         self.writer.write(own)
@@ -52,7 +55,7 @@ class Connection:
     async def receive(self) -> Message | None:
         """The client's next message; None once it has gone."""
         try:
-            frame = await read_frame(self.reader, self.received.decrypt)
+            frame = await read_frame(self.reader, self.received.decrypt if self.received else bytes)
         except (asyncio.IncompleteReadError, ConnectionError):
             return None
         if frame[:4] != MAGIC:
@@ -80,9 +83,12 @@ def broadcast(connections: Iterable[Connection], *batch: Message) -> None:
     for message in batch:
         slots[message.layer] = message.body
     frame = MAGIC + b"".join(slots)
-    frames = encrypt_all([each.sent for each in connections], U32.pack(len(frame)) + frame)
-    for connection, frame in zip(connections, frames):
-        connection.writer.write(frame)
+    frame = U32.pack(len(frame)) + frame
+    secret = [each for each in connections if each.sent]
+    sealed = encrypt_all([each.sent for each in secret], frame) if secret else []
+    frames = dict(zip(secret, sealed))
+    for connection in connections:
+        connection.writer.write(frames.get(connection, frame))
         if connection.writer.transport.get_write_buffer_size() > MAX_BACKLOG:
             log.warning("%s does not read: cut off", connection.name)
             connection.writer.transport.abort()

@@ -10,6 +10,7 @@ tet4server/
   server.py         options, processes, sockets
   settings.py       every number that this server decides for itself
   accounts.py       the account service, for the launcher
+  web.py            the door for browsers: the files of the browser client, and WebSockets
   friends.py        friends, whispers, guilds and watched fields, also for the launcher
   database.py       one SQLite file: a row for each player, who is where, who are friends,
                     which games have watchers

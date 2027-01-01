@@ -1,6 +1,7 @@
 """Local operator commands for a running server's player database."""
 import argparse
 import json
+import re
 import sqlite3
 from contextlib import closing
 from dataclasses import asdict
@@ -21,6 +22,13 @@ def positive(text: str) -> int:
     value = int(text)
     if not 0 < value <= MAX_BALANCE:
         raise argparse.ArgumentTypeError(f"expected a whole number from 1 to {MAX_BALANCE}")
+    return value
+
+
+def whole(text: str) -> int:
+    value = int(text)
+    if not 0 <= value <= MAX_COUNT:
+        raise argparse.ArgumentTypeError(f"expected a whole number from 0 to {MAX_COUNT}")
     return value
 
 
@@ -49,13 +57,21 @@ def run(database: Database, args: argparse.Namespace) -> None:
         elif args.command == "grant-tp":
             profile.points += args.amount
             detail = str(args.amount)
+        elif args.command == "set-school":
+            name = re.sub(r"[^\w ]", "", args.name).encode("cp949", "ignore")
+            profile.school = name.decode("cp949", "ignore").strip()
+            profile.school_rank = args.rank
+            detail = f"{profile.school}:{profile.school_rank}"
         else:
             profile.cubes += args.amount
             detail = str(args.amount)
         if profile.points > MAX_BALANCE or profile.cubes > MAX_BALANCE:
             raise ValueError(f"The grant would exceed the balance limit of {MAX_BALANCE}.")
         database.log_grant(account, args.command, detail)
-    print(f"Granted {detail} to {args.nickname}. TP {profile.points}, Happy Cubes {profile.cubes}.")
+    if args.command == "set-school":
+        print(f"Set {args.nickname}'s school to {profile.school!r}, rank {profile.school_rank}.")
+    else:
+        print(f"Granted {detail} to {args.nickname}. TP {profile.points}, Happy Cubes {profile.cubes}.")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -72,6 +88,10 @@ def main(argv: list[str] | None = None) -> None:
         grant = commands.add_parser(command, help=help_text)
         grant.add_argument("nickname")
         grant.add_argument(argument, type=convert)
+    school = commands.add_parser("set-school", help="set a player's school and rank in it")
+    school.add_argument("nickname")
+    school.add_argument("name")
+    school.add_argument("rank", nargs="?", type=whole, default=0)
     args = parser.parse_args(argv)
     if args.command == "catalog":
         for code, product in CATALOG.items():

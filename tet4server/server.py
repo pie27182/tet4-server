@@ -18,8 +18,9 @@ from .client import channel, front, game
 from .client.codec import ProtocolError
 from .client.players import ClientLobby, ports
 from .database import Database
-from .settings import ACCOUNTS_PORT, DIRECTORY_PORT, MAX_CHANNELS, ROLL_CALL
+from .settings import ACCOUNTS_PORT, DIRECTORY_PORT, MAX_CHANNELS, ROLL_CALL, WEB_PORT
 from .upgrade import upgrade
+from .web import Door, forward
 
 log = logging.getLogger("tet4")
 
@@ -46,7 +47,12 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
         help="keep accounts and records in this file (default: forget them in the end)")
     add("--channels", type=int, default=1, metavar="N",
         help="channels, each with a lobby and a process of its own (default: 1; more need --db)")
-    add("--tls-cert", type=Path, metavar="PEM", help="certificate for the account service")
+    add("--web", type=Path, metavar="FOLDER",
+        help="serve the browser client that is in this folder (default: none)")
+    add("--web-port", type=int, default=WEB_PORT, metavar="PORT",
+        help="the port for browsers, for all channels (default: %(default)s)")
+    add("--tls-cert", type=Path, metavar="PEM",
+        help="certificate for the account service and for browsers")
     add("--tls-key", type=Path, metavar="PEM", help="and its private key")
     add("--log-level", default="INFO", choices=["DEBUG", "INFO", "WARNING"],
         help="DEBUG shows every message (default: %(default)s)")
@@ -59,6 +65,8 @@ def parse(argv: list[str] | None) -> argparse.Namespace:
         parser.error(f"--channels: 1 to {MAX_CHANNELS}")
     if options.channels > 1 and not options.db:
         parser.error("--channels above 1 needs --db")
+    if options.web and not (options.web / "index.html").is_file():
+        parser.error(f"--web: there is no index.html in {options.web}")
     options.public_host = options.public_host or options.host
     return options
 
@@ -104,9 +112,14 @@ async def listening(number: int, options: argparse.Namespace):
         services[DIRECTORY_PORT] = partial(front.serve, options.public_host, options.channels,
                                            database.counts)
         services[ACCOUNTS_PORT] = Accounts(database).serve
+        if options.web:
+            here = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(options.host, options.host)
+            others = {port: partial(forward, here, port)
+                      for other in range(2, options.channels + 1) for port in ports(other)}
+            services[options.web_port] = Door(options.web, services | others).serve
     servers = [await asyncio.start_server(
         partial(guard, service), options.host, port,
-        ssl=certificate(options) if port == ACCOUNTS_PORT else None)
+        ssl=certificate(options) if port in (ACCOUNTS_PORT, options.web_port) else None)
         for port, service in services.items()]
     try:
         yield lobby

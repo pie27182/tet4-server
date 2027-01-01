@@ -85,6 +85,7 @@ systemctl daemon-reload && systemctl enable --now tet4
 | 10455 | accounts, for the launcher |
 | 15000 | the directory of channels |
 | 15001, 15002 | the first channel; 15003 and 15004 the second, and so on |
+| 8080 | browsers, with `--web`, whatever the channel |
 
 ```bash
 ufw allow OpenSSH && ufw allow 10455,15000:15002/tcp && ufw enable
@@ -95,6 +96,19 @@ journalctl -u tet4 -n 20
 ```
 
 should end with `ready on 0.0.0.0`.
+
+**Browsers.** With `--web SITE` they can play, too: SITE is the `site` folder of the
+[browser client](https://github.com/pie27182/tet4-online-web-client). Everything of theirs goes through
+one port, `--web-port`, which has to be open in the firewall. For an address without a number take 443
+with a certificate, or 80; below 1024 the service needs `AmbientCapabilities=CAP_NET_BIND_SERVICE`.
+A web server in front of it works, too, if it passes WebSockets on and says in `X-Forwarded-For` for
+whom it asks. This is all of it for [Caddy](https://caddyserver.com), which gets a certificate by itself:
+
+```
+play.example.com {
+    reverse_proxy 127.0.0.1:8080
+}
+```
 
 **Channels.** One holds 300 players. Players in different channels do not see each other, and the game
 chooses for them, partly by chance: add channels only when one gets full. `--channels 4` makes four, a
@@ -148,7 +162,12 @@ sudo -u tet4 python3 -m tet4server.admin --db /var/lib/tet4/tet4.db show Alice
 sudo -u tet4 python3 -m tet4server.admin --db /var/lib/tet4/tet4.db grant-item Alice PF0TT10015C001
 sudo -u tet4 python3 -m tet4server.admin --db /var/lib/tet4/tet4.db grant-tp Alice 500
 sudo -u tet4 python3 -m tet4server.admin --db /var/lib/tet4/tet4.db grant-cubes Alice 3
+sudo -u tet4 python3 -m tet4server.admin --db /var/lib/tet4/tet4.db set-school Alice 서울고등학교 7
 ```
+
+`set-school` sets the school shown on a player's profile and the player's rank in it; with an
+empty name and rank 0 it clears both. A profile asks the server when it opens; an online player's
+cached copy for game reports refreshes at the next lobby heartbeat (normally within five seconds).
 
 The item example gives one Happy Cube hammer. `catalog` lists the full product codes,
 including their shop durations or use counts. Item grants apply the normal eligibility

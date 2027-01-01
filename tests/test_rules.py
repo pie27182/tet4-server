@@ -182,6 +182,12 @@ class ProfileTest(unittest.TestCase):
             profile.add(PRODUCTS[code])
         return profile
 
+    def test_a_school_is_kept(self):
+        profile = Profile(school="서울고등학교", school_rank=7)
+        profile.update()
+        self.assertEqual(Profile.load(profile.dump()), profile)
+        self.assertEqual((Profile().school, Profile().school_rank), ("", 0))
+
     def test_what_a_product_brings(self):
         now, profile = time.time(), Profile()
         profile.update()

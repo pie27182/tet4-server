@@ -52,6 +52,21 @@ class AdminTest(PlayersTest):
         self.assertEqual(self.lobby.database.grants_since(0), [
             (1, "alice", "grant-tp"), (2, "alice", "grant-item"), (3, "alice", "grant-cubes")])
 
+    async def test_setting_a_school(self):
+        alice = await self.player("alice", "Alice")
+        self.command("set-school", "Alice", "서울고등학교", "7")
+        alice.lobby.say("Channel_OrderTypeGetDisplayMemberInfoTetrisToS", member="Alice", kind=4)
+        shown = await alice.lobby.hear("Channel_OrderTypeGetDisplayMemberInfoTetrisToC")
+        self.assertEqual((shown.profile.school.name, shown.profile.school.rank),
+                         ("서울고등학교", 7))
+        self.command("set-school", "Alice", "", "0")
+        self.assertEqual((self.lobby.database.profile("alice").school,
+                          self.lobby.database.profile("alice").school_rank), ("", 0))
+        for args in (("set-school", "Alice", "Seoul", "-1"),
+                     ("set-school", "Alice", "Seoul", "4294967296")):
+            with self.subTest(args=args), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                self.command(*args)
+
     async def test_refused_grants_are_rolled_back(self):
         await self.player("alice", "Alice")
         with self.lobby.changing("alice") as [profile]:

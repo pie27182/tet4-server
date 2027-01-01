@@ -250,6 +250,10 @@ def start_game(player: Client, request) -> None:
     if (any(team > 3 for team in assigned)
             or len({team or each for each, team in teams.items()}) < 2
             or (0 in teams.values() and len(set(assigned)) < len(assigned))):
+        # The host's client holds the game for started (0x005781A3: room + 0x28), and would tell
+        # those who come so, too. This sets it back, and then the button may show again; it has
+        # no effect in one batch with the other.
+        player.game.send(pack("Room_OrderTypeRoomInfoTetris", seat=player.seat, _1=0))
         player.game.send(watch(START_AGAIN))
         return
     room.match = Match(MODES[room.options[0]], teams, player)

@@ -736,6 +736,8 @@ class GameTest(ServerTest):
             player.room.say(name, value=1, sequence=11, kind=8)
         await news(alice, 4)
         alice.room.say("Room_OrderTypeLetsGameStartTetris", **await_start)
+        state = await alice.room.hear("Room_OrderTypeRoomInfoTetris")
+        self.assertEqual((state.seat, state._1), (0, 0))        # or her client takes it for started
         self.assertEqual(await news(alice, 1), [(5, 0, 0)])
         alice.room.say(name, seat=0, value=3)                   # a speed level is for everyone
         self.assertEqual(await news(alice, 1), [(0, 0, 3)])

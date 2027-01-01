@@ -283,6 +283,11 @@ Kind 0 is the original's speed level, for everyone. Kind 8, the button, is for t
 other clients would take it for a speed. It comes again every three seconds until acknowledged.
 The big field that the watcher sees comes another way (section 12).
 
+Once the host has pressed start, its client takes the game for started (the byte 0x28 of the room is 1)
+and has no start button any more. When nobody is there to play against, the server answers with
+`Room_OrderTypeRoomInfoTetris` to the host's own seat, whose 0 sets that back (0x00576C40), and kind 5, not in one batch.
+Kind 5 alone shows the button only until the next player comes or goes.
+
 ## 9. Games
 
 The clients play among themselves. What they say, the messages marked `relay`, the server passes on
@@ -463,8 +468,8 @@ when it has those of all who play; two seconds after the last one they disappear
 process as the sender of its messages, in `wParam`.
 
 The launcher of a player sends the field, the server passes it on to the launchers of those who sit
-that game out, and answers when there is nobody. A player without a launcher that does this, such as one on
-the web, leaves the others with the small fields that the clients make by themselves.
+that game out, and answers when there is nobody. The web client sends the same bytes by itself. A player
+who has neither leaves the others with the small fields that the clients make by themselves.
 
 The fans' build reads two more files that this launcher does not write: `observer-list.runtime.bin`
 ("HOBS") and `observer-departure.runtime.bin` ("HOD1") name people who watch on the fans' web site.
